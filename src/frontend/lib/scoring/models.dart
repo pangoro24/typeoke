@@ -13,6 +13,7 @@ library;
 import 'dart:convert';
 
 import 'config.dart';
+import 'text.dart';
 
 /// The four reasons a play is rejected (section 15.5).
 enum RejectionReason implements _Wire {
@@ -616,8 +617,8 @@ Rejection rejectionFromJson(Object? value) {
 /// preconditions.
 ///
 /// Checked here: the shape, integer times, `end_ms >= start_ms`, non-decreasing line
-/// starts and non-decreasing expected times of the scorable words. The length limit
-/// of expected words needs the normalization and belongs to the scoring.
+/// starts, non-decreasing expected times of the scorable words and at most
+/// [maxExpectedWordChars] code points per word (longest form, as `build_timeline`).
 Timeline timelineFromJson(Object? value) {
   final data = _exactObject(value, {'lines'}, 'timeline');
   final rawLines = data['lines'];
@@ -684,6 +685,11 @@ Word _wordFromJson(Object? value) {
   final expected = data['expected_ms'];
   if (text is! String || text.isEmpty) {
     throw const FormatException('word text must be a non-empty string');
+  }
+  if (longestFormLength(text) > maxExpectedWordChars) {
+    throw const FormatException(
+      'an expected word has more than $maxExpectedWordChars code points',
+    );
   }
   return Word(text, expected == null ? null : _int(expected, 'expected_ms'));
 }

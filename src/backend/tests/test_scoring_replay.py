@@ -436,6 +436,18 @@ def test_scorable_word_without_expected_time_is_a_caller_error() -> None:
         start_replay(timeline, PlaySettings(True, True))
 
 
+def test_expected_word_over_ten_thousand_code_points_is_a_caller_error() -> None:
+    def timeline(text: str) -> Timeline:
+        return Timeline((Line(0, 1000, text, (Word(text, 0),)),))
+
+    start_replay(timeline("a" * 10000), PlaySettings(True, True))
+    with pytest.raises(ValueError, match="10000"):
+        start_replay(timeline("a" * 10001), PlaySettings(True, True))
+    # 5001 letters with one mark each: 5001 under the song form, 10002 with accents kept.
+    with pytest.raises(ValueError, match="10000"):
+        start_replay(timeline("a\u0301" * 5001), PlaySettings(True, True))
+
+
 # ---------------------------------------------------------------------- rank and rates
 
 

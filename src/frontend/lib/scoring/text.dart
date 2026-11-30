@@ -211,6 +211,20 @@ const PlaySettings _songSettings = PlaySettings(
 /// Song normalization: both options on, whatever the play settings are (section 3.2).
 String songNormalize(String text) => normalize(text, _songSettings);
 
+/// Longest expected word of a timeline, in code points of [longestFormLength]
+/// (section 16).
+const int maxExpectedWordChars = 10000;
+
+const PlaySettings _longestSettings = PlaySettings(
+  accentInsensitive: false,
+  caseInsensitive: true,
+);
+
+/// Length in code points of the longest normalized form of a word (section 1.6): accent
+/// option off, case option on.
+int longestFormLength(String text) =>
+    _normalizedRunes(text, _longestSettings).length;
+
 /// Length in code points of the song normalization (`Lexp` of section 8).
 int songLength(String text) => _normalizedRunes(text, _songSettings).length;
 

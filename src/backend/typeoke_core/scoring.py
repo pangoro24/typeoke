@@ -30,6 +30,11 @@ from typeoke_core.models import (
     parse_play_settings,
 )
 
+# Section 16: longest expected word, counted under the longest form (section 1.6): accent
+# option off, case option on.
+MAX_EXPECTED_WORD_CHARS = 10000
+LONGEST_FORM = PlaySettings(accent_insensitive=False, case_insensitive=True)
+
 # Section 3.1: not the whitespace of the standard library.
 _WHITESPACE_CODES = (
     *range(0x09, 0x0E),
@@ -296,13 +301,21 @@ class ReplayState:
 def start_replay(
     timeline: Timeline, settings: PlaySettings, config: ScoringConfig = DEFAULT_CONFIG
 ) -> ReplayState:
-    """Initial state of a replay. A scorable word without an expected time is a caller error."""
+    """Initial state of a replay.
+
+    A scorable word without an expected time, or an expected word of more than 10000 code
+    points (section 16), is a caller error and raises ``ValueError``.
+    """
     plan: list[_PlanWord] = []
     line_ranges: list[range] = []
     index = 0
     for line_index, line in enumerate(timeline.lines):
         first = len(plan)
         for word in line.words:
+            if len(normalize(word.text, LONGEST_FORM)) > MAX_EXPECTED_WORD_CHARS:
+                raise ValueError(
+                    f"word {index} has more than {MAX_EXPECTED_WORD_CHARS} code points"
+                )
             base_length = len(song_normalize(word.text))
             if base_length > 0:
                 if word.expected_ms is None:

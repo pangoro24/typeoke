@@ -486,6 +486,24 @@ void main() {
       expect((empty.seeked, empty.rank), (false, Rank.d));
     });
 
+    test('an expected word over 10000 code points is a caller error', () {
+      Timeline one(String text) => Timeline([
+        Line(0, 1000, text, [Word(text, 0)]),
+      ]);
+      expect(
+        () => ScoringEngine(one('a' * 10000), bothOnSettings),
+        returnsNormally,
+      );
+      expect(
+        () => ScoringEngine(one('a' * 10001), bothOnSettings),
+        throwsArgumentError,
+      );
+      expect(
+        () => ScoringEngine(one('a\u0301' * 5001), bothOnSettings),
+        throwsArgumentError,
+      );
+    });
+
     test('a scorable word without an expected time is a caller error', () {
       final timeline = Timeline([
         const Line(0, 1000, 'abc', [Word('abc', null)]),

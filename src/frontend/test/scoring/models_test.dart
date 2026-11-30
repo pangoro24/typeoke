@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:typeoke_frontend/scoring/config.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
@@ -10,6 +11,13 @@ const Rejection badSettings = Rejection(
   RejectionReason.malformedPlaySettings,
   null,
 );
+
+/// In the browser a JavaScript number has no integer/double distinction: the decoded
+/// `1.0` is the integer 1. A whole-number double therefore cannot be told apart from an
+/// integer there, unlike on the VM and in Python; the events and results this client
+/// parses are written by itself as integers.
+const String _webWholeDouble =
+    'a whole-number double is an integer in JavaScript numbers';
 
 const String specLog =
     '[{"type":"commit","t":11300,"word":0,"text":"Hello"},'
@@ -124,15 +132,19 @@ void main() {
       'commit t negative': commit({'t': -1}),
     };
     badEvents.forEach((name, event) {
-      test('malformed event reports its index: $name', () {
-        expect(
-          log([
-            {'type': 'pause', 't': 0},
-            event,
-          ]),
-          rejectedAt(1),
-        );
-      });
+      test(
+        'malformed event reports its index: $name',
+        () {
+          expect(
+            log([
+              {'type': 'pause', 't': 0},
+              event,
+            ]),
+            rejectedAt(1),
+          );
+        },
+        skip: kIsWeb && name.contains('whole double') ? _webWholeDouble : null,
+      );
     });
 
     test('first malformed event wins over later ones', () {
@@ -420,6 +432,38 @@ void main() {
       );
     });
 
+    test('an expected word over 10000 code points is invalid', () {
+      Map<String, Object?> oneWord(String text) => {
+        'lines': [
+          {
+            'start_ms': 0,
+            'end_ms': 1000,
+            'text': text,
+            'words': [
+              {'text': text, 'expected_ms': 0},
+            ],
+          },
+        ],
+      };
+      expect(timelineFromJson(oneWord('a' * 10000)).wordCount, 1);
+      expect(
+        () => timelineFromJson(oneWord('a' * 10001)),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('10000'),
+          ),
+        ),
+      );
+      // 5001 letters with one mark each: 5001 under the song form, 10002 with
+      // accents kept (the longest form, section 1.6).
+      expect(
+        () => timelineFromJson(oneWord('a\u0301' * 5001)),
+        throwsFormatException,
+      );
+    });
+
     test('empty timeline is valid', () {
       expect(timelineFromJson({'lines': <Object?>[]}), const Timeline([]));
       expect(const Timeline([]).wordCount, 0);
@@ -670,9 +714,15 @@ void main() {
       ], 1.0),
     };
     invalid.forEach((name, value) {
-      test('invalid play result throws: $name', () {
-        expect(() => resultFromJson(value), throwsFormatException);
-      });
+      test(
+        'invalid play result throws: $name',
+        () {
+          expect(() => resultFromJson(value), throwsFormatException);
+        },
+        skip: kIsWeb && name == 'accuracy den fraction'
+            ? _webWholeDouble
+            : null,
+      );
     });
   });
 
@@ -711,7 +761,7 @@ void main() {
       expect(decodeJson('[[], {}]'), [<Object?>[], <String, Object?>{}]);
     });
 
-    test('keeps numbers as written', () {
+    test('keeps numbers as written', skip: kIsWeb ? _webWholeDouble : null, () {
       final decoded = decodeJson('[1, 1.0, 1e2, true]')! as List<Object?>;
       expect(decoded.map((e) => e.runtimeType.toString()).toList(), [
         'int',
@@ -721,11 +771,15 @@ void main() {
       ]);
     });
 
+    test('isValidInt excludes a whole-number double on the VM', () {
+      expect(isValidInt(1.0), isFalse);
+    }, skip: kIsWeb ? _webWholeDouble : null);
+
     test('isValidInt excludes bool, double and range', () {
       expect(isValidInt(0), isTrue);
       expect(isValidInt(maxJsonInt), isTrue);
       expect(isValidInt(true), isFalse);
-      expect(isValidInt(1.0), isFalse);
+      expect(isValidInt(1.5), isFalse);
       expect(isValidInt(-1), isFalse);
       expect(isValidInt(maxJsonInt + 1), isFalse);
       expect(isValidInt('1'), isFalse);

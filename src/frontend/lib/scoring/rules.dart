@@ -8,7 +8,10 @@
 /// of at most 10000 code points, the largest product, in [wordPoints], is
 /// `100 * 10000 * 10000 * 100 * 1000 = 10^15`, and twice it is below 2^53
 /// (about 9.0 * 10^15), so `int` is exact on the VM and in the browser. The only sum
-/// that can exceed that range is the average accuracy, which uses [BigInt] (D8).
+/// that can exceed that range is the average accuracy, which uses [BigInt] (D8). The
+/// score and the `score * 100` of [rankFor] stay below 1.1 * 10^15 because
+/// `line_bonus <= maxLineBonus` and a timeline has at most 10^6 scorable words
+/// (section 1.6).
 library;
 
 import 'config.dart';

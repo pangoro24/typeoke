@@ -11,7 +11,7 @@ local fixture songs. There is no cloud resource and no backend API yet.
 
 ## Prerequisites
 
-- Flutter stable channel (3.47.5 with Dart 3.13.4 at the time of writing), web target enabled.
+- Flutter stable channel (3.50.1 with Dart 3.14.0 at the time of writing), web target enabled.
 - `uv` for the Python environment and lockfile.
 - Python: the newest version supported by AWS Lambda; it is pinned in
   `src/backend/.python-version`.
@@ -54,6 +54,32 @@ Notes:
 - The helper scripts in `scripts/` are checked by `ruff` (explicit `../../scripts`
   argument), `mypy` (the `files` setting in `pyproject.toml`) and coverage.
 
+### Fixture songs
+
+`scripts/generate_fixture.py` generates the line ends and word times of a fixture song with
+`typeoke_core.timeline.build_timeline` (never write them by hand). The author writes `title`,
+`language`, `duration_s`, `video_id` and the lines (`start_ms`, `text`); the format is
+`testdata/fixture.schema.json` (times in integer milliseconds, duration at most 300 s; the
+definition `#/$defs/fullSong` describes a finished file). From the repository root:
+
+```
+uv run --project src/backend python scripts/generate_fixture.py --write FILE...
+uv run --project src/backend python scripts/generate_fixture.py --check FILE...
+```
+
+`--check` fails on any difference, formatting included (CRLF or a missing final newline
+too; exit 1; invalid input, a number with a fraction such as `1000.0`, or a missing
+`jsonschema` exits 2). The script needs `jsonschema`, a dev dependency that `uv run`
+installs by default.
+
+Fixture rules (project rules, also in the `description` of the schema):
+
+- Every line end and word time must fit in `duration_s` (A22); the script refuses a song
+  where one is later.
+- A placeholder `video_id` is empty, null or one character repeated 11 times. It is refused
+  unless `--allow-missing-video` is given; then `video_id` is omitted from the output and the
+  file is only a draft, because a finished fixture (`fullSong`) requires the id.
+
 ### Dart coverage
 
 Run after `flutter test --coverage` in `src/frontend` (standard library only;
@@ -95,7 +121,7 @@ Explicit files can be given as arguments instead. Run it from the repository roo
 
 ### Flutter
 
-Run these in `src/frontend` (Flutter 3.47.5 stable). On Windows, run them
+Run these in `src/frontend` (Flutter 3.50.1 stable). On Windows, run them
 from an uppercase drive path: building from a lowercase `c:\` working directory
 leaves `build/web/assets` empty (for example
 `cmd /c "cd /d C:\path\to\typeoke\src\frontend && flutter build web --release --csp --no-web-resources-cdn"`).
@@ -111,7 +137,9 @@ flutter build web --release --csp --no-web-resources-cdn
 ```
 
 The flags of the build are the ones recorded in ADR 0001. The CI runs the same
-commands in `.github/workflows/ci.yml` (jobs `python`, `flutter` and `security`, Ubuntu 24.04).
+commands in `.github/workflows/ci.yml` (jobs `python`, `flutter`, `parity` and `security`, Ubuntu 24.04). The `parity` job
+downloads the vector reports of the `python` and `flutter` jobs and runs
+`python3 scripts/check_vector_parity.py build/vector-report-python.json build/vector-report-dart.json testdata/scoring/vectors`.
 
 ### Security
 

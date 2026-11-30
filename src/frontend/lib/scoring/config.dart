@@ -12,6 +12,15 @@ library;
 /// Largest integer that is exact in a JavaScript number: 2^53 - 1.
 const int maxJsonInt = 9007199254740991;
 
+/// Largest valid `line_bonus`.
+///
+/// Magnitude bound (section 1.6): a word is worth at most
+/// `100 * 10000 * 100 * 1000 / 10^4 = 10^7` points, so with at most 10^6 scorable
+/// words and one bonus per line (at most one line per word) the score stays below
+/// `10^6 * (10^7 + 10^6) = 1.1 * 10^13`, and `score * 100` of the rank below
+/// `1.1 * 10^15`, under 2^53 (about 9 * 10^15), also in the browser.
+const int maxLineBonus = 1000000;
+
 const int _maxMs = 3600000;
 const int _maxPct = 1000;
 const int _maxBasePointsPerChar = 100;
@@ -295,8 +304,8 @@ class ScoringConfig {
       'max_typed_chars must be between 1 and $_maxTypedCharsLimit',
     );
     _require(
-      _within(lineBonus, 0, maxJsonInt),
-      'line_bonus must be between 0 and $maxJsonInt',
+      _within(lineBonus, 0, maxLineBonus),
+      'line_bonus must be between 0 and $maxLineBonus',
     );
   }
 

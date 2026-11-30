@@ -66,7 +66,8 @@ enum WordPhase {
 class ScoringEngine {
   /// Builds an engine for [timeline] with the [settings] of the whole play.
   ///
-  /// Throws [ArgumentError] when a scorable word has no expected time (a caller error).
+  /// Throws [ArgumentError] when a scorable word has no expected time or a word has more
+  /// than [maxExpectedWordChars] code points (caller errors).
   ScoringEngine(
     Timeline timeline,
     this.settings, [
@@ -76,6 +77,11 @@ class ScoringEngine {
     for (final (lineIndex, line) in timeline.lines.indexed) {
       final first = _plan.length;
       for (final word in line.words) {
+        if (longestFormLength(word.text) > maxExpectedWordChars) {
+          throw ArgumentError(
+            'word $index has more than $maxExpectedWordChars code points',
+          );
+        }
         final length = songLength(word.text);
         if (length > 0) {
           final expected = word.expectedMs;

@@ -1,42 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:typeoke_frontend/scoring/config.dart';
 
-/// `flutter test` runs from `src/frontend`; the canonical file is in the repository.
-final File _configFile = File('../../testdata/scoring/config.json');
-
-Map<String, Object?> _canonical() =>
-    jsonDecode(_configFile.readAsStringSync()) as Map<String, Object?>;
+/// The canonical values; the file `config.json` is compared in `config_file_test.dart`
+/// (VM only, so that this file also runs in the browser).
+Map<String, Object?> _canonical() => defaultConfig.toMap();
 
 void main() {
-  test('default config equals config.json field by field, in order', () {
-    final canonical = _canonical();
-    final mine = defaultConfig.toMap();
-    expect(mine.keys.toList(), canonical.keys.toList());
-    for (final key in canonical.keys) {
-      expect(mine[key], canonical[key], reason: key);
-      expect(mine[key].runtimeType, canonical[key].runtimeType, reason: key);
-    }
-  });
-
-  test('config.json has the documented default flags', () {
-    final canonical = _canonical();
-    expect(canonical['default_accent_insensitive'], isTrue);
-    expect(canonical['default_case_insensitive'], isTrue);
-    expect(defaultConfig.defaultAccentInsensitive, isTrue);
-    expect(defaultConfig.defaultCaseInsensitive, isTrue);
-  });
-
-  test('config.json is LF without BOM', () {
-    final raw = _configFile.readAsBytesSync();
-    expect(raw.contains(13), isFalse);
-    expect(raw.take(3).toList(), isNot([0xEF, 0xBB, 0xBF]));
-    expect(raw.last, 10);
-    expect(raw[raw.length - 2], 125);
-  });
-
   test('map round trip keeps equality and hash', () {
     final again = ScoringConfig.fromMap(
       jsonDecode(jsonEncode(defaultConfig.toMap())) as Map<String, Object?>,
@@ -110,8 +81,8 @@ void main() {
       'max typed chars 0': const ScoringConfig(maxTypedChars: 0),
       'max typed chars 65': const ScoringConfig(maxTypedChars: 65),
       'line bonus -1': const ScoringConfig(lineBonus: -1),
-      'line bonus above 2^53 - 1': const ScoringConfig(
-        lineBonus: maxJsonInt + 1,
+      'line bonus above the maximum': const ScoringConfig(
+        lineBonus: maxLineBonus + 1,
       ),
     };
     invalid.forEach((name, config) {
@@ -128,7 +99,7 @@ void main() {
       'lead in 3600000': const ScoringConfig(leadInMs: 3600000),
       'early pct 0': const ScoringConfig(tierEarlyPct: 0),
       'flag off': const ScoringConfig(defaultAccentInsensitive: false),
-      'line bonus 2^53 - 1': const ScoringConfig(lineBonus: maxJsonInt),
+      'line bonus maximum': const ScoringConfig(lineBonus: maxLineBonus),
     };
     valid.forEach((name, config) {
       test(name, () => expect(config.validate, returnsNormally));
