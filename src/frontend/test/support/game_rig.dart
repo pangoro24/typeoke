@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
+import 'package:typeoke_frontend/game/recording_export.dart';
 import 'package:typeoke_frontend/game/simulated_player.dart';
 import 'package:typeoke_frontend/l10n/app_localizations.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
@@ -52,6 +53,7 @@ class GameRig {
     RigPlayer? player,
     this.song = testSong,
     FakeVisibility? visibility,
+    this.recordingSaver,
   }) : player = player ?? RigPlayer(ready: ready),
        visibility = visibility ?? FakeVisibility();
 
@@ -59,6 +61,9 @@ class GameRig {
 
   /// The page visibility the screen listens to.
   final FakeVisibility visibility;
+
+  /// Where the development export goes; null leaves the export out.
+  final RecordingSaver? recordingSaver;
 
   /// The song the screen plays.
   final Song song;
@@ -108,8 +113,13 @@ class GameRig {
           createPlayer: factory,
           nowMs: () => wall,
           visibility: visibility,
+          recordingSaver: recordingSaver,
         ),
       );
+
+  /// Forgets the time the rig has run, for a second play of the same player
+  /// after it was cued at 0.
+  void restartClock() => _positionMs = 0;
 
   /// Presses the player's play and lets the game see it.
   Future<void> start(WidgetTester tester) async {

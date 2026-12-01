@@ -9,11 +9,14 @@ import '../fixtures/fixture_loader.dart';
 import '../game/app_settings.dart';
 import '../game/game_session.dart';
 import '../game/player_clock.dart';
+import '../game/recording_export.dart';
+import '../game/results_breakdown.dart';
 import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
 import '../scoring/rules.dart';
 import 'lyrics_view.dart';
+import 'results_view.dart';
 import 'theme.dart';
 import 'tier_popup.dart';
 import 'typing_area.dart';
@@ -67,6 +70,7 @@ class GameScreen extends StatefulWidget {
     required this.createPlayer,
     this.nowMs,
     required this.visibility,
+    this.recordingSaver,
     super.key,
   });
 
@@ -80,6 +84,10 @@ class GameScreen extends StatefulWidget {
   /// Whether the browser tab is visible; a hidden tab pauses the play (14.4).
   final PageVisibility visibility;
 
+  /// Saves the development export as a file; null in a release build, which
+  /// leaves the "Export recording" action out of the results view.
+  final RecordingSaver? recordingSaver;
+
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
@@ -88,8 +96,9 @@ class _GameScreenState extends State<GameScreen> {
   final Stopwatch _stopwatch = Stopwatch()..start();
   final FocusNode _startFocus = FocusNode(debugLabel: 'start');
   final FocusNode _resumeFocus = FocusNode(debugLabel: 'resume');
+  final FocusNode _playAgainFocus = FocusNode(debugLabel: 'play-again');
   late final PlayerHandle _player;
-  late final GameSession _session;
+  late GameSession _session;
   StreamSubscription<PlayerErrorReason>? _errors;
   StreamSubscription<PlayerState>? _playerStates;
   StreamSubscription<bool>? _visibilityChanges;
@@ -108,8 +117,14 @@ class _GameScreenState extends State<GameScreen> {
   bool _popupVisible = false;
   int _popupSeq = 0;
   int _popupShownAt = 0;
+  bool _resultsSeen = false;
+  bool _exported = false;
 
   bool get _failed => _playerError != null || _gameFailed;
+
+  /// The displayed result once the play has ended; null while it is running.
+  PlayResult? get _results =>
+      _session.phase == SessionPhase.ended ? _session.result : null;
 
   @override
   void initState() {
@@ -117,15 +132,7 @@ class _GameScreenState extends State<GameScreen> {
     _player = widget.createPlayer(widget.song);
     // The session listens to the clock and the player in this zone, so a
     // StateError thrown by one of those handlers reaches _onZoneError.
-    _session = runZonedGuarded(
-      () => GameSession(
-        timeline: widget.song.timeline,
-        player: _player.clock,
-        nowMs: widget.nowMs ?? () => _stopwatch.elapsedMilliseconds,
-        options: widget.settings.playerOptions,
-      ),
-      _onZoneError,
-    )!;
+    _session = _createSession();
     _session.addListener(_onSession);
     _errors = _player.clock.errors.listen(_onPlayerError);
     unawaited(_player.clock.whenReady.then((_) => _onReady()));
@@ -138,6 +145,16 @@ class _GameScreenState extends State<GameScreen> {
     _visibilityChanges = widget.visibility.changes.listen(_onVisibility);
     _syncTick();
   }
+
+  GameSession _createSession() => runZonedGuarded(
+    () => GameSession(
+      timeline: widget.song.timeline,
+      player: _player.clock,
+      nowMs: widget.nowMs ?? () => _stopwatch.elapsedMilliseconds,
+      options: widget.settings.playerOptions,
+    ),
+    _onZoneError,
+  )!;
 
   void _redraw() {
     if (mounted) setState(() {});
@@ -194,6 +211,7 @@ class _GameScreenState extends State<GameScreen> {
     _player.clock.dispose();
     _startFocus.dispose();
     _resumeFocus.dispose();
+    _playAgainFocus.dispose();
     // The song list does not rebuild when this route closes, so the page title
     // goes back to the application name here.
     unawaited(
@@ -231,6 +249,7 @@ class _GameScreenState extends State<GameScreen> {
   void _onSession() {
     _followPause();
     _syncTick();
+    _followEnd();
     final results = _session.engine?.results ?? const <WordResult>[];
     if (results.length == _resolvedSeen) return;
     _resolvedSeen = results.length;
@@ -242,6 +261,59 @@ class _GameScreenState extends State<GameScreen> {
       _popupSeq++;
       _popupShownAt = _wallMs;
     });
+  }
+
+  /// When the play ends the results view takes the place of the side panel and
+  /// the lyrics; the video stops (it can still run when the last line is long
+  /// over) and the focus goes to "Play again".
+  void _followEnd() {
+    if (_session.phase != SessionPhase.ended || _resultsSeen) return;
+    _resultsSeen = true;
+    final state = _player.clock.state;
+    if (state == PlayerState.playing || state == PlayerState.buffering) {
+      _player.clock.pause();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _playAgainFocus.context != null) {
+        _playAgainFocus.requestFocus();
+      }
+    });
+  }
+
+  /// "Play again": the same video is cued at 0 in the same player (it is not
+  /// loaded again) and a new empty play starts from the remembered options (A24).
+  void _playAgain() {
+    if (_failed) return;
+    _tick?.cancel();
+    _tick = null;
+    _session.removeListener(_onSession);
+    _session.dispose();
+    _player.clock.cue();
+    _session = _createSession();
+    _session.addListener(_onSession);
+    setState(() {
+      _resultsSeen = false;
+      _exported = false;
+      _wasPaused = false;
+      _pausedByHide = false;
+      _resolvedSeen = 0;
+      _timeSignature = 0;
+      _popupTier = null;
+      _popupVisible = false;
+    });
+    _syncTick();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startFocus.requestFocus();
+    });
+  }
+
+  void _export() {
+    final saver = widget.recordingSaver;
+    final name = recordingName(widget.song.title);
+    final json = _session.exportJson(name: name);
+    if (saver == null || json == null) return;
+    saver.save(fileName: recordingFileName(name), json: json);
+    setState(() => _exported = true);
   }
 
   /// On a pause the focus goes to Resume (the typing area takes it back when
@@ -402,6 +474,21 @@ class _GameScreenState extends State<GameScreen> {
       listenable: _session,
       builder: (context, _) => _failed
           ? _ErrorPanel(playerError: _playerError, reduceMotion: reduceMotion)
+          : _results != null
+          ? ResultsSummary(
+              result: _results!,
+              playAgainFocus: _playAgainFocus,
+              reduceMotion: reduceMotion,
+              onPlayAgain: _playAgain,
+              onBack: () => Navigator.of(context).maybePop(),
+              onExport:
+                  developmentBuild &&
+                      widget.recordingSaver != null &&
+                      _session.canExport
+                  ? _export
+                  : null,
+              exported: _exported,
+            )
           : _SidePanel(
               session: _session,
               ready: _ready,
@@ -418,10 +505,13 @@ class _GameScreenState extends State<GameScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Header(
-          song: widget.song,
-          reduceMotion: reduceMotion,
-          showBack: !_failed,
+        ListenableBuilder(
+          listenable: _session,
+          builder: (context, _) => _Header(
+            song: widget.song,
+            reduceMotion: reduceMotion,
+            showBack: !_failed && _results == null,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         if (stacked) ...[
@@ -441,21 +531,30 @@ class _GameScreenState extends State<GameScreen> {
           const SizedBox(height: AppSpacing.lg),
           ListenableBuilder(
             listenable: _session,
-            builder: (context, _) => LyricsView(
-              timeline: widget.song.timeline,
-              session: _session,
-              popup: TierPopup(
-                key: ValueKey<int>(_popupSeq),
-                tier: _popupTier,
-                visible: _popupVisible,
-                reduceMotion: reduceMotion,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TypingArea(
-            session: _session,
-            onFailure: () => _fail(gameFailed: true),
+            builder: (context, _) => _results != null
+                ? ResultsBreakdown(
+                    lines: buildBreakdown(widget.song.timeline, _results!),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LyricsView(
+                        timeline: widget.song.timeline,
+                        session: _session,
+                        popup: TierPopup(
+                          key: ValueKey<int>(_popupSeq),
+                          tier: _popupTier,
+                          visible: _popupVisible,
+                          reduceMotion: reduceMotion,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TypingArea(
+                        session: _session,
+                        onFailure: () => _fail(gameFailed: true),
+                      ),
+                    ],
+                  ),
           ),
         ],
       ],
@@ -473,8 +572,8 @@ class _Header extends StatelessWidget {
   final Song song;
   final bool reduceMotion;
 
-  /// False in the error state, where the panel holds the only way back and a
-  /// screen reader hears it once.
+  /// False in the error state and in the results view, where the panel holds
+  /// the only way back and a screen reader hears it once.
   final bool showBack;
 
   @override

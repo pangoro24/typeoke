@@ -595,6 +595,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You jumped in the video, so this play will not be eligible for leaderboards.'**
   String get noticeSeeked;
+
+  /// No description provided for @resultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get resultsTitle;
+
+  /// No description provided for @resultsScore.
+  ///
+  /// In en, this message translates to:
+  /// **'Score'**
+  String get resultsScore;
+
+  /// No description provided for @resultsRank.
+  ///
+  /// In en, this message translates to:
+  /// **'Rank'**
+  String get resultsRank;
+
+  /// No description provided for @resultsAccuracy.
+  ///
+  /// In en, this message translates to:
+  /// **'Accuracy'**
+  String get resultsAccuracy;
+
+  /// No description provided for @resultsHitRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Hit rate'**
+  String get resultsHitRate;
+
+  /// No description provided for @resultsBestCombo.
+  ///
+  /// In en, this message translates to:
+  /// **'Best combo'**
+  String get resultsBestCombo;
+
+  /// No description provided for @resultsSeeked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not eligible for leaderboards: you jumped in the video.'**
+  String get resultsSeeked;
+
+  /// No description provided for @resultsBreakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Line by line'**
+  String get resultsBreakdown;
+
+  /// No description provided for @resultsLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {number}'**
+  String resultsLine(String number);
+
+  /// No description provided for @resultsLinePoints.
+  ///
+  /// In en, this message translates to:
+  /// **'{points} points'**
+  String resultsLinePoints(String points);
+
+  /// No description provided for @resultsLineBonus.
+  ///
+  /// In en, this message translates to:
+  /// **'+{bonus} line bonus'**
+  String resultsLineBonus(String bonus);
+
+  /// No description provided for @playAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Play again'**
+  String get playAgain;
+
+  /// No description provided for @exportRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Export recording'**
+  String get exportRecording;
+
+  /// No description provided for @exportDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording exported.'**
+  String get exportDone;
 }
 
 class _AppLocalizationsDelegate

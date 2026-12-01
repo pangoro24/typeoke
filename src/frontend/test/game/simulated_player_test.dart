@@ -110,6 +110,18 @@ void main() {
       expect(errors, [PlayerErrorReason.notEmbeddable]);
     });
 
+    test('cue returns to the start in the cued state, also after the end', () {
+      final player = SimulatedPlayer(durationMs: 1000)..play();
+      player.advance(1000);
+      expect(player.state, PlayerState.ended);
+      final seen = <PlayerState>[];
+      player.states.listen(seen.add);
+      player.cue();
+      expect(player.state, PlayerState.cued);
+      expect(player.currentTimeMs, 0);
+      expect(seen, [PlayerState.cued]);
+    });
+
     test('pause is ignored when not playing', () {
       player.pause();
       expect(player.state, PlayerState.cued);

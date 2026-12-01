@@ -175,5 +175,40 @@
   "noticePaused": "Paused. Press Resume or play the video to continue.",
   "noticePausedHidden": "Paused because you left the tab. Press Resume to continue.",
   "noticeBuffering": "Loading the video… The game waits.",
-  "noticeSeeked": "You jumped in the video, so this play will not be eligible for leaderboards."
+  "noticeSeeked": "You jumped in the video, so this play will not be eligible for leaderboards.",
+  "resultsTitle": "Results",
+  "resultsScore": "Score",
+  "resultsRank": "Rank",
+  "resultsAccuracy": "Accuracy",
+  "resultsHitRate": "Hit rate",
+  "resultsBestCombo": "Best combo",
+  "resultsSeeked": "Not eligible for leaderboards: you jumped in the video.",
+  "resultsBreakdown": "Line by line",
+  "resultsLine": "Line {number}",
+  "@resultsLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "resultsLinePoints": "{points} points",
+  "@resultsLinePoints": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "resultsLineBonus": "+{bonus} line bonus",
+  "@resultsLineBonus": {
+    "placeholders": {
+      "bonus": {
+        "type": "String"
+      }
+    }
+  },
+  "playAgain": "Play again",
+  "exportRecording": "Export recording",
+  "exportDone": "Recording exported."
 }

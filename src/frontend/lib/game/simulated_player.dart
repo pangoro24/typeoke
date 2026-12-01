@@ -58,6 +58,12 @@ class SimulatedPlayer implements PlayerClock {
     }
   }
 
+  @override
+  void cue() {
+    _timeMs = 0;
+    _set(PlayerState.cued);
+  }
+
   /// Moves time forward by [ms] while the player is playing; ends the video
   /// when the end is reached. Time does not move in any other state.
   void advance(int ms) {

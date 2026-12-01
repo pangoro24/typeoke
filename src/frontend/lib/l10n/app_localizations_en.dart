@@ -292,4 +292,53 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noticeSeeked =>
       'You jumped in the video, so this play will not be eligible for leaderboards.';
+
+  @override
+  String get resultsTitle => 'Results';
+
+  @override
+  String get resultsScore => 'Score';
+
+  @override
+  String get resultsRank => 'Rank';
+
+  @override
+  String get resultsAccuracy => 'Accuracy';
+
+  @override
+  String get resultsHitRate => 'Hit rate';
+
+  @override
+  String get resultsBestCombo => 'Best combo';
+
+  @override
+  String get resultsSeeked =>
+      'Not eligible for leaderboards: you jumped in the video.';
+
+  @override
+  String get resultsBreakdown => 'Line by line';
+
+  @override
+  String resultsLine(String number) {
+    return 'Line $number';
+  }
+
+  @override
+  String resultsLinePoints(String points) {
+    return '$points points';
+  }
+
+  @override
+  String resultsLineBonus(String bonus) {
+    return '+$bonus line bonus';
+  }
+
+  @override
+  String get playAgain => 'Play again';
+
+  @override
+  String get exportRecording => 'Export recording';
+
+  @override
+  String get exportDone => 'Recording exported.';
 }

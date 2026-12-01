@@ -49,6 +49,10 @@ abstract interface class PlayerClock {
   /// Pauses playback.
   void pause();
 
+  /// Cues the same video again at position 0 without reloading the player
+  /// (the results view uses it for "Play again", A24).
+  void cue();
+
   /// Releases the streams and the underlying player.
   void dispose();
 }

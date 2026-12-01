@@ -292,4 +292,53 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get noticeSeeked =>
       'Saltaste en el video, así que esta partida no será válida para las clasificaciones.';
+
+  @override
+  String get resultsTitle => 'Resultados';
+
+  @override
+  String get resultsScore => 'Puntos';
+
+  @override
+  String get resultsRank => 'Rango';
+
+  @override
+  String get resultsAccuracy => 'Precisión';
+
+  @override
+  String get resultsHitRate => 'Aciertos';
+
+  @override
+  String get resultsBestCombo => 'Mejor combo';
+
+  @override
+  String get resultsSeeked =>
+      'No válida para las clasificaciones: saltaste en el video.';
+
+  @override
+  String get resultsBreakdown => 'Línea por línea';
+
+  @override
+  String resultsLine(String number) {
+    return 'Línea $number';
+  }
+
+  @override
+  String resultsLinePoints(String points) {
+    return '$points puntos';
+  }
+
+  @override
+  String resultsLineBonus(String bonus) {
+    return '+$bonus de bonificación de línea';
+  }
+
+  @override
+  String get playAgain => 'Jugar de nuevo';
+
+  @override
+  String get exportRecording => 'Exportar grabación';
+
+  @override
+  String get exportDone => 'Grabación exportada.';
 }

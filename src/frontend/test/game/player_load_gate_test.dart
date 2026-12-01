@@ -13,6 +13,7 @@ class _Rig {
     readTime: () => 4200,
     playCall: () => calls.add('play'),
     pauseCall: () => calls.add('pause'),
+    cueCall: () => calls.add('cue'),
     destroyCall: () => calls.add('destroy'),
   );
 
@@ -44,6 +45,7 @@ void main() {
     expect(rig.gate.currentTimeMs, 0);
     rig.gate.play();
     rig.gate.pause();
+    rig.gate.cue();
     expect(rig.calls, isEmpty);
     rig.gate.reportReady();
     await tester.pump(const Duration(seconds: 20));

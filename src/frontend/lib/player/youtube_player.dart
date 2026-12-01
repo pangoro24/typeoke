@@ -3,8 +3,9 @@
 /// Browser only (`package:web`, `dart:js_interop`). It loads the official player
 /// script from the YouTube origin, shows the player as a platform view and
 /// forwards the documented API: `new YT.Player`, `getCurrentTime`, `playVideo`,
-/// `pauseVideo`, `destroy` and the `onReady`, `onStateChange` and `onError`
-/// events. It never touches audio or video data and never hides the controls.
+/// `pauseVideo`, `cueVideoById`, `destroy` and the `onReady`,
+/// `onStateChange` and `onError` events. It never touches audio or video data
+/// and never hides the controls.
 /// It holds no game logic: the mappings are in `game/player_clock.dart`, the
 /// readiness, timeout and disposal rules in `game/player_load_gate.dart`, and the
 /// file is excluded from the coverage figure (`lib/player/*`).
@@ -29,6 +30,7 @@ extension type _YtPlayer._(JSObject _) implements JSObject {
   external double getCurrentTime();
   external void pauseVideo();
   external void playVideo();
+  external void cueVideoById(String videoId);
   external void destroy();
 }
 
@@ -95,6 +97,7 @@ class YoutubePlayer implements PlayerClock {
       readTime: () => ((_player?.getCurrentTime() ?? 0) * 1000).round(),
       playCall: () => _player?.playVideo(),
       pauseCall: () => _player?.pauseVideo(),
+      cueCall: () => _player?.cueVideoById(videoId),
       destroyCall: () => _player?.destroy(),
     );
   }
@@ -164,6 +167,9 @@ class YoutubePlayer implements PlayerClock {
 
   @override
   void pause() => _gate.pause();
+
+  @override
+  void cue() => _gate.cue();
 
   @override
   void dispose() => _gate.dispose();

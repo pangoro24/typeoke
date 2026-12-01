@@ -109,5 +109,40 @@
   "noticePaused": "En pausa. Pulsa Reanudar o reproduce el video para seguir.",
   "noticePausedHidden": "En pausa porque saliste de la pestaña. Pulsa Reanudar para seguir.",
   "noticeBuffering": "Cargando el video… El juego espera.",
-  "noticeSeeked": "Saltaste en el video, así que esta partida no será válida para las clasificaciones."
+  "noticeSeeked": "Saltaste en el video, así que esta partida no será válida para las clasificaciones.",
+  "resultsTitle": "Resultados",
+  "resultsScore": "Puntos",
+  "resultsRank": "Rango",
+  "resultsAccuracy": "Precisión",
+  "resultsHitRate": "Aciertos",
+  "resultsBestCombo": "Mejor combo",
+  "resultsSeeked": "No válida para las clasificaciones: saltaste en el video.",
+  "resultsBreakdown": "Línea por línea",
+  "resultsLine": "Línea {number}",
+  "@resultsLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "resultsLinePoints": "{points} puntos",
+  "@resultsLinePoints": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "resultsLineBonus": "+{bonus} de bonificación de línea",
+  "@resultsLineBonus": {
+    "placeholders": {
+      "bonus": {
+        "type": "String"
+      }
+    }
+  },
+  "playAgain": "Jugar de nuevo",
+  "exportRecording": "Exportar grabación",
+  "exportDone": "Grabación exportada."
 }

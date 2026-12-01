@@ -13,12 +13,14 @@ import 'player_clock.dart';
 /// A [PlayerClock] over raw player calls, with the load timeout of A29.
 class PlayerLoadGate implements PlayerClock {
   /// Starts the load timeout at once. [readTime] returns the player position in
-  /// milliseconds; [playCall], [pauseCall] and [destroyCall] forward to the
-  /// player (the destroy call must tolerate a player that was never created).
+  /// milliseconds; [playCall], [pauseCall], [cueCall] and [destroyCall]
+  /// forward to the player (the destroy call must tolerate a player that was
+  /// never created).
   PlayerLoadGate({
     required this.readTime,
     required this.playCall,
     required this.pauseCall,
+    required this.cueCall,
     required this.destroyCall,
   }) {
     _timeout = Timer(playerLoadTimeout, reportNotLoaded);
@@ -32,6 +34,9 @@ class PlayerLoadGate implements PlayerClock {
 
   /// Forwards to the player's pause.
   final void Function() pauseCall;
+
+  /// Forwards to the player's cue of the same video at 0.
+  final void Function() cueCall;
 
   /// Forwards to the player's destroy.
   final void Function() destroyCall;
@@ -101,6 +106,11 @@ class PlayerLoadGate implements PlayerClock {
   @override
   void pause() {
     if (_ready && !_disposed) pauseCall();
+  }
+
+  @override
+  void cue() {
+    if (_ready && !_disposed) cueCall();
   }
 
   @override

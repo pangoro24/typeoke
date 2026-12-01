@@ -5,10 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
+import 'package:typeoke_frontend/game/recording_export.dart';
 import 'package:typeoke_frontend/ui/typing_area.dart';
 
 import '../support/game_rig.dart';
 import '../support/golden.dart';
+import '../ui/results_view_test.dart' show finishPlay;
+
+class _NoSaver implements RecordingSaver {
+  @override
+  void save({required String fileName, required String json}) {}
+}
 
 /// Plays the first line well, so the screen shows a PERFECT popup, a locked
 /// current word with two typed letters and two "Not yet" lines.
@@ -110,6 +117,23 @@ void main() {
             lessThanOrEqualTo(800),
             reason: 'the typing hint fits the window with both notices',
           );
+        },
+      );
+    });
+
+    testWidgets('results of a play that jumped, options mixed, '
+        '${brightness.name}', (tester) async {
+      final rig = GameRig(recordingSaver: _NoSaver());
+      await expectScreenGolden(
+        tester,
+        name: 'results_seeked_mixed',
+        size: const Size(1280, 800),
+        brightness: brightness,
+        app: rig.app(),
+        prepare: (_) async {
+          await tester.tap(find.byType(Switch).first);
+          await tester.pump();
+          await finishPlay(tester, rig, jump: true);
         },
       );
     });

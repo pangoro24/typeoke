@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../fixtures/fixture_loader.dart';
 import '../game/app_settings.dart';
+import '../game/recording_export.dart';
 import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
 import 'game_screen.dart';
@@ -26,6 +27,7 @@ class TypeokeApp extends StatelessWidget {
     required this.createPlayer,
     this.nowMs,
     required this.visibility,
+    this.recordingSaver,
     super.key,
   });
 
@@ -37,6 +39,9 @@ class TypeokeApp extends StatelessWidget {
   /// Page visibility handed to every game screen.
   final PageVisibility visibility;
 
+  /// Saves the development export; null in a release build.
+  final RecordingSaver? recordingSaver;
+
   void _open(BuildContext context, Song song) {
     unawaited(
       Navigator.of(context).push(
@@ -47,6 +52,7 @@ class TypeokeApp extends StatelessWidget {
             createPlayer: createPlayer,
             nowMs: nowMs,
             visibility: visibility,
+            recordingSaver: recordingSaver,
           ),
         ),
       ),
