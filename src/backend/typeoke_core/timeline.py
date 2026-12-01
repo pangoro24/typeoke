@@ -9,13 +9,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from typeoke_core.config import DEFAULT_CONFIG, MAX_JSON_INT, ScoringConfig
-from typeoke_core.models import Line, PlaySettings, Timeline, Word, is_valid_int
-from typeoke_core.scoring import normalize, round_half_up, song_normalize, split_words
-
-MAX_EXPECTED_WORD_CHARS = 10000
-
-# Longest form of a normalized word (section 1.6): accent option off, case option on.
-_LONGEST_FORM = PlaySettings(accent_insensitive=False, case_insensitive=True)
+from typeoke_core.models import Line, Timeline, Word, is_valid_int
+from typeoke_core.scoring import (
+    LONGEST_FORM,
+    MAX_EXPECTED_WORD_CHARS,
+    normalize,
+    round_half_up,
+    song_normalize,
+    split_words,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +78,7 @@ def _build_line(line: SourceLine, end: int, config: ScoringConfig) -> Line:
     supplied = _supplied_times(line, len(texts))
     lengths = [len(song_normalize(text)) for text in texts]
     for text in texts:
-        if len(normalize(text, _LONGEST_FORM)) > MAX_EXPECTED_WORD_CHARS:
+        if len(normalize(text, LONGEST_FORM)) > MAX_EXPECTED_WORD_CHARS:
             raise ValueError("an expected word has more than 10000 code points")
     total = sum(lengths)
     window = end - line.start_ms

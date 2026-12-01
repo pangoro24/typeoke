@@ -1,0 +1,359 @@
+{
+  "title": "Typing Practice Walk",
+  "language": "en",
+  "duration_s": 300,
+  "video_id": "typeoke-dev",
+  "lines": [
+    {
+      "start_ms": 8000,
+      "end_ms": 13000,
+      "text": "Slow morning light on the quiet street",
+      "words": [
+        {
+          "text": "Slow",
+          "expected_ms": 8563
+        },
+        {
+          "text": "morning",
+          "expected_ms": 9547
+        },
+        {
+          "text": "light",
+          "expected_ms": 10250
+        },
+        {
+          "text": "on",
+          "expected_ms": 10531
+        },
+        {
+          "text": "the",
+          "expected_ms": 10953
+        },
+        {
+          "text": "quiet",
+          "expected_ms": 11656
+        },
+        {
+          "text": "street",
+          "expected_ms": 12500
+        }
+      ]
+    },
+    {
+      "start_ms": 13000,
+      "end_ms": 18000,
+      "text": "Walking past the bakery, I count my steps",
+      "words": [
+        {
+          "text": "Walking",
+          "expected_ms": 13955
+        },
+        {
+          "text": "past",
+          "expected_ms": 14500
+        },
+        {
+          "text": "the",
+          "expected_ms": 14909
+        },
+        {
+          "text": "bakery,",
+          "expected_ms": 15727
+        },
+        {
+          "text": "I",
+          "expected_ms": 15864
+        },
+        {
+          "text": "count",
+          "expected_ms": 16545
+        },
+        {
+          "text": "my",
+          "expected_ms": 16818
+        },
+        {
+          "text": "steps",
+          "expected_ms": 17500
+        }
+      ]
+    },
+    {
+      "start_ms": 18000,
+      "end_ms": 21000,
+      "text": "Walk",
+      "words": [
+        {
+          "text": "Walk",
+          "expected_ms": 20700
+        }
+      ]
+    },
+    {
+      "start_ms": 21000,
+      "end_ms": 22800,
+      "text": "One two three four five six seven eight nine ten",
+      "words": [
+        {
+          "text": "One",
+          "expected_ms": 21125
+        },
+        {
+          "text": "two",
+          "expected_ms": 21249
+        },
+        {
+          "text": "three",
+          "expected_ms": 21457
+        },
+        {
+          "text": "four",
+          "expected_ms": 21623
+        },
+        {
+          "text": "five",
+          "expected_ms": 21789
+        },
+        {
+          "text": "six",
+          "expected_ms": 21914
+        },
+        {
+          "text": "seven",
+          "expected_ms": 22122
+        },
+        {
+          "text": "eight",
+          "expected_ms": 22329
+        },
+        {
+          "text": "nine",
+          "expected_ms": 22495
+        },
+        {
+          "text": "ten",
+          "expected_ms": 22620
+        }
+      ]
+    },
+    {
+      "start_ms": 22800,
+      "end_ms": 28000,
+      "text": "Rain is coming soon, so the umbrella opens wide",
+      "words": [
+        {
+          "text": "Rain",
+          "expected_ms": 23293
+        },
+        {
+          "text": "is",
+          "expected_ms": 23539
+        },
+        {
+          "text": "coming",
+          "expected_ms": 24278
+        },
+        {
+          "text": "soon,",
+          "expected_ms": 24771
+        },
+        {
+          "text": "so",
+          "expected_ms": 25017
+        },
+        {
+          "text": "the",
+          "expected_ms": 25386
+        },
+        {
+          "text": "umbrella",
+          "expected_ms": 26372
+        },
+        {
+          "text": "opens",
+          "expected_ms": 26987
+        },
+        {
+          "text": "wide",
+          "expected_ms": 27480
+        }
+      ]
+    },
+    {
+      "start_ms": 28000,
+      "end_ms": 34000,
+      "text": "Fingers on the keys, steady as the tide",
+      "words": [
+        {
+          "text": "Fingers",
+          "expected_ms": 29219
+        },
+        {
+          "text": "on",
+          "expected_ms": 29568
+        },
+        {
+          "text": "the",
+          "expected_ms": 30090
+        },
+        {
+          "text": "keys,",
+          "expected_ms": 30787
+        },
+        {
+          "text": "steady",
+          "expected_ms": 31832
+        },
+        {
+          "text": "as",
+          "expected_ms": 32181
+        },
+        {
+          "text": "the",
+          "expected_ms": 32703
+        },
+        {
+          "text": "tide",
+          "expected_ms": 33400
+        }
+      ]
+    },
+    {
+      "start_ms": 46000,
+      "end_ms": 52000,
+      "text": "Fingers on the keys, steady as the tide",
+      "words": [
+        {
+          "text": "Fingers",
+          "expected_ms": 47219
+        },
+        {
+          "text": "on",
+          "expected_ms": 47568
+        },
+        {
+          "text": "the",
+          "expected_ms": 48090
+        },
+        {
+          "text": "keys,",
+          "expected_ms": 48787
+        },
+        {
+          "text": "steady",
+          "expected_ms": 49832
+        },
+        {
+          "text": "as",
+          "expected_ms": 50181
+        },
+        {
+          "text": "the",
+          "expected_ms": 50703
+        },
+        {
+          "text": "tide",
+          "expected_ms": 51400
+        }
+      ]
+    },
+    {
+      "start_ms": 56000,
+      "end_ms": 62000,
+      "text": "Clouds drift over the hill while the shops open one by one!",
+      "words": [
+        {
+          "text": "Clouds",
+          "expected_ms": 56689
+        },
+        {
+          "text": "drift",
+          "expected_ms": 57264
+        },
+        {
+          "text": "over",
+          "expected_ms": 57723
+        },
+        {
+          "text": "the",
+          "expected_ms": 58068
+        },
+        {
+          "text": "hill",
+          "expected_ms": 58528
+        },
+        {
+          "text": "while",
+          "expected_ms": 59102
+        },
+        {
+          "text": "the",
+          "expected_ms": 59447
+        },
+        {
+          "text": "shops",
+          "expected_ms": 60021
+        },
+        {
+          "text": "open",
+          "expected_ms": 60481
+        },
+        {
+          "text": "one",
+          "expected_ms": 60826
+        },
+        {
+          "text": "by",
+          "expected_ms": 61055
+        },
+        {
+          "text": "one!",
+          "expected_ms": 61400
+        }
+      ]
+    },
+    {
+      "start_ms": 62000,
+      "end_ms": 67000,
+      "text": "Home again: the kettle sings, the lamp is warm.",
+      "words": [
+        {
+          "text": "Home",
+          "expected_ms": 62500
+        },
+        {
+          "text": "again:",
+          "expected_ms": 63125
+        },
+        {
+          "text": "the",
+          "expected_ms": 63500
+        },
+        {
+          "text": "kettle",
+          "expected_ms": 64250
+        },
+        {
+          "text": "sings,",
+          "expected_ms": 64875
+        },
+        {
+          "text": "the",
+          "expected_ms": 65250
+        },
+        {
+          "text": "lamp",
+          "expected_ms": 65750
+        },
+        {
+          "text": "is",
+          "expected_ms": 66000
+        },
+        {
+          "text": "warm.",
+          "expected_ms": 66500
+        }
+      ]
+    }
+  ]
+}

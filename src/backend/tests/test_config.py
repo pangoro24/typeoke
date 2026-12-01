@@ -9,6 +9,7 @@ import pytest
 
 from typeoke_core.config import (
     DEFAULT_CONFIG,
+    MAX_LINE_BONUS,
     ScoringConfig,
     config_from_dict,
     config_to_dict,
@@ -81,6 +82,7 @@ def test_config_from_dict_rejects_missing_and_extra_keys() -> None:
         {"max_typed_chars": 0},
         {"max_typed_chars": 65},
         {"line_bonus": -1},
+        {"line_bonus": MAX_LINE_BONUS + 1},
         {"lead_in_ms": 1.5},
         {"lead_in_ms": True},
         {"default_case_insensitive": 1},
@@ -101,6 +103,7 @@ def test_invalid_configuration_raises(change: dict[str, Any]) -> None:
         {"lead_in_ms": 3_600_000},
         {"tier_early_pct": 0},
         {"default_accent_insensitive": False},
+        {"line_bonus": MAX_LINE_BONUS},
     ],
 )
 def test_boundary_values_are_valid(change: dict[str, Any]) -> None:

@@ -33,6 +33,8 @@ The brief proposed TypeScript end to end. The owner chose Flutter web for the fr
 | Flutter | 3.47.5, stable channel, framework revision 6a19cca564 (2026-09-17), engine revision af7e796e16, Dart 3.13.4 (`flutter --version` on 2026-11-19) |
 | Renderer | the default web renderer of that Flutter version, without the WebAssembly option; the exact renderer name was not verified in the documentation |
 
+The project moved to Flutter 3.50.1 / Dart 3.14.0 on 2026-11-30; the viability check was not repeated on that version.
+
 ## Measured values (Chrome 157, 180 s run, against thresholds)
 
 | Criterion | Measure | Threshold | Value | Outcome |

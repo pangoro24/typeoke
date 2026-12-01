@@ -1,0 +1,296 @@
+{
+  "title": "Práctica de Escritura en el Parque",
+  "language": "es",
+  "duration_s": 300,
+  "video_id": "typeoke-dev",
+  "lines": [
+    {
+      "start_ms": 8000,
+      "end_ms": 13000,
+      "text": "Camino despacio por el parque, ¿lo ves?",
+      "words": [
+        {
+          "text": "Camino",
+          "expected_ms": 8900
+        },
+        {
+          "text": "despacio",
+          "expected_ms": 10100
+        },
+        {
+          "text": "por",
+          "expected_ms": 10550
+        },
+        {
+          "text": "el",
+          "expected_ms": 10850
+        },
+        {
+          "text": "parque,",
+          "expected_ms": 11750
+        },
+        {
+          "text": "¿lo",
+          "expected_ms": 12050
+        },
+        {
+          "text": "ves?",
+          "expected_ms": 12500
+        }
+      ]
+    },
+    {
+      "start_ms": 13000,
+      "end_ms": 18000,
+      "text": "Una hoja verde baja del árbol y gira sin prisa",
+      "words": [
+        {
+          "text": "Una",
+          "expected_ms": 13365
+        },
+        {
+          "text": "hoja",
+          "expected_ms": 13851
+        },
+        {
+          "text": "verde",
+          "expected_ms": 14459
+        },
+        {
+          "text": "baja",
+          "expected_ms": 14946
+        },
+        {
+          "text": "del",
+          "expected_ms": 15311
+        },
+        {
+          "text": "árbol",
+          "expected_ms": 15919
+        },
+        {
+          "text": "y",
+          "expected_ms": 16041
+        },
+        {
+          "text": "gira",
+          "expected_ms": 16527
+        },
+        {
+          "text": "sin",
+          "expected_ms": 16892
+        },
+        {
+          "text": "prisa",
+          "expected_ms": 17500
+        }
+      ]
+    },
+    {
+      "start_ms": 18000,
+      "end_ms": 21000,
+      "text": "¡Viento!",
+      "words": [
+        {
+          "text": "¡Viento!",
+          "expected_ms": 20700
+        }
+      ]
+    },
+    {
+      "start_ms": 21000,
+      "end_ms": 22800,
+      "text": "Uno dos tres cuatro cinco seis siete ocho nueve diez",
+      "words": [
+        {
+          "text": "Uno",
+          "expected_ms": 21113
+        },
+        {
+          "text": "dos",
+          "expected_ms": 21226
+        },
+        {
+          "text": "tres",
+          "expected_ms": 21377
+        },
+        {
+          "text": "cuatro",
+          "expected_ms": 21603
+        },
+        {
+          "text": "cinco",
+          "expected_ms": 21791
+        },
+        {
+          "text": "seis",
+          "expected_ms": 21942
+        },
+        {
+          "text": "siete",
+          "expected_ms": 22130
+        },
+        {
+          "text": "ocho",
+          "expected_ms": 22281
+        },
+        {
+          "text": "nueve",
+          "expected_ms": 22469
+        },
+        {
+          "text": "diez",
+          "expected_ms": 22620
+        }
+      ]
+    },
+    {
+      "start_ms": 22800,
+      "end_ms": 28000,
+      "text": "La lluvia llega pronto, ¡qué día tan extraño!",
+      "words": [
+        {
+          "text": "La",
+          "expected_ms": 23067
+        },
+        {
+          "text": "lluvia",
+          "expected_ms": 23870
+        },
+        {
+          "text": "llega",
+          "expected_ms": 24538
+        },
+        {
+          "text": "pronto,",
+          "expected_ms": 25341
+        },
+        {
+          "text": "¡qué",
+          "expected_ms": 25742
+        },
+        {
+          "text": "día",
+          "expected_ms": 26143
+        },
+        {
+          "text": "tan",
+          "expected_ms": 26544
+        },
+        {
+          "text": "extraño!",
+          "expected_ms": 27480
+        }
+      ]
+    },
+    {
+      "start_ms": 28000,
+      "end_ms": 34000,
+      "text": "MAÑANA VOLVEREMOS A CAMINAR, SI HAY SOL",
+      "words": [
+        {
+          "text": "MAÑANA",
+          "expected_ms": 29013
+        },
+        {
+          "text": "VOLVEREMOS",
+          "expected_ms": 30700
+        },
+        {
+          "text": "A",
+          "expected_ms": 30869
+        },
+        {
+          "text": "CAMINAR,",
+          "expected_ms": 32050
+        },
+        {
+          "text": "SI",
+          "expected_ms": 32388
+        },
+        {
+          "text": "HAY",
+          "expected_ms": 32894
+        },
+        {
+          "text": "SOL",
+          "expected_ms": 33400
+        }
+      ]
+    },
+    {
+      "start_ms": 46000,
+      "end_ms": 52000,
+      "text": "Mañana volveremos a caminar, si hay sol",
+      "words": [
+        {
+          "text": "Mañana",
+          "expected_ms": 47013
+        },
+        {
+          "text": "volveremos",
+          "expected_ms": 48700
+        },
+        {
+          "text": "a",
+          "expected_ms": 48869
+        },
+        {
+          "text": "caminar,",
+          "expected_ms": 50050
+        },
+        {
+          "text": "si",
+          "expected_ms": 50388
+        },
+        {
+          "text": "hay",
+          "expected_ms": 50894
+        },
+        {
+          "text": "sol",
+          "expected_ms": 51400
+        }
+      ]
+    },
+    {
+      "start_ms": 56000,
+      "end_ms": 61000,
+      "text": "La canción del jardín: pájaros, hojas y café.",
+      "words": [
+        {
+          "text": "La",
+          "expected_ms": 56257
+        },
+        {
+          "text": "canción",
+          "expected_ms": 57157
+        },
+        {
+          "text": "del",
+          "expected_ms": 57543
+        },
+        {
+          "text": "jardín:",
+          "expected_ms": 58314
+        },
+        {
+          "text": "pájaros,",
+          "expected_ms": 59214
+        },
+        {
+          "text": "hojas",
+          "expected_ms": 59857
+        },
+        {
+          "text": "y",
+          "expected_ms": 59986
+        },
+        {
+          "text": "café.",
+          "expected_ms": 60500
+        }
+      ]
+    }
+  ]
+}

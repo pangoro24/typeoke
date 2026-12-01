@@ -9,6 +9,12 @@ from dataclasses import asdict, dataclass, fields
 
 MAX_JSON_INT = 9007199254740991
 
+# Largest valid ``line_bonus``. Magnitude bound (docs/scoring.md section 1.6): a word is worth at
+# most 100 x 10000 x 100 x 1000 / 10^4 = 10^7 points, so with at most 10^6 scorable words and
+# one bonus per line (at most one line per word) the score stays below 10^6 x (10^7 + 10^6)
+# = 1.1 x 10^13, and ``score x 100`` of the rank below 1.1 x 10^15, under 2^53 (about 9 x 10^15).
+MAX_LINE_BONUS = 1_000_000
+
 _MAX_MS = 3_600_000
 _MAX_PCT = 1000
 _MAX_BASE_POINTS_PER_CHAR = 100
@@ -129,8 +135,8 @@ def _check_ranges(config: ScoringConfig) -> None:
         f"max_typed_chars must be between 1 and {_MAX_TYPED_CHARS_LIMIT}",
     )
     _require(
-        0 <= config.line_bonus <= MAX_JSON_INT,
-        f"line_bonus must be between 0 and {MAX_JSON_INT}",
+        0 <= config.line_bonus <= MAX_LINE_BONUS,
+        f"line_bonus must be between 0 and {MAX_LINE_BONUS}",
     )
 
 
