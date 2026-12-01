@@ -487,6 +487,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No play was recorded.'**
   String get errorNoPlay;
+
+  /// No description provided for @typingAreaLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Typing area'**
+  String get typingAreaLabel;
+
+  /// No description provided for @typingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the highlighted word, then press Space or Enter.'**
+  String get typingHint;
+
+  /// No description provided for @typingHintReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Press Start, then type here.'**
+  String get typingHintReady;
+
+  /// No description provided for @noticeKeyboardLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The typing area lost the keyboard. Click here, or press Tab until it is selected, to keep typing.'**
+  String get noticeKeyboardLost;
+
+  /// No description provided for @lineNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get lineNotYet;
+
+  /// No description provided for @wordLockedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current word, wait for the line to start'**
+  String get wordLockedLabel;
+
+  /// No description provided for @wordCurrentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current word'**
+  String get wordCurrentLabel;
+
+  /// No description provided for @tierPerfect.
+  ///
+  /// In en, this message translates to:
+  /// **'PERFECT'**
+  String get tierPerfect;
+
+  /// No description provided for @tierGreat.
+  ///
+  /// In en, this message translates to:
+  /// **'GREAT'**
+  String get tierGreat;
+
+  /// No description provided for @tierGood.
+  ///
+  /// In en, this message translates to:
+  /// **'GOOD'**
+  String get tierGood;
+
+  /// No description provided for @tierOk.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get tierOk;
+
+  /// No description provided for @tierEarly.
+  ///
+  /// In en, this message translates to:
+  /// **'EARLY'**
+  String get tierEarly;
+
+  /// No description provided for @tierMiss.
+  ///
+  /// In en, this message translates to:
+  /// **'MISS'**
+  String get tierMiss;
 }
 
 class _AppLocalizationsDelegate

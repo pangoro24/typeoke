@@ -45,10 +45,13 @@ class RigPlayer extends SimulatedPlayer {
 
 /// A game screen, its simulated player and the injected wall clock.
 class GameRig {
-  GameRig({bool ready = true, RigPlayer? player})
+  GameRig({bool ready = true, RigPlayer? player, this.song = testSong})
     : player = player ?? RigPlayer(ready: ready);
 
   final RigPlayer player;
+
+  /// The song the screen plays.
+  final Song song;
   int wall = 1000;
   int _positionMs = 0;
 
@@ -90,7 +93,7 @@ class GameRig {
         ],
         debugShowCheckedModeBanner: false,
         home: GameScreen(
-          song: testSong,
+          song: song,
           settings: settings ?? AppSettings(),
           createPlayer: factory,
           nowMs: () => wall,

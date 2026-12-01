@@ -9,6 +9,8 @@ import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
 import 'package:typeoke_frontend/ui/app.dart';
 import 'package:typeoke_frontend/ui/game_screen.dart';
+import 'package:typeoke_frontend/ui/lyrics_view.dart';
+import 'package:typeoke_frontend/ui/theme.dart';
 
 import '../support/game_rig.dart';
 
@@ -20,10 +22,12 @@ void main() {
       await rig.pump(tester);
       expect(find.text('Test Song - English'), findsOneWidget);
       expect(find.text('Back to songs'), findsOneWidget);
-      expect(find.text('Hello bright moon'), findsOneWidget);
-      expect(find.text('sky up'), findsOneWidget);
-      expect(find.text('new day'), findsOneWidget);
-      expect(find.text('end'), findsNothing);
+      expect(find.byKey(lyricLineKey(0)), findsOneWidget);
+      expect(find.byKey(lyricLineKey(1)), findsOneWidget);
+      expect(find.byKey(lyricLineKey(2)), findsOneWidget);
+      expect(find.byKey(lyricLineKey(3)), findsNothing);
+      expect(find.text('Hello'), findsOneWidget);
+      expect(find.text('moon'), findsOneWidget);
       expect(find.text('–'), findsNWidgets(3));
       expect(find.text('Loading the player…'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -155,19 +159,24 @@ void main() {
       final rig = GameRig();
       await rig.pump(tester);
       await rig.start(tester);
+      await rig.run(tester, 16000);
+      final inCurrentLine = tester
+          .widget<Text>(find.text('Hello'))
+          .style
+          ?.color;
+      expect(inCurrentLine, AppTheme.light().colorScheme.onSurface);
       await rig.run(tester, 17000);
-      expect(find.text('Hello bright moon'), findsOneWidget);
-      expect(find.text('sky up'), findsOneWidget);
-      expect(find.text('new day'), findsOneWidget);
-      expect(find.text('end'), findsOneWidget);
+      for (var line = 0; line < 4; line++) {
+        expect(find.byKey(lyricLineKey(line)), findsOneWidget);
+      }
       expect(find.text('0.0%'), findsOneWidget);
       expect(find.text('0 x1'), findsOneWidget);
       expect(find.text('Score'), findsOneWidget);
-      final previous = tester.widget<Text>(find.text('Hello bright moon'));
-      final current = tester.widget<Text>(find.text('sky up'));
+      final previous = tester.widget<Text>(find.text('Hello'));
+      expect(previous.style?.color, isNot(inCurrentLine));
       expect(
         previous.style?.color,
-        isNot(current.style?.color),
+        AppTheme.light().colorScheme.onSurfaceVariant,
         reason: 'the previous line is faded',
       );
     });

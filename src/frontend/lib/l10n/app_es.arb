@@ -91,5 +91,18 @@
   "errorPlaybackError": "El video se detuvo por un error de reproducción.",
   "errorPlayerNotLoaded": "No se pudo cargar el reproductor. Revisa tu conexión a internet.",
   "errorGameFailed": "El juego se detuvo por un problema interno.",
-  "errorNoPlay": "No se registró ninguna partida."
+  "errorNoPlay": "No se registró ninguna partida.",
+  "typingAreaLabel": "Área de escritura",
+  "typingHint": "Escribe la palabra resaltada y pulsa Espacio o Intro.",
+  "typingHintReady": "Pulsa Empezar y escribe aquí.",
+  "noticeKeyboardLost": "El área de escritura perdió el teclado. Haz clic aquí, o pulsa Tab hasta seleccionarla, para seguir escribiendo.",
+  "lineNotYet": "Todavía no",
+  "wordLockedLabel": "Palabra actual, espera a que empiece la línea",
+  "wordCurrentLabel": "Palabra actual",
+  "tierPerfect": "PERFECT",
+  "tierGreat": "GREAT",
+  "tierGood": "GOOD",
+  "tierOk": "OK",
+  "tierEarly": "EARLY",
+  "tierMiss": "MISS"
 }

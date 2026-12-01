@@ -233,4 +233,45 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get errorNoPlay => 'No se registró ninguna partida.';
+
+  @override
+  String get typingAreaLabel => 'Área de escritura';
+
+  @override
+  String get typingHint =>
+      'Escribe la palabra resaltada y pulsa Espacio o Intro.';
+
+  @override
+  String get typingHintReady => 'Pulsa Empezar y escribe aquí.';
+
+  @override
+  String get noticeKeyboardLost =>
+      'El área de escritura perdió el teclado. Haz clic aquí, o pulsa Tab hasta seleccionarla, para seguir escribiendo.';
+
+  @override
+  String get lineNotYet => 'Todavía no';
+
+  @override
+  String get wordLockedLabel => 'Palabra actual, espera a que empiece la línea';
+
+  @override
+  String get wordCurrentLabel => 'Palabra actual';
+
+  @override
+  String get tierPerfect => 'PERFECT';
+
+  @override
+  String get tierGreat => 'GREAT';
+
+  @override
+  String get tierGood => 'GOOD';
+
+  @override
+  String get tierOk => 'OK';
+
+  @override
+  String get tierEarly => 'EARLY';
+
+  @override
+  String get tierMiss => 'MISS';
 }

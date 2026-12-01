@@ -10,9 +10,12 @@ import '../game/app_settings.dart';
 import '../game/game_session.dart';
 import '../game/player_clock.dart';
 import '../l10n/app_localizations.dart';
+import '../scoring/models.dart';
 import '../scoring/rules.dart';
 import 'lyrics_view.dart';
 import 'theme.dart';
+import 'tier_popup.dart';
+import 'typing_area.dart';
 
 /// The player of a song as the game screen needs it: the clock the game follows
 /// and the widget that shows it. The widget is built once and keeps its place.
@@ -83,6 +86,13 @@ class _GameScreenState extends State<GameScreen> {
   bool _gameFailed = false;
   bool _ready = false;
   String _appTitle = '';
+  bool _reduceMotion = false;
+  int _resolvedSeen = 0;
+  int _timeSignature = 0;
+  Tier? _popupTier;
+  bool _popupVisible = false;
+  int _popupSeq = 0;
+  int _popupShownAt = 0;
 
   bool get _failed => _playerError != null || _gameFailed;
 
@@ -101,6 +111,7 @@ class _GameScreenState extends State<GameScreen> {
       ),
       _onZoneError,
     )!;
+    _session.addListener(_onSession);
     _errors = _player.clock.errors.listen(_onPlayerError);
     unawaited(_player.clock.whenReady.then((_) => _onReady()));
     _tick = Timer.periodic(gameTickInterval, (_) => _onTick());
@@ -116,6 +127,7 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _tick?.cancel();
     unawaited(_errors?.cancel());
+    _session.removeListener(_onSession);
     _session.dispose();
     _player.clock.dispose();
     _startFocus.dispose();
@@ -138,6 +150,8 @@ class _GameScreenState extends State<GameScreen> {
     });
   }
 
+  int get _wallMs => (widget.nowMs ?? () => _stopwatch.elapsedMilliseconds)();
+
   void _onTick() {
     try {
       _session.tick();
@@ -145,10 +159,66 @@ class _GameScreenState extends State<GameScreen> {
       _fail(gameFailed: true);
       return;
     }
+    _refreshTimeDependentView();
     if (_session.phase != SessionPhase.ready &&
         _session.phase != SessionPhase.playing) {
       _tick?.cancel();
     }
+  }
+
+  /// Shows the tier of the last resolved word (a commit or an expiry) in the
+  /// popup slot; the same notification updates the numbers (13.5).
+  void _onSession() {
+    final results = _session.engine?.results ?? const <WordResult>[];
+    if (results.length == _resolvedSeen) return;
+    _resolvedSeen = results.length;
+    // Intentional: words that expire together (catch-up, a seek) show one popup, the last tier.
+    if (results.isEmpty || !mounted) return;
+    setState(() {
+      _popupTier = results.last.tier;
+      _popupVisible = true;
+      _popupSeq++;
+      _popupShownAt = _wallMs;
+    });
+  }
+
+  /// Hides the popup after about 800 ms (the fade out starts earlier when
+  /// motion is on) and re-draws the lyrics when the playhead moves a word to or
+  /// from locked, or a line to or from "not yet typeable". It runs on the
+  /// existing game tick: there is no other timer.
+  void _refreshTimeDependentView() {
+    if (!mounted) return;
+    final shown = _wallMs - _popupShownAt;
+    final fadeStart = _reduceMotion
+        ? tierPopupDuration
+        : tierPopupDuration - tierPopupFade;
+    var changed = false;
+    if (_popupTier != null && shown >= tierPopupDuration.inMilliseconds) {
+      _popupTier = null;
+      _popupVisible = false;
+      changed = true;
+    } else if (_popupVisible && shown >= fadeStart.inMilliseconds) {
+      _popupVisible = false;
+      changed = true;
+    }
+    final signature = _lyricsTimeSignature();
+    if (signature != _timeSignature) {
+      _timeSignature = signature;
+      changed = true;
+    }
+    if (changed) setState(() {});
+  }
+
+  int _lyricsTimeSignature() {
+    final engine = _session.engine;
+    if (engine == null) return 0;
+    final at = _session.positionMs;
+    final lead = _session.config.leadInMs;
+    var upcoming = 0;
+    for (final line in widget.song.timeline.lines) {
+      if (line.startMs - lead > at) upcoming++;
+    }
+    return Object.hash(engine.isLocked(at), upcoming);
   }
 
   void _onZoneError(Object error, StackTrace stack) {
@@ -194,6 +264,7 @@ class _GameScreenState extends State<GameScreen> {
     final theme = Theme.of(context);
     final reduceMotion =
         MediaQuery.disableAnimationsOf(context) || widget.settings.reduceMotion;
+    _reduceMotion = reduceMotion;
     return Title(
       title: l10n.gamePageTitle(widget.song.title),
       color: theme.colorScheme.primary,
@@ -287,19 +358,23 @@ class _GameScreenState extends State<GameScreen> {
             listenable: _session,
             builder: (context, _) => LyricsView(
               timeline: widget.song.timeline,
-              currentLine: _currentLine(),
+              session: _session,
+              popup: TierPopup(
+                key: ValueKey<int>(_popupSeq),
+                tier: _popupTier,
+                visible: _popupVisible,
+                reduceMotion: reduceMotion,
+              ),
             ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TypingArea(
+            session: _session,
+            onFailure: () => _fail(gameFailed: true),
           ),
         ],
       ],
     );
-  }
-
-  int _currentLine() {
-    final engine = _session.engine;
-    if (engine == null) return 0;
-    return engine.currentWord?.line ??
-        math.max(0, widget.song.timeline.lines.length - 1);
   }
 }
 
@@ -601,7 +676,9 @@ class _StartRow extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
           ],
-          Semantics(liveRegion: true, child: Text(l10n.loadingPlayer)),
+          Flexible(
+            child: Semantics(liveRegion: true, child: Text(l10n.loadingPlayer)),
+          ),
         ],
       ],
     );

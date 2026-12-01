@@ -157,5 +157,18 @@
   "errorPlaybackError": "The video stopped because of a playback error.",
   "errorPlayerNotLoaded": "The player could not be loaded. Check your internet connection.",
   "errorGameFailed": "The game stopped because of an internal problem.",
-  "errorNoPlay": "No play was recorded."
+  "errorNoPlay": "No play was recorded.",
+  "typingAreaLabel": "Typing area",
+  "typingHint": "Type the highlighted word, then press Space or Enter.",
+  "typingHintReady": "Press Start, then type here.",
+  "noticeKeyboardLost": "The typing area lost the keyboard. Click here, or press Tab until it is selected, to keep typing.",
+  "lineNotYet": "Not yet",
+  "wordLockedLabel": "Current word, wait for the line to start",
+  "wordCurrentLabel": "Current word",
+  "tierPerfect": "PERFECT",
+  "tierGreat": "GREAT",
+  "tierGood": "GOOD",
+  "tierOk": "OK",
+  "tierEarly": "EARLY",
+  "tierMiss": "MISS"
 }

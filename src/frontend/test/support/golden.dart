@@ -30,11 +30,14 @@ Future<void> expectScreenGolden(
   required Size size,
   required Brightness brightness,
   Future<void> Function(WidgetTester tester)? prepare,
+  double textScale = 1,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   tester.platformDispatcher.platformBrightnessTestValue = brightness;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 
   await tester.pumpWidget(app);

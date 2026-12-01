@@ -167,9 +167,10 @@ class GameSession extends ChangeNotifier {
   // ----------------------------------------------------------------- typing
 
   /// Types one character; pasted text and characters beyond the limit are
-  /// ignored. Returns whether the character was taken.
+  /// ignored, and nothing is taken before the play starts or after it ends.
+  /// Returns whether the character was taken.
   bool type(String input) {
-    if (!_isOpen) return false;
+    if (_phase != SessionPhase.playing) return false;
     final taken = _buffer.append(input);
     if (taken) notifyListeners();
     return taken;
@@ -177,7 +178,7 @@ class GameSession extends ChangeNotifier {
 
   /// Deletes the last typed character; never touches a committed word.
   bool backspace() {
-    if (!_isOpen) return false;
+    if (_phase != SessionPhase.playing) return false;
     final deleted = _buffer.backspace();
     if (deleted) notifyListeners();
     return deleted;

@@ -237,6 +237,20 @@ void main() {
       expect(rig.session.typedText, '');
     });
 
+    test('nothing is typed before the play starts or after it ends', () {
+      final rig = _Rig();
+      expect(rig.session.type('a'), isFalse);
+      expect(rig.session.backspace(), isFalse);
+      expect(rig.session.typedText, '');
+      rig.player.play();
+      rig.run(11000);
+      expect(rig.session.type('a'), isTrue);
+      rig.run(60000);
+      expect(rig.session.phase, SessionPhase.ended);
+      expect(rig.session.type('a'), isFalse);
+      expect(rig.session.backspace(), isFalse);
+    });
+
     test('Space with nothing typed records no event', () {
       final rig = _Rig()..player.play();
       rig.run(11000);
@@ -274,9 +288,9 @@ void main() {
 
     test('nothing is committed before the play starts', () {
       final rig = _Rig();
-      rig.session.type('h');
+      expect(rig.session.type('h'), isFalse);
       expect(rig.session.commit(), isNull);
-      expect(rig.session.typedText, 'h');
+      expect(rig.session.typedText, '');
       expect(rig.session.engine, isNull);
     });
   });
