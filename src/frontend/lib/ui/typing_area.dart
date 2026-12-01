@@ -216,7 +216,7 @@ class _TypingAreaState extends State<TypingArea> {
                             color: _focus.hasFocus
                                 ? colors.primary
                                 : colors.outline,
-                            width: _focus.hasFocus ? 2 : 1,
+                            width: _focus.hasFocus ? AppFocus.width : 1,
                           ),
                   ),
                   child: Actions(

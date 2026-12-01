@@ -2,9 +2,8 @@
 ///
 /// Browser only (`package:web`). The file is built in memory, offered once
 /// through a temporary link the player's click triggers, and released soon
-/// after;
-/// nothing is stored in the browser. Only `main.dart` creates it, and only in a
-/// development build.
+/// after; nothing is stored in the browser. Only `main.dart` creates it, and
+/// only in a development build.
 library;
 
 import 'dart:async';

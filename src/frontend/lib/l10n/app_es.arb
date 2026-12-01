@@ -8,6 +8,8 @@
   "languageSpanish": "Español",
   "reduceMotion": "Reducir movimiento",
   "reduceMotionSystem": "Tu sistema pide menos movimiento.",
+  "deviceNotice": "Typeoke funciona mejor en una computadora con teclado físico y una ventana de al menos 1280 x 720.",
+  "continueAnyway": "Continuar de todos modos",
   "songLanguageEn": "Inglés",
   "songLanguageEs": "Español",
   "loadingSongs": "Cargando canciones…",

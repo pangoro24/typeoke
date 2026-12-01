@@ -346,7 +346,7 @@ class _ResultsBreakdownState extends State<ResultsBreakdown> {
                   borderRadius: BorderRadius.circular(AppSpacing.sm),
                   border: Border.all(
                     color: _focused ? color : theme.colorScheme.outlineVariant,
-                    width: _focused ? 2 : 1,
+                    width: _focused ? AppFocus.width : 1,
                   ),
                 ),
                 child: SizedBox(

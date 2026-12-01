@@ -8,6 +8,7 @@ import '../game/app_settings.dart';
 import '../game/recording_export.dart';
 import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
+import 'device_notice.dart';
 import 'game_screen.dart';
 import 'song_list_screen.dart';
 import 'theme.dart';
@@ -28,6 +29,7 @@ class TypeokeApp extends StatelessWidget {
     this.nowMs,
     required this.visibility,
     this.recordingSaver,
+    this.pointer = const FinePointer(),
     super.key,
   });
 
@@ -42,6 +44,9 @@ class TypeokeApp extends StatelessWidget {
   /// Saves the development export; null in a release build.
   final RecordingSaver? recordingSaver;
 
+  /// The primary pointer, read for the device notice (A28).
+  final PrimaryPointer pointer;
+
   void _open(BuildContext context, Song song) {
     unawaited(
       Navigator.of(context).push(
@@ -53,11 +58,22 @@ class TypeokeApp extends StatelessWidget {
             nowMs: nowMs,
             visibility: visibility,
             recordingSaver: recordingSaver,
+            pointer: pointer,
           ),
         ),
       ),
     );
   }
+
+  /// The page change is instant when reduced motion is on (ui-brief "Motion").
+  ThemeData _withTransitions(ThemeData theme) => theme.copyWith(
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final platform in TargetPlatform.values)
+          platform: _MotionAwareTransitions(settings),
+      },
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -66,8 +82,8 @@ class TypeokeApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        darkTheme: AppTheme.dark(),
+        theme: _withTransitions(AppTheme.light()),
+        darkTheme: _withTransitions(AppTheme.dark()),
         themeMode: ThemeMode.system,
         locale: Locale(settings.language.name),
         supportedLocales: AppLocalizations.supportedLocales,
@@ -86,11 +102,39 @@ class TypeokeApp extends StatelessWidget {
               outcomes: snapshot.data,
               loadFailed: snapshot.hasError,
               settings: settings,
+              pointer: pointer,
               onOpenSong: (song) => _open(context, song),
             );
           },
         ),
       ),
+    );
+  }
+}
+
+/// The default page transition, or none when reduced motion is on.
+class _MotionAwareTransitions extends PageTransitionsBuilder {
+  const _MotionAwareTransitions(this.settings);
+
+  final AppSettings settings;
+
+  static const PageTransitionsBuilder _standard = ZoomPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (reducedMotion(context, settings)) return child;
+    return _standard.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
     );
   }
 }

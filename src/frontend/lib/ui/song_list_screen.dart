@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../fixtures/fixture_loader.dart';
 import '../game/app_settings.dart';
 import '../l10n/app_localizations.dart';
+import 'device_notice.dart';
 import 'theme.dart';
 
 /// The home screen: the language and reduced-motion switches and one row per
@@ -17,6 +18,7 @@ class SongListScreen extends StatelessWidget {
     required this.settings,
     required this.onOpenSong,
     this.loadFailed = false,
+    this.pointer = const FinePointer(),
     super.key,
   });
 
@@ -25,30 +27,56 @@ class SongListScreen extends StatelessWidget {
   final ValueChanged<Song> onOpenSong;
   final bool loadFailed;
 
+  /// The primary pointer, read for the device notice (A28).
+  final PrimaryPointer pointer;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final systemReduces = MediaQuery.disableAnimationsOf(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.appTitle),
-        actions: [
-          _LanguageSwitch(settings: settings),
-          const SizedBox(width: AppSpacing.lg),
-          _ReduceMotionSwitch(settings: settings, locked: systemReduces),
-          const SizedBox(width: AppSpacing.md),
-        ],
-      ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppSpacing.listMaxWidth),
-          child: _Body(
-            outcomes: outcomes,
-            loadFailed: loadFailed,
-            reduceMotion: systemReduces || settings.reduceMotion,
-            systemReduces: systemReduces,
-            onOpenSong: onOpenSong,
+    // The notice is the first stop of the Tab order, before the app bar
+    // (ui-brief "Keyboard and focus order"), though it is laid out below it.
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(secondary: ReadingOrderTraversalPolicy()),
+      child: Scaffold(
+        appBar: _OrderedAppBar(
+          AppBar(
+            title: Text(l10n.appTitle),
+            actions: [
+              _LanguageSwitch(
+                settings: settings,
+                reduceMotion: reducedMotion(context, settings),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              _ReduceMotionSwitch(
+                settings: settings,
+                locked: systemReduces,
+                reduceMotion: reducedMotion(context, settings),
+              ),
+              const SizedBox(width: AppSpacing.md),
+            ],
+          ),
+        ),
+        body: DeviceNoticeHost(
+          settings: settings,
+          pointer: pointer,
+          child: FocusTraversalOrder(
+            order: const NumericFocusOrder(2),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSpacing.listMaxWidth,
+                ),
+                child: _Body(
+                  outcomes: outcomes,
+                  loadFailed: loadFailed,
+                  reduceMotion: reducedMotion(context, settings),
+                  systemReduces: systemReduces,
+                  onOpenSong: onOpenSong,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -56,10 +84,26 @@ class SongListScreen extends StatelessWidget {
   }
 }
 
+/// The app bar as the second stop of the Tab order, after the device notice.
+/// The app bar is its own focus group, so the order is set around the whole bar.
+class _OrderedAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const _OrderedAppBar(this.bar);
+
+  final AppBar bar;
+
+  @override
+  Size get preferredSize => bar.preferredSize;
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusTraversalOrder(order: const NumericFocusOrder(1), child: bar);
+}
+
 class _LanguageSwitch extends StatelessWidget {
-  const _LanguageSwitch({required this.settings});
+  const _LanguageSwitch({required this.settings, required this.reduceMotion});
 
   final AppSettings settings;
+  final bool reduceMotion;
 
   @override
   Widget build(BuildContext context) {
@@ -72,21 +116,26 @@ class _LanguageSwitch extends StatelessWidget {
         children: [
           ExcludeSemantics(child: Text(l10n.languageLabel)),
           const SizedBox(width: AppSpacing.sm),
-          SegmentedButton<AppLanguage>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: AppLanguage.en,
-                label: Text(l10n.languageEnglish),
-              ),
-              ButtonSegment(
-                value: AppLanguage.es,
-                label: Text(l10n.languageSpanish),
-              ),
-            ],
-            selected: {settings.language},
-            onSelectionChanged: (selection) =>
-                settings.language = selection.single,
+          FocusRing(
+            child: SegmentedButton<AppLanguage>(
+              style: reduceMotion
+                  ? const ButtonStyle(splashFactory: NoSplash.splashFactory)
+                  : null,
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: AppLanguage.en,
+                  label: Text(l10n.languageEnglish),
+                ),
+                ButtonSegment(
+                  value: AppLanguage.es,
+                  label: Text(l10n.languageSpanish),
+                ),
+              ],
+              selected: {settings.language},
+              onSelectionChanged: (selection) =>
+                  settings.language = selection.single,
+            ),
           ),
         ],
       ),
@@ -95,10 +144,15 @@ class _LanguageSwitch extends StatelessWidget {
 }
 
 class _ReduceMotionSwitch extends StatelessWidget {
-  const _ReduceMotionSwitch({required this.settings, required this.locked});
+  const _ReduceMotionSwitch({
+    required this.settings,
+    required this.locked,
+    required this.reduceMotion,
+  });
 
   final AppSettings settings;
   final bool locked;
+  final bool reduceMotion;
 
   @override
   Widget build(BuildContext context) {
@@ -109,9 +163,14 @@ class _ReduceMotionSwitch extends StatelessWidget {
         children: [
           Text(l10n.reduceMotion),
           const SizedBox(width: AppSpacing.sm),
-          Switch(
-            value: locked || settings.reduceMotion,
-            onChanged: locked ? null : (value) => settings.reduceMotion = value,
+          FocusRing(
+            child: Switch(
+              value: locked || settings.reduceMotion,
+              overlayColor: reduceMotion ? noPressRipple : null,
+              onChanged: locked
+                  ? null
+                  : (value) => settings.reduceMotion = value,
+            ),
           ),
         ],
       ),

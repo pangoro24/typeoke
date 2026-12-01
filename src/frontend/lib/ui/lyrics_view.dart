@@ -35,11 +35,15 @@ class LyricsView extends StatelessWidget {
     required this.timeline,
     required this.session,
     required this.popup,
+    required this.reduceMotion,
     super.key,
   });
 
   final Timeline timeline;
   final GameSession session;
+
+  /// True when the lanes change at once instead of sliding up (16.3).
+  final bool reduceMotion;
 
   /// The popup slot, laid out at the right end of the panel.
   final Widget popup;
@@ -80,18 +84,22 @@ class LyricsView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var lane = 0; lane < styles.length; lane++)
-                      _lane(
-                        context,
-                        index: currentLine - 1 + lane,
-                        lane: lane,
-                        style: styles[lane],
-                        firstWords: firstWords,
-                      ),
-                  ],
+                child: _LaneSlide(
+                  line: currentLine,
+                  reduceMotion: reduceMotion,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var lane = 0; lane < styles.length; lane++)
+                        _lane(
+                          context,
+                          index: currentLine - 1 + lane,
+                          lane: lane,
+                          style: styles[lane],
+                          firstWords: firstWords,
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -140,6 +148,72 @@ class LyricsView extends StatelessWidget {
                 faded: lane == 0,
               )
             : const SizedBox(width: double.infinity),
+      ),
+    );
+  }
+}
+
+/// How long the lanes take to slide up when the current line changes.
+const Duration lyricSlideDuration = Duration(milliseconds: 250);
+
+/// Distance the lanes travel while they slide into place.
+const double _slideDistance = AppSpacing.md;
+
+/// Slides the lanes up into place over 250 ms when the current line [line]
+/// changes (ui-brief "Motion"; the brief gives no distance, 16 px stays inside
+/// the panel padding). With [reduceMotion] no controller is created or run and
+/// the lanes change at once (requirement 16.3).
+class _LaneSlide extends StatefulWidget {
+  const _LaneSlide({
+    required this.line,
+    required this.reduceMotion,
+    required this.child,
+  });
+
+  final int line;
+  final bool reduceMotion;
+  final Widget child;
+
+  @override
+  State<_LaneSlide> createState() => _LaneSlideState();
+}
+
+class _LaneSlideState extends State<_LaneSlide>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void didUpdateWidget(_LaneSlide oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduceMotion) {
+      _controller?.stop();
+    } else if (oldWidget.line != widget.line) {
+      (_controller ??= AnimationController(
+        vsync: this,
+        duration: lyricSlideDuration,
+      )).forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (widget.reduceMotion || controller == null) return widget.child;
+    return AnimatedBuilder(
+      animation: controller,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(
+          0,
+          _slideDistance * (1 - Curves.easeOut.transform(controller.value)),
+        ),
+        child: child,
       ),
     );
   }

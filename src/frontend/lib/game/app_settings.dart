@@ -12,7 +12,8 @@ import '../scoring/models.dart';
 /// Languages the interface is written in.
 enum AppLanguage { en, es }
 
-/// Language, reduced-motion switch and the last chosen player options.
+/// Language, reduced-motion switch, the device notice and the last chosen
+/// player options.
 class AppSettings extends ChangeNotifier {
   AppSettings({this.config = defaultConfig})
     : _playerOptions = PlaySettings(
@@ -25,6 +26,7 @@ class AppSettings extends ChangeNotifier {
 
   AppLanguage _language = AppLanguage.en;
   bool _reduceMotion = false;
+  bool _deviceNoticeDismissed = false;
   PlaySettings _playerOptions;
 
   /// The language of the interface; English at start (12.1).
@@ -32,6 +34,10 @@ class AppSettings extends ChangeNotifier {
 
   /// The in-app reduced-motion switch (the system preference is read apart).
   bool get reduceMotion => _reduceMotion;
+
+  /// True after "Continue anyway" hid the device notice; a reload shows it
+  /// again (A28).
+  bool get deviceNoticeDismissed => _deviceNoticeDismissed;
 
   /// The options the next play starts from: the last ones chosen, or the
   /// configuration defaults when none was chosen yet (A33).
@@ -46,6 +52,13 @@ class AppSettings extends ChangeNotifier {
   set reduceMotion(bool value) {
     if (value == _reduceMotion) return;
     _reduceMotion = value;
+    notifyListeners();
+  }
+
+  /// Hides the device notice until the page is reloaded.
+  void dismissDeviceNotice() {
+    if (_deviceNoticeDismissed) return;
+    _deviceNoticeDismissed = true;
     notifyListeners();
   }
 

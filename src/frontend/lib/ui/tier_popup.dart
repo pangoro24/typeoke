@@ -4,58 +4,6 @@ import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
 import 'theme.dart';
 
-/// Colors and shape of one tier (ui-brief "Tier palette"): fixed values, the
-/// same in light and dark, each chip carrying its own text color. The tier is
-/// always told by the icon and the name as well (requirement 16.2).
-class TierStyle {
-  const TierStyle({
-    required this.fill,
-    required this.onFill,
-    required this.icon,
-  });
-
-  final Color fill;
-  final Color onFill;
-  final IconData icon;
-}
-
-const Color _darkText = Color(0xFF1D1B20);
-const Color _lightText = Color(0xFFFFFFFF);
-
-/// The style of [tier].
-TierStyle tierStyle(Tier tier) => switch (tier) {
-  Tier.perfect => const TierStyle(
-    fill: Color(0xFFE8B923),
-    onFill: _darkText,
-    icon: Icons.star,
-  ),
-  Tier.great => const TierStyle(
-    fill: Color(0xFF5FD4A0),
-    onFill: _darkText,
-    icon: Icons.done_all,
-  ),
-  Tier.good => const TierStyle(
-    fill: Color(0xFFA9C4EE),
-    onFill: _darkText,
-    icon: Icons.check,
-  ),
-  Tier.ok => const TierStyle(
-    fill: Color(0xFF4A4F57),
-    onFill: _lightText,
-    icon: Icons.remove,
-  ),
-  Tier.early => const TierStyle(
-    fill: Color(0xFF8E3AA8),
-    onFill: _lightText,
-    icon: Icons.schedule,
-  ),
-  Tier.miss => const TierStyle(
-    fill: Color(0xFFA3290A),
-    onFill: _lightText,
-    icon: Icons.close,
-  ),
-};
-
 /// The localized name of [tier] (the names stay in capitals in both languages).
 String tierName(AppLocalizations l10n, Tier tier) => switch (tier) {
   Tier.perfect => l10n.tierPerfect,
@@ -78,7 +26,7 @@ class TierChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = tierStyle(tier);
+    final style = TierPalette.of(context).styleOf(tier);
     final text = large
         ? theme.textTheme.titleMedium
         : theme.textTheme.labelSmall;

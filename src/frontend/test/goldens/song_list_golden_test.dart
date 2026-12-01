@@ -30,5 +30,22 @@ void main() {
         ),
       );
     });
+
+    testWidgets('song list with the device notice, ${brightness.name}', (
+      tester,
+    ) async {
+      await expectScreenGolden(
+        tester,
+        name: 'song_list_device_notice',
+        size: const Size(1024, 768),
+        brightness: brightness,
+        app: TypeokeApp(
+          settings: AppSettings(),
+          fixtures: Future.value(mixedFixtures),
+          createPlayer: simulatedPlayers(),
+          visibility: FakeVisibility(),
+        ),
+      );
+    });
   }
 }

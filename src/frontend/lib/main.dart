@@ -5,6 +5,7 @@ import 'fixtures/fixture_loader.dart';
 import 'game/app_settings.dart';
 import 'game/game_session.dart';
 import 'player/browser_download.dart';
+import 'player/browser_pointer.dart';
 import 'player/browser_visibility.dart';
 import 'player/youtube_player.dart';
 import 'ui/app.dart';
@@ -25,6 +26,7 @@ void main() {
       fixtures: loadFixtures(rootBundle),
       createPlayer: _youtubePlayer,
       visibility: BrowserPageVisibility(),
+      pointer: BrowserPrimaryPointer(),
       // Only a development build offers the export; a release build never
       // creates the saver, so its code is removed (15.7).
       recordingSaver: developmentBuild ? BrowserRecordingSaver() : null,

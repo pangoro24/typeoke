@@ -15,6 +15,7 @@ import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
 import '../scoring/rules.dart';
+import 'device_notice.dart';
 import 'lyrics_view.dart';
 import 'results_view.dart';
 import 'theme.dart';
@@ -71,6 +72,7 @@ class GameScreen extends StatefulWidget {
     this.nowMs,
     required this.visibility,
     this.recordingSaver,
+    this.pointer = const FinePointer(),
     super.key,
   });
 
@@ -87,6 +89,9 @@ class GameScreen extends StatefulWidget {
   /// Saves the development export as a file; null in a release build, which
   /// leaves the "Export recording" action out of the results view.
   final RecordingSaver? recordingSaver;
+
+  /// The primary pointer, read for the device notice (A28).
+  final PrimaryPointer pointer;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -416,48 +421,64 @@ class _GameScreenState extends State<GameScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final reduceMotion =
-        MediaQuery.disableAnimationsOf(context) || widget.settings.reduceMotion;
+    final reduceMotion = reducedMotion(context, widget.settings);
     _reduceMotion = reduceMotion;
     return Title(
       title: l10n.gamePageTitle(widget.song.title),
       color: theme.colorScheme.primary,
       child: Scaffold(
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            const padding = AppSpacing.md;
-            final pageWidth = math.max(
-              constraints.maxWidth,
-              _playerMinSize.width + 2 * padding,
-            );
-            final available =
-                math.min(pageWidth, _contentMaxWidth) - 2 * padding;
-            final stacked = available < _sideBySideMinWidth;
-            final playerWidth = stacked
-                ? available.clamp(_playerMinSize.width, _playerSize.width)
-                : _playerSize.width;
-            final player = Size(playerWidth, playerWidth * 9 / 16);
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: pageWidth,
-                child: SingleChildScrollView(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: _contentMaxWidth,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(padding),
-                        child: _body(context, player, stacked, reduceMotion),
+        // Tab follows the sections of the page (notice, header, side panel,
+        // lyrics and typing), not the scrolled position of the controls: the
+        // page scrolls when the window is small.
+        body: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(
+            secondary: ReadingOrderTraversalPolicy(),
+          ),
+          child: DeviceNoticeHost(
+            settings: widget.settings,
+            pointer: widget.pointer,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const padding = AppSpacing.md;
+                final pageWidth = math.max(
+                  constraints.maxWidth,
+                  _playerMinSize.width + 2 * padding,
+                );
+                final available =
+                    math.min(pageWidth, _contentMaxWidth) - 2 * padding;
+                final stacked = available < _sideBySideMinWidth;
+                final playerWidth = stacked
+                    ? available.clamp(_playerMinSize.width, _playerSize.width)
+                    : _playerSize.width;
+                final player = Size(playerWidth, playerWidth * 9 / 16);
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: pageWidth,
+                    child: SingleChildScrollView(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: _contentMaxWidth,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(padding),
+                            child: _body(
+                              context,
+                              player,
+                              stacked,
+                              reduceMotion,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            );
-          },
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -505,56 +526,68 @@ class _GameScreenState extends State<GameScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListenableBuilder(
-          listenable: _session,
-          builder: (context, _) => _Header(
-            song: widget.song,
-            reduceMotion: reduceMotion,
-            showBack: !_failed && _results == null,
+        FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: ListenableBuilder(
+            listenable: _session,
+            builder: (context, _) => _Header(
+              song: widget.song,
+              reduceMotion: reduceMotion,
+              showBack: !_failed && _results == null,
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         if (stacked) ...[
           area,
           const SizedBox(height: AppSpacing.md),
-          side,
+          FocusTraversalOrder(order: const NumericFocusOrder(2), child: side),
         ] else
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               area,
               const SizedBox(width: AppSpacing.lg),
-              Expanded(child: side),
+              Expanded(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(2),
+                  child: side,
+                ),
+              ),
             ],
           ),
         if (!_failed) ...[
           const SizedBox(height: AppSpacing.lg),
-          ListenableBuilder(
-            listenable: _session,
-            builder: (context, _) => _results != null
-                ? ResultsBreakdown(
-                    lines: buildBreakdown(widget.song.timeline, _results!),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      LyricsView(
-                        timeline: widget.song.timeline,
-                        session: _session,
-                        popup: TierPopup(
-                          key: ValueKey<int>(_popupSeq),
-                          tier: _popupTier,
-                          visible: _popupVisible,
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(3),
+            child: ListenableBuilder(
+              listenable: _session,
+              builder: (context, _) => _results != null
+                  ? ResultsBreakdown(
+                      lines: buildBreakdown(widget.song.timeline, _results!),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LyricsView(
+                          timeline: widget.song.timeline,
+                          session: _session,
                           reduceMotion: reduceMotion,
+                          popup: TierPopup(
+                            key: ValueKey<int>(_popupSeq),
+                            tier: _popupTier,
+                            visible: _popupVisible,
+                            reduceMotion: reduceMotion,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      TypingArea(
-                        session: _session,
-                        onFailure: () => _fail(gameFailed: true),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(height: AppSpacing.md),
+                        TypingArea(
+                          session: _session,
+                          onFailure: () => _fail(gameFailed: true),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ],
       ],
@@ -699,11 +732,13 @@ class _SidePanel extends StatelessWidget {
         _OptionRow(
           label: l10n.optionIgnoreAccents,
           value: options.accentInsensitive,
+          reduceMotion: reduceMotion,
           onChanged: editable ? onAccents : null,
         ),
         _OptionRow(
           label: l10n.optionIgnoreCase,
           value: options.caseInsensitive,
+          reduceMotion: reduceMotion,
           onChanged: editable ? onCase : null,
         ),
         _ReservedText(
@@ -1002,11 +1037,13 @@ class _OptionRow extends StatelessWidget {
   const _OptionRow({
     required this.label,
     required this.value,
+    required this.reduceMotion,
     required this.onChanged,
   });
 
   final String label;
   final bool value;
+  final bool reduceMotion;
   final ValueChanged<bool>? onChanged;
 
   @override
@@ -1021,7 +1058,11 @@ class _OptionRow extends StatelessWidget {
             Text(value ? l10n.optionOn : l10n.optionOff),
             const SizedBox(width: AppSpacing.sm),
             FocusRing(
-              child: Switch(value: value, onChanged: onChanged),
+              child: Switch(
+                value: value,
+                onChanged: onChanged,
+                overlayColor: reduceMotion ? noPressRipple : null,
+              ),
             ),
           ],
         ),

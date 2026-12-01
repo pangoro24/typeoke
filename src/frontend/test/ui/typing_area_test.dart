@@ -10,6 +10,7 @@ import 'package:typeoke_frontend/ui/game_screen.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
 import 'package:typeoke_frontend/ui/tier_popup.dart';
 import 'package:typeoke_frontend/ui/typing_area.dart';
+import 'package:typeoke_frontend/ui/theme.dart';
 
 import '../support/game_rig.dart';
 
@@ -345,7 +346,7 @@ void main() {
           ),
         );
         expect(find.text(tier.wire), findsOneWidget);
-        icons.add(tierStyle(tier).icon);
+        icons.add(TierPalette.styles[tier]!.icon);
       }
       expect(icons, hasLength(Tier.values.length));
     });

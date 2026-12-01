@@ -146,6 +146,18 @@ abstract class AppLocalizations {
   /// **'Your system asks for less motion.'**
   String get reduceMotionSystem;
 
+  /// No description provided for @deviceNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Typeoke works best on a computer with a physical keyboard and a window of at least 1280 x 720.'**
+  String get deviceNotice;
+
+  /// No description provided for @continueAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue anyway'**
+  String get continueAnyway;
+
   /// No description provided for @songLanguageEn.
   ///
   /// In en, this message translates to:

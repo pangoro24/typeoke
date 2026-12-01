@@ -34,6 +34,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get reduceMotionSystem => 'Tu sistema pide menos movimiento.';
 
   @override
+  String get deviceNotice =>
+      'Typeoke funciona mejor en una computadora con teclado físico y una ventana de al menos 1280 x 720.';
+
+  @override
+  String get continueAnyway => 'Continuar de todos modos';
+
+  @override
   String get songLanguageEn => 'Inglés';
 
   @override
