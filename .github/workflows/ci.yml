@@ -91,6 +91,13 @@ jobs:
           path: build/vector-report-dart.json
           if-no-files-found: error
           retention-days: 7
+      - name: Upload the exported plays
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: play-exports
+          path: build/play-export-*.json
+          if-no-files-found: error
+          retention-days: 7
 
   parity:
     name: parity
@@ -106,6 +113,21 @@ jobs:
           pattern: vector-report-*
           path: build
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: play-exports
+          path: build
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.5"
+      - name: Sync the locked environment
+        run: uv --directory src/backend sync --locked
+      - name: Plays exported by the game validate and score equal in Python
+        env:
+          REQUIRE_PLAY_EXPORTS: "1"
+        run: >-
+          uv --directory src/backend run pytest tests/test_vectors.py
+          -k "exported or exports" --no-cov
       - name: Python and Dart ran the same vectors
         run: >-
           python3 scripts/check_vector_parity.py

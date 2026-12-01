@@ -235,6 +235,25 @@ def test_every_vector_file_is_executed_once() -> None:
     assert all(entry["passed"] for entry in report["vectors"])
 
 
+EXPORTED_PLAYS = sorted((ROOT / "build").glob("play-export-*.json"))
+
+
+def test_play_exports_are_present_when_required() -> None:
+    """The parity job sets REQUIRE_PLAY_EXPORTS: a missing export must fail there, not skip."""
+    if os.environ.get("REQUIRE_PLAY_EXPORTS") == "1":
+        assert EXPORTED_PLAYS, "no build/play-export-*.json: the flutter job artifact is missing"
+
+
+@pytest.mark.skipif(
+    not EXPORTED_PLAYS,
+    reason="no exported play in build/: run src/frontend/test/game/game_session_test.dart first",
+)
+@pytest.mark.parametrize("path", EXPORTED_PLAYS, ids=lambda path: path.stem)
+def test_exported_play_validates_and_scores_equal(path: Path) -> None:
+    """A play exported by the game (task 5.4) passes the schema and scores equal in Python."""
+    assert vector_problems(path) == []
+
+
 def test_schema_is_a_valid_draft_2020_12_schema() -> None:
     jsonschema.Draft202012Validator.check_schema(SCHEMA)
 

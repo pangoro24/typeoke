@@ -222,4 +222,11 @@ void main() {
       }
     });
   });
+
+  test('isCombiningMark tells accents from letters', () {
+    expect(isCombiningMark(0x301), isTrue);
+    expect(isCombiningMark(0x303), isTrue);
+    expect(isCombiningMark(0x65), isFalse);
+    expect(isCombiningMark(0xF1), isFalse);
+  });
 }
