@@ -83,7 +83,6 @@ class YoutubePlayer implements PlayerClock {
           'https://www.youtube.com/embed/$videoId?enablejsapi=1&playsinline=1'
           '&origin=${Uri.encodeComponent(web.window.location.origin)}'
       ..allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
-      ..allowFullscreen = true
       ..style.border = '0'
       ..style.width = '100%'
       ..style.height = '100%';
@@ -156,6 +155,9 @@ class YoutubePlayer implements PlayerClock {
 
   @override
   Stream<PlayerErrorReason> get errors => _gate.errors;
+
+  @override
+  Future<void> get whenReady => _gate.whenReady;
 
   @override
   void play() => _gate.play();

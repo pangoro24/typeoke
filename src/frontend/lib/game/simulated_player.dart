@@ -7,8 +7,11 @@ import 'player_clock.dart';
 
 /// A [PlayerClock] whose time moves only when the test calls [advance].
 class SimulatedPlayer implements PlayerClock {
-  /// Creates a player of [durationMs] in the `cued` state at position 0.
-  SimulatedPlayer({required this.durationMs});
+  /// Creates a player of [durationMs] in the `cued` state at position 0. It is
+  /// ready at once unless [startReady] is false; then [becomeReady] readies it.
+  SimulatedPlayer({required this.durationMs, bool startReady = true}) {
+    if (startReady) becomeReady();
+  }
 
   /// Length of the simulated video in milliseconds.
   final int durationMs;
@@ -18,6 +21,7 @@ class SimulatedPlayer implements PlayerClock {
   );
   final StreamController<PlayerErrorReason> _errors =
       StreamController.broadcast(sync: true);
+  final Completer<void> _ready = Completer<void>();
   PlayerState _state = PlayerState.cued;
   int _timeMs = 0;
 
@@ -32,6 +36,14 @@ class SimulatedPlayer implements PlayerClock {
 
   @override
   Stream<PlayerErrorReason> get errors => _errors.stream;
+
+  @override
+  Future<void> get whenReady => _ready.future;
+
+  /// Makes the player ready (a player created with `startReady: false`).
+  void becomeReady() {
+    if (!_ready.isCompleted) _ready.complete();
+  }
 
   @override
   void play() {

@@ -1,4 +1,6 @@
 // Tests of the readiness, load timeout and disposal rules (A29, 12.5).
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/game/player_load_gate.dart';
@@ -46,6 +48,8 @@ void main() {
     rig.gate.reportReady();
     await tester.pump(const Duration(seconds: 20));
     expect(rig.errors, isEmpty);
+    await rig.gate.whenReady;
+    rig.gate.reportReady();
     expect(rig.gate.currentTimeMs, 4200);
     rig.gate.play();
     rig.gate.pause();
@@ -103,5 +107,27 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(rig.errors, isEmpty);
     expect(rig.calls, ['destroy']);
+  });
+
+  testWidgets('whenReady never completes after a load failure', (tester) async {
+    final rig = _Rig();
+    var completed = false;
+    unawaited(rig.gate.whenReady.then((_) => completed = true));
+    rig.gate.reportNotLoaded();
+    rig.gate.reportReady();
+    await tester.pump(const Duration(seconds: 30));
+    expect(completed, isFalse);
+  });
+
+  testWidgets('whenReady never completes after dispose before ready', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    var completed = false;
+    unawaited(rig.gate.whenReady.then((_) => completed = true));
+    rig.gate.dispose();
+    rig.gate.reportReady();
+    await tester.pump(const Duration(seconds: 30));
+    expect(completed, isFalse);
   });
 }

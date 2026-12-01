@@ -37,6 +37,12 @@ abstract interface class PlayerClock {
   /// Every error that stops playback.
   Stream<PlayerErrorReason> get errors;
 
+  /// Completes when the player can take calls (the game screen enables Start
+  /// then). It never completes when the player fails to load or is disposed
+  /// first, so callers must not await it without a guard such as a `mounted`
+  /// check or a timeout.
+  Future<void> get whenReady;
+
   /// Starts or resumes playback.
   void play();
 

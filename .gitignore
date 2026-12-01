@@ -28,3 +28,6 @@ build/
 # IDE folders
 .idea/
 .vscode/
+
+# Flutter golden comparison output
+src/frontend/test/goldens/failures/

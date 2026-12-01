@@ -38,6 +38,7 @@ class PlayerLoadGate implements PlayerClock {
   final StreamController<PlayerState> _states = StreamController.broadcast();
   final StreamController<PlayerErrorReason> _errors =
       StreamController.broadcast();
+  final Completer<void> _readyCompleter = Completer<void>();
   late final Timer _timeout;
   bool _ready = false;
   bool _failed = false;
@@ -52,6 +53,7 @@ class PlayerLoadGate implements PlayerClock {
     if (_disposed || _failed) return;
     _ready = true;
     _timeout.cancel();
+    if (!_readyCompleter.isCompleted) _readyCompleter.complete();
   }
 
   /// The player fired `onStateChange` with the raw [code].
@@ -87,6 +89,9 @@ class PlayerLoadGate implements PlayerClock {
 
   @override
   Stream<PlayerErrorReason> get errors => _errors.stream;
+
+  @override
+  Future<void> get whenReady => _readyCompleter.future;
 
   @override
   void play() {

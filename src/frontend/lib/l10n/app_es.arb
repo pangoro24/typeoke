@@ -1,0 +1,95 @@
+{
+  "@@locale": "es",
+  "appTitle": "Typeoke",
+  "songListTitle": "Canciones",
+  "songListIntro": "Elige una canción para jugar.",
+  "languageLabel": "Idioma",
+  "languageEnglish": "English",
+  "languageSpanish": "Español",
+  "reduceMotion": "Reducir movimiento",
+  "reduceMotionSystem": "Tu sistema pide menos movimiento.",
+  "songLanguageEn": "Inglés",
+  "songLanguageEs": "Español",
+  "loadingSongs": "Cargando canciones…",
+  "noSongs": "No se encontraron canciones.",
+  "songsLoadFailed": "No se pudieron cargar las canciones.",
+  "songUnavailable": "No disponible",
+  "fieldTitle": "título",
+  "fieldLanguage": "idioma",
+  "fieldDuration": "duración",
+  "fieldVideoId": "id del video",
+  "fieldLines": "líneas",
+  "fieldWords": "palabras",
+  "fieldText": "texto",
+  "fieldStart": "inicio",
+  "fieldEnd": "fin",
+  "fieldExpectedTime": "tiempo esperado",
+  "fixtureUnreadable": "No se pudo leer el archivo.",
+  "fixtureNotJsonObject": "El archivo no es un archivo de canción.",
+  "fixtureMissingField": "Falta un campo obligatorio: {detail}.",
+  "fixtureWrongType": "Un campo tiene un tipo incorrecto: {detail}.",
+  "fixtureUnsupportedLanguage": "El idioma no es compatible: {detail}.",
+  "fixtureDurationOutOfRange": "La duración debe estar entre 1 y 300 segundos.",
+  "fixtureInvalidVideoId": "El id del video no es válido.",
+  "fixtureTimeOutOfRange": "Un tiempo está fuera de rango: {detail}.",
+  "fixtureTimesNotIncreasing": "Los tiempos no van en aumento: {detail}.",
+  "fixtureTimeBeyondDuration": "Un tiempo está después del final de la canción: {detail}.",
+  "fixtureWordWithoutTime": "Una palabra no tiene tiempo: {detail}.",
+  "fixtureTimeOnUnscorableWord": "Una palabra sin letras tiene tiempo: {detail}.",
+  "optionsTitle": "Comparación de palabras",
+  "optionIgnoreAccents": "Ignorar acentos",
+  "optionIgnoreCase": "Ignorar mayúsculas y minúsculas",
+  "optionOn": "Activado",
+  "optionOff": "Desactivado",
+  "optionsEditableHelp": "Puedes cambiarlas hasta que empiece la canción.",
+  "optionsLockedHelp": "Fijas durante esta partida.",
+  "resultsOptionsUsed": "Opciones usadas",
+  "resultsOptionValue": "{option}: {state}",
+  "gameHeading": "{title} - {language}",
+  "@gameHeading": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "gamePageTitle": "{title} - Typeoke",
+  "@gamePageTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "backToSongs": "Volver a las canciones",
+  "playerLabel": "Reproductor de YouTube",
+  "start": "Empezar",
+  "loadingPlayer": "Cargando el reproductor…",
+  "hudScore": "Puntos",
+  "hudCombo": "Combo",
+  "hudComboValue": "{count} x{multiplier}",
+  "@hudComboValue": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "multiplier": {
+        "type": "String"
+      }
+    }
+  },
+  "hudAccuracy": "Precisión",
+  "hudNoValue": "–",
+  "lyricsLabel": "Letra",
+  "errorTitle": "Este video no se puede reproducir.",
+  "errorInvalidVideoId": "El id del video de esta canción no es válido.",
+  "errorVideoNotFound": "El video no existe o es privado.",
+  "errorNotEmbeddable": "El video no está disponible o su dueño no permite reproducirlo en otros sitios.",
+  "errorPlaybackError": "El video se detuvo por un error de reproducción.",
+  "errorPlayerNotLoaded": "No se pudo cargar el reproductor. Revisa tu conexión a internet.",
+  "errorGameFailed": "El juego se detuvo por un problema interno.",
+  "errorNoPlay": "No se registró ninguna partida."
+}
