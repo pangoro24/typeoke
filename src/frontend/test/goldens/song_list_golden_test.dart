@@ -8,6 +8,7 @@ import 'package:typeoke_frontend/ui/app.dart';
 
 import '../support/golden.dart';
 import '../support/song_fixtures.dart';
+import '../support/fake_visibility.dart';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -25,6 +26,7 @@ void main() {
           settings: AppSettings(),
           fixtures: Future.value(mixedFixtures),
           createPlayer: simulatedPlayers(),
+          visibility: FakeVisibility(),
         ),
       );
     });

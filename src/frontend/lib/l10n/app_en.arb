@@ -170,5 +170,10 @@
   "tierGood": "GOOD",
   "tierOk": "OK",
   "tierEarly": "EARLY",
-  "tierMiss": "MISS"
+  "tierMiss": "MISS",
+  "resume": "Resume",
+  "noticePaused": "Paused. Press Resume or play the video to continue.",
+  "noticePausedHidden": "Paused because you left the tab. Press Resume to continue.",
+  "noticeBuffering": "Loading the video… The game waits.",
+  "noticeSeeked": "You jumped in the video, so this play will not be eligible for leaderboards."
 }

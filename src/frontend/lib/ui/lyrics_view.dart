@@ -14,6 +14,9 @@ Key lyricLineKey(int index) => ValueKey<String>('lyric-line-$index');
 /// Key of the word with global index [index].
 Key lyricWordKey(int index) => ValueKey<String>('lyric-word-$index');
 
+/// Padding and outline of the current-word box, above and below the text.
+const double _currentWordChrome = 2 * AppSpacing.xs + 2 * 2;
+
 /// Height reserved under the current word for the typed letters.
 const double _typedRowHeight = 24;
 
@@ -114,11 +117,14 @@ class LyricsView extends StatelessWidget {
     required List<int> firstWords,
   }) {
     final valid = index >= 0 && index < timeline.lines.length;
-    final reserved =
-        (style?.fontSize ?? 16) * (style?.height ?? 1.5) +
-        (lane == 1
-            ? MediaQuery.textScalerOf(context).scale(_typedRowHeight)
-            : 0);
+    final scaler = MediaQuery.textScalerOf(context);
+    final lineHeight =
+        scaler.scale(style?.fontSize ?? 16) * (style?.height ?? 1.5);
+    // The current word is a box (padding and outline) with the typed letters
+    // under it; the lane keeps that height before the box appears.
+    final reserved = lane == 1
+        ? lineHeight + _currentWordChrome + scaler.scale(_typedRowHeight)
+        : lineHeight;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: ConstrainedBox(

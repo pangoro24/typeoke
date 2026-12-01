@@ -13,6 +13,7 @@ import 'package:typeoke_frontend/l10n/app_localizations.dart';
 import 'package:typeoke_frontend/ui/app.dart';
 
 import '../support/song_fixtures.dart';
+import '../support/fake_visibility.dart';
 
 Future<List<Song>> _pump(
   WidgetTester tester,
@@ -32,6 +33,7 @@ Future<List<Song>> _pump(
       settings: settings,
       fixtures: Future.value(fixtures),
       createPlayer: simulatedPlayers(opened.add),
+      visibility: FakeVisibility(),
     ),
   );
   await tester.pumpAndSettle();
@@ -145,6 +147,7 @@ void main() {
         settings: AppSettings(),
         fixtures: pending.future,
         createPlayer: simulatedPlayers(),
+        visibility: FakeVisibility(),
       ),
     );
     await tester.pump();
@@ -171,6 +174,7 @@ void main() {
         settings: AppSettings(),
         fixtures: failing.future,
         createPlayer: simulatedPlayers(),
+        visibility: FakeVisibility(),
       ),
     );
     failing.completeError(StateError('boom'));

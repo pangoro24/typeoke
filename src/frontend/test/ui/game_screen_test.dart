@@ -333,6 +333,7 @@ void main() {
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,
           nowMs: () => rig.wall,
+          visibility: rig.visibility,
         ),
       );
       await tester.pumpAndSettle();
@@ -359,6 +360,7 @@ void main() {
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,
           nowMs: () => rig.wall,
+          visibility: rig.visibility,
         ),
       );
       await tester.pumpAndSettle();
@@ -383,6 +385,7 @@ void main() {
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,
           nowMs: () => rig.wall,
+          visibility: rig.visibility,
         ),
       );
       await tester.pumpAndSettle();

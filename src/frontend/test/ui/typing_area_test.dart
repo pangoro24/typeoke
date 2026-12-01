@@ -47,9 +47,13 @@ Finder inWord(int index, Finder matching) =>
     find.descendant(of: find.byKey(lyricWordKey(index)), matching: matching);
 
 /// Starts the play and runs the video to [toMs].
-Future<GameRig> playUntil(WidgetTester tester, int toMs) async {
+Future<GameRig> playUntil(
+  WidgetTester tester,
+  int toMs, {
+  Size size = const Size(1280, 800),
+}) async {
   final rig = GameRig();
-  await rig.pump(tester);
+  await rig.pump(tester, size: size);
   await rig.start(tester);
   await rig.run(tester, toMs);
   return rig;
@@ -350,7 +354,7 @@ void main() {
   group('keyboard focus', () {
     testWidgets('losing the focus during a play shows the notice; one tap on '
         'the typing area restores it', (tester) async {
-      await playUntil(tester, 9000);
+      await playUntil(tester, 9000, size: const Size(1280, 1400));
       const notice =
           'The typing area lost the keyboard. Click here, or press Tab until '
           'it is selected, to keep typing.';
@@ -371,7 +375,7 @@ void main() {
     });
 
     testWidgets('a tap on the notice restores the focus too', (tester) async {
-      await playUntil(tester, 9000);
+      await playUntil(tester, 9000, size: const Size(1280, 1400));
       await loseFocus(tester);
       await tester.tap(find.textContaining('lost the keyboard'));
       await tester.pump();

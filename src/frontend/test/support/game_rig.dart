@@ -9,6 +9,8 @@ import 'package:typeoke_frontend/scoring/models.dart';
 import 'package:typeoke_frontend/ui/game_screen.dart';
 import 'package:typeoke_frontend/ui/theme.dart';
 
+import 'fake_visibility.dart';
+
 /// Four lines of two or three words each, starting at 10 s, 20 s, 30 s and 40 s.
 const Timeline testTimeline = Timeline([
   Line(10000, 15000, 'Hello bright moon', [
@@ -45,10 +47,18 @@ class RigPlayer extends SimulatedPlayer {
 
 /// A game screen, its simulated player and the injected wall clock.
 class GameRig {
-  GameRig({bool ready = true, RigPlayer? player, this.song = testSong})
-    : player = player ?? RigPlayer(ready: ready);
+  GameRig({
+    bool ready = true,
+    RigPlayer? player,
+    this.song = testSong,
+    FakeVisibility? visibility,
+  }) : player = player ?? RigPlayer(ready: ready),
+       visibility = visibility ?? FakeVisibility();
 
   final RigPlayer player;
+
+  /// The page visibility the screen listens to.
+  final FakeVisibility visibility;
 
   /// The song the screen plays.
   final Song song;
@@ -97,6 +107,7 @@ class GameRig {
           settings: settings ?? AppSettings(),
           createPlayer: factory,
           nowMs: () => wall,
+          visibility: visibility,
         ),
       );
 

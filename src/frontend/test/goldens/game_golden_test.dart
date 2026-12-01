@@ -84,6 +84,36 @@ void main() {
       );
     });
 
+    testWidgets('game paused with the jumped-in-the-video notice, '
+        '${brightness.name}', (tester) async {
+      final rig = GameRig();
+      await expectScreenGolden(
+        tester,
+        name: 'game_paused_seek',
+        size: const Size(1280, 800),
+        brightness: brightness,
+        app: rig.app(),
+        prepare: (_) async {
+          await rig.start(tester);
+          await rig.run(tester, 11000);
+          rig.player.seek(17000);
+          await rig.run(tester, 11200);
+          rig.player.pause();
+          await rig.run(tester, 0);
+          await tester.pump();
+          await tester.pump();
+          final hint = find.text(
+            'Type the highlighted word, then press Space or Enter.',
+          );
+          expect(
+            tester.getRect(hint).bottom,
+            lessThanOrEqualTo(800),
+            reason: 'the typing hint fits the window with both notices',
+          );
+        },
+      );
+    });
+
     testWidgets(
       'game error, the player could not be loaded, ${brightness.name}',
       (tester) async {

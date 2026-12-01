@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fixtures/fixture_loader.dart';
 import 'game/app_settings.dart';
+import 'player/browser_visibility.dart';
 import 'player/youtube_player.dart';
 import 'ui/app.dart';
 import 'ui/game_screen.dart';
@@ -21,6 +22,7 @@ void main() {
       settings: AppSettings(),
       fixtures: loadFixtures(rootBundle),
       createPlayer: _youtubePlayer,
+      visibility: BrowserPageVisibility(),
     ),
   );
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../fixtures/fixture_loader.dart';
 import '../game/app_settings.dart';
+import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
 import 'game_screen.dart';
 import 'song_list_screen.dart';
@@ -24,6 +25,7 @@ class TypeokeApp extends StatelessWidget {
     required this.fixtures,
     required this.createPlayer,
     this.nowMs,
+    required this.visibility,
     super.key,
   });
 
@@ -31,6 +33,9 @@ class TypeokeApp extends StatelessWidget {
   final Future<List<FixtureOutcome>> fixtures;
   final PlayerFactory createPlayer;
   final int Function()? nowMs;
+
+  /// Page visibility handed to every game screen.
+  final PageVisibility visibility;
 
   void _open(BuildContext context, Song song) {
     unawaited(
@@ -41,6 +46,7 @@ class TypeokeApp extends StatelessWidget {
             settings: settings,
             createPlayer: createPlayer,
             nowMs: nowMs,
+            visibility: visibility,
           ),
         ),
       ),

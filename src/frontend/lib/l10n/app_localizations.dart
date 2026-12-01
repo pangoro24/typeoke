@@ -565,6 +565,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'MISS'**
   String get tierMiss;
+
+  /// No description provided for @resume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get resume;
+
+  /// No description provided for @noticePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused. Press Resume or play the video to continue.'**
+  String get noticePaused;
+
+  /// No description provided for @noticePausedHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused because you left the tab. Press Resume to continue.'**
+  String get noticePausedHidden;
+
+  /// No description provided for @noticeBuffering.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the video… The game waits.'**
+  String get noticeBuffering;
+
+  /// No description provided for @noticeSeeked.
+  ///
+  /// In en, this message translates to:
+  /// **'You jumped in the video, so this play will not be eligible for leaderboards.'**
+  String get noticeSeeked;
 }
 
 class _AppLocalizationsDelegate

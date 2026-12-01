@@ -274,4 +274,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tierMiss => 'MISS';
+
+  @override
+  String get resume => 'Resume';
+
+  @override
+  String get noticePaused =>
+      'Paused. Press Resume or play the video to continue.';
+
+  @override
+  String get noticePausedHidden =>
+      'Paused because you left the tab. Press Resume to continue.';
+
+  @override
+  String get noticeBuffering => 'Loading the video… The game waits.';
+
+  @override
+  String get noticeSeeked =>
+      'You jumped in the video, so this play will not be eligible for leaderboards.';
 }

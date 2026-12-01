@@ -38,6 +38,11 @@ class _TypingAreaState extends State<TypingArea> {
   );
   final TextEditingController _controller = TextEditingController();
   late SessionPhase _phase;
+  bool _paused = false;
+
+  /// True from the moment the focus is requested until the next frame, so the
+  /// notice does not flash before the focus arrives.
+  bool _focusPending = false;
 
   GameSession get _session => widget.session;
 
@@ -47,6 +52,8 @@ class _TypingAreaState extends State<TypingArea> {
   void initState() {
     super.initState();
     _phase = _session.phase;
+    _paused = _session.paused;
+    _focus.addListener(_onFocusChange);
     _session.addListener(_onSession);
   }
 
@@ -76,10 +83,26 @@ class _TypingAreaState extends State<TypingArea> {
       );
     }
     final phase = _session.phase;
-    if (phase == SessionPhase.playing && _phase != SessionPhase.playing) {
-      _focus.requestFocus();
-    }
+    final started =
+        phase == SessionPhase.playing && _phase != SessionPhase.playing;
+    final resumed =
+        _phase == SessionPhase.playing && _paused && !_session.paused;
+    if (started || resumed) _takeFocus();
     _phase = phase;
+    _paused = _session.paused;
+  }
+
+  void _takeFocus() {
+    _focusPending = true;
+    _focus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _focusPending = false);
+    });
+  }
+
+  void _onFocusChange() {
+    if (_focusPending) setState(() => _focusPending = false);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -138,7 +161,8 @@ class _TypingAreaState extends State<TypingArea> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final playing = _enabled;
-    final lost = playing && !_session.paused && !_focus.hasFocus;
+    final lost =
+        playing && !_session.paused && !_focus.hasFocus && !_focusPending;
     final hint = _session.phase == SessionPhase.ready
         ? l10n.typingHintReady
         : l10n.typingHint;

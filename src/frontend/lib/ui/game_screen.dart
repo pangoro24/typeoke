@@ -9,6 +9,7 @@ import '../fixtures/fixture_loader.dart';
 import '../game/app_settings.dart';
 import '../game/game_session.dart';
 import '../game/player_clock.dart';
+import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
 import '../scoring/rules.dart';
@@ -47,6 +48,10 @@ const double _contentMaxWidth = 1280;
 /// ring); the row keeps it without the button so the player does not move.
 const double _headerMinHeight = 52;
 
+/// Height of the row that holds Start or Resume (a 48 px button and its focus
+/// ring), reserved in every state.
+const double _controlRowHeight = 52;
+
 /// Smallest player rectangle (12.2) and the preferred one.
 const Size _playerMinSize = Size(480, 270);
 const Size _playerSize = Size(640, 360);
@@ -61,6 +66,7 @@ class GameScreen extends StatefulWidget {
     required this.settings,
     required this.createPlayer,
     this.nowMs,
+    required this.visibility,
     super.key,
   });
 
@@ -71,6 +77,9 @@ class GameScreen extends StatefulWidget {
   /// Wall clock in milliseconds; a monotonic stopwatch when null.
   final int Function()? nowMs;
 
+  /// Whether the browser tab is visible; a hidden tab pauses the play (14.4).
+  final PageVisibility visibility;
+
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
@@ -78,15 +87,21 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   final Stopwatch _stopwatch = Stopwatch()..start();
   final FocusNode _startFocus = FocusNode(debugLabel: 'start');
+  final FocusNode _resumeFocus = FocusNode(debugLabel: 'resume');
   late final PlayerHandle _player;
   late final GameSession _session;
   StreamSubscription<PlayerErrorReason>? _errors;
+  StreamSubscription<PlayerState>? _playerStates;
+  StreamSubscription<bool>? _visibilityChanges;
   Timer? _tick;
   PlayerErrorReason? _playerError;
   bool _gameFailed = false;
   bool _ready = false;
   String _appTitle = '';
   bool _reduceMotion = false;
+  bool _hidden = false;
+  bool _pausedByHide = false;
+  bool _wasPaused = false;
   int _resolvedSeen = 0;
   int _timeSignature = 0;
   Tier? _popupTier;
@@ -114,7 +129,52 @@ class _GameScreenState extends State<GameScreen> {
     _session.addListener(_onSession);
     _errors = _player.clock.errors.listen(_onPlayerError);
     unawaited(_player.clock.whenReady.then((_) => _onReady()));
-    _tick = Timer.periodic(gameTickInterval, (_) => _onTick());
+    // Same zone as the session: a failing player handler reaches _onZoneError.
+    _playerStates = runZonedGuarded(
+      () => _player.clock.states.listen((_) => _redraw()),
+      _onZoneError,
+    );
+    _hidden = widget.visibility.hidden;
+    _visibilityChanges = widget.visibility.changes.listen(_onVisibility);
+    _syncTick();
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  /// A hidden tab pauses the player and the game; a visible tab does not
+  /// resume them (14.4, A14): the player presses Resume or the video's own
+  /// control.
+  void _onVisibility(bool hidden) {
+    _hidden = hidden;
+    if (hidden && _session.phase == SessionPhase.playing && !_session.paused) {
+      _player.clock.pause();
+    }
+    _syncTick();
+  }
+
+  /// The game tick is the only timer. It runs while there is something to
+  /// follow: not in a hidden tab, and not while paused unless the tier popup
+  /// still has to go away. A player event restarts it (see [_onSession]).
+  bool get _tickNeeded {
+    final open =
+        _session.phase == SessionPhase.ready ||
+        _session.phase == SessionPhase.playing;
+    return !_failed &&
+        open &&
+        !_hidden &&
+        !(_session.paused && _popupTier == null);
+  }
+
+  void _syncTick() {
+    final needed = _tickNeeded;
+    if (needed && _tick == null) {
+      _tick = Timer.periodic(gameTickInterval, (_) => _onTick());
+    } else if (!needed) {
+      _tick?.cancel();
+      _tick = null;
+    }
   }
 
   @override
@@ -127,10 +187,13 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _tick?.cancel();
     unawaited(_errors?.cancel());
+    unawaited(_playerStates?.cancel());
+    unawaited(_visibilityChanges?.cancel());
     _session.removeListener(_onSession);
     _session.dispose();
     _player.clock.dispose();
     _startFocus.dispose();
+    _resumeFocus.dispose();
     // The song list does not rebuild when this route closes, so the page title
     // goes back to the application name here.
     unawaited(
@@ -160,15 +223,14 @@ class _GameScreenState extends State<GameScreen> {
       return;
     }
     _refreshTimeDependentView();
-    if (_session.phase != SessionPhase.ready &&
-        _session.phase != SessionPhase.playing) {
-      _tick?.cancel();
-    }
+    _syncTick();
   }
 
   /// Shows the tier of the last resolved word (a commit or an expiry) in the
   /// popup slot; the same notification updates the numbers (13.5).
   void _onSession() {
+    _followPause();
+    _syncTick();
     final results = _session.engine?.results ?? const <WordResult>[];
     if (results.length == _resolvedSeen) return;
     _resolvedSeen = results.length;
@@ -180,6 +242,25 @@ class _GameScreenState extends State<GameScreen> {
       _popupSeq++;
       _popupShownAt = _wallMs;
     });
+  }
+
+  /// On a pause the focus goes to Resume (the typing area takes it back when
+  /// the play resumes); the "left the tab" wording lasts until the next resume.
+  void _followPause() {
+    final paused = _session.paused;
+    if (paused && !_wasPaused) {
+      // The wording follows the pause the player confirmed while the tab was
+      // hidden; a pause that never came leaves nothing behind.
+      _pausedByHide = _hidden;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _resumeFocus.context != null) {
+          _resumeFocus.requestFocus();
+        }
+      });
+    } else if (!paused && _wasPaused) {
+      _pausedByHide = false;
+    }
+    _wasPaused = paused;
   }
 
   /// Hides the popup after about 800 ms (the fade out starts earlier when
@@ -239,6 +320,7 @@ class _GameScreenState extends State<GameScreen> {
   void _fail({PlayerErrorReason? reason, bool gameFailed = false}) {
     if (!mounted || _failed) return;
     _tick?.cancel();
+    _tick = null;
     _session.discard();
     setState(() {
       _playerError = reason;
@@ -325,6 +407,9 @@ class _GameScreenState extends State<GameScreen> {
               ready: _ready,
               reduceMotion: reduceMotion,
               startFocus: _startFocus,
+              resumeFocus: _resumeFocus,
+              playerState: _player.clock.state,
+              pausedByHide: _pausedByHide,
               onStart: _player.clock.play,
               onAccents: _setAccents,
               onCase: _setCase,
@@ -478,6 +563,9 @@ class _SidePanel extends StatelessWidget {
     required this.ready,
     required this.reduceMotion,
     required this.startFocus,
+    required this.resumeFocus,
+    required this.playerState,
+    required this.pausedByHide,
     required this.onStart,
     required this.onAccents,
     required this.onCase,
@@ -487,6 +575,9 @@ class _SidePanel extends StatelessWidget {
   final bool ready;
   final bool reduceMotion;
   final FocusNode startFocus;
+  final FocusNode resumeFocus;
+  final PlayerState playerState;
+  final bool pausedByHide;
   final VoidCallback onStart;
   final ValueChanged<bool> onAccents;
   final ValueChanged<bool> onCase;
@@ -501,7 +592,7 @@ class _SidePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Hud(session: session),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
         Semantics(
           header: true,
           child: Text(l10n.optionsTitle, style: theme.textTheme.titleMedium),
@@ -516,22 +607,224 @@ class _SidePanel extends StatelessWidget {
           value: options.caseInsensitive,
           onChanged: editable ? onCase : null,
         ),
-        Text(
-          editable ? l10n.optionsEditableHelp : l10n.optionsLockedHelp,
+        _ReservedText(
+          text: editable ? l10n.optionsEditableHelp : l10n.optionsLockedHelp,
+          alternatives: [l10n.optionsEditableHelp, l10n.optionsLockedHelp],
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        if (session.phase == SessionPhase.ready) ...[
-          const SizedBox(height: AppSpacing.md),
-          _StartRow(
-            ready: ready,
-            reduceMotion: reduceMotion,
-            focusNode: startFocus,
-            onStart: onStart,
-          ),
-        ],
+        const SizedBox(height: AppSpacing.md),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _controlRowHeight),
+          child: _controlRow(l10n),
+        ),
+        _NoticeSlot(
+          paused: _pauseNotice(l10n),
+          seeked: session.engine?.seeked ?? false,
+          reserve: [
+            l10n.noticePaused,
+            l10n.noticePausedHidden,
+            l10n.noticeBuffering,
+          ],
+          seekText: l10n.noticeSeeked,
+        ),
       ],
+    );
+  }
+
+  /// Start while the play has not started, Resume while it is paused; the row
+  /// keeps its height in every state so nothing below it moves (ui-brief).
+  Widget _controlRow(AppLocalizations l10n) {
+    if (session.phase == SessionPhase.ready) {
+      return _StartRow(
+        ready: ready,
+        reduceMotion: reduceMotion,
+        focusNode: startFocus,
+        onStart: onStart,
+      );
+    }
+    if (session.phase == SessionPhase.playing &&
+        session.paused &&
+        playerState != PlayerState.buffering) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: FocusRing(
+          child: FilledButton.icon(
+            focusNode: resumeFocus,
+            style: FilledButton.styleFrom(
+              splashFactory: reduceMotion ? NoSplash.splashFactory : null,
+            ),
+            onPressed: onStart,
+            icon: const Icon(Icons.play_arrow),
+            label: Text(l10n.resume),
+          ),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  String? _pauseNotice(AppLocalizations l10n) {
+    if (session.phase != SessionPhase.playing || !session.paused) return null;
+    if (pausedByHide) return l10n.noticePausedHidden;
+    return playerState == PlayerState.buffering
+        ? l10n.noticeBuffering
+        : l10n.noticePaused;
+  }
+}
+
+/// Height of [text] laid out at [width] with the text scale of [context].
+double _textHeight(
+  BuildContext context,
+  String text,
+  TextStyle? style,
+  double width,
+) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout(maxWidth: math.max(0, width));
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
+
+/// A text that keeps the height of the tallest of [alternatives], so a change
+/// of wording does not move what is below it.
+class _ReservedText extends StatelessWidget {
+  const _ReservedText({
+    required this.text,
+    required this.alternatives,
+    required this.style,
+  });
+
+  final String text;
+  final List<String> alternatives;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final reserved = alternatives
+            .map((t) => _textHeight(context, t, style, constraints.maxWidth))
+            .reduce(math.max);
+        return ConstrainedBox(
+          constraints: BoxConstraints(minHeight: reserved),
+          child: Text(text, style: style),
+        );
+      },
+    );
+  }
+}
+
+/// The notice slot of the side panel (ui-brief: up to two notices). It reserves
+/// the height of the tallest pause notice plus the seek notice from the start
+/// of the screen, at the current width and text scale, so a pause or a seek
+/// never moves the lyrics and the typing area.
+class _NoticeSlot extends StatelessWidget {
+  const _NoticeSlot({
+    required this.paused,
+    required this.seeked,
+    required this.reserve,
+    required this.seekText,
+  });
+
+  /// The text of the pause notice, or null when the play is not paused.
+  final String? paused;
+  final bool seeked;
+
+  /// Every wording the pause notice can take.
+  final List<String> reserve;
+  final String seekText;
+
+  static const double _gap = AppSpacing.sm;
+  static const double _horizontal = _Notice.horizontalPadding * 2;
+  static const double _vertical = _Notice.verticalPadding * 2;
+  static const double _iconWidth = 24 + AppSpacing.sm;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textWidth = constraints.maxWidth - _horizontal - _iconWidth;
+        double noticeHeight(String text) =>
+            math.max(24, _textHeight(context, text, style, textWidth)) +
+            _vertical;
+        final pause = reserve.map(noticeHeight).reduce(math.max);
+        final reserved = _gap + pause + _gap + noticeHeight(seekText);
+        return ConstrainedBox(
+          constraints: BoxConstraints(minHeight: reserved),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (paused != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: _gap),
+                  child: _Notice(
+                    icon: Icons.pause_circle_outline,
+                    text: paused!,
+                  ),
+                ),
+              if (seeked)
+                Padding(
+                  padding: const EdgeInsets.only(top: _gap),
+                  child: _Notice(icon: Icons.info_outline, text: seekText),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A persistent notice of the side panel: an icon and a sentence, announced
+/// to a screen reader when it appears (ui-brief: secondaryContainer colors).
+class _Notice extends StatelessWidget {
+  const _Notice({required this.icon, required this.text});
+
+  static const double horizontalPadding = AppSpacing.sm + AppSpacing.xs;
+  static const double verticalPadding = AppSpacing.sm;
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(AppSpacing.sm),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: verticalPadding,
+        ),
+        child: Semantics(
+          container: true,
+          liveRegion: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: colors.onSecondaryContainer),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: colors.onSecondaryContainer),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

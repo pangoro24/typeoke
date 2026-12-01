@@ -104,5 +104,10 @@
   "tierGood": "GOOD",
   "tierOk": "OK",
   "tierEarly": "EARLY",
-  "tierMiss": "MISS"
+  "tierMiss": "MISS",
+  "resume": "Reanudar",
+  "noticePaused": "En pausa. Pulsa Reanudar o reproduce el video para seguir.",
+  "noticePausedHidden": "En pausa porque saliste de la pestaña. Pulsa Reanudar para seguir.",
+  "noticeBuffering": "Cargando el video… El juego espera.",
+  "noticeSeeked": "Saltaste en el video, así que esta partida no será válida para las clasificaciones."
 }

@@ -274,4 +274,22 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tierMiss => 'MISS';
+
+  @override
+  String get resume => 'Reanudar';
+
+  @override
+  String get noticePaused =>
+      'En pausa. Pulsa Reanudar o reproduce el video para seguir.';
+
+  @override
+  String get noticePausedHidden =>
+      'En pausa porque saliste de la pestaña. Pulsa Reanudar para seguir.';
+
+  @override
+  String get noticeBuffering => 'Cargando el video… El juego espera.';
+
+  @override
+  String get noticeSeeked =>
+      'Saltaste en el video, así que esta partida no será válida para las clasificaciones.';
 }
