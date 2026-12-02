@@ -1,8 +1,10 @@
 import 'package:flutter/painting.dart' show Size;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:typeoke_frontend/measure/measure_host.dart';
 
 import 'package:typeoke_frontend/ui/game_screen.dart';
+import 'package:typeoke_frontend/ui/typing_area.dart' show typingFieldKey;
 
 import '../support/game_rig.dart';
 
@@ -14,9 +16,14 @@ class _LatePausePlayer extends RigPlayer {
   void confirmPause() => super.pause();
 }
 
+/// The wall clock of the test (key events of the test binding stamp 0).
 class _Host implements MeasureHost {
+  _Host({this.fixed});
+
+  final double? fixed;
+
   @override
-  double nowMs() => DateTime.now().microsecondsSinceEpoch / 1000;
+  double nowMs() => fixed ?? DateTime.now().microsecondsSinceEpoch / 1000;
   @override
   String userAgent() => 'test';
   @override
@@ -62,6 +69,31 @@ void main() {
       await tester.tap(find.text('Copy JSON'));
       await tester.pump();
       expect(find.textContaining('hidden 1'), findsOneWidget);
+    },
+    skip: !kMeasure,
+  );
+
+  testWidgets(
+    'a key that changed nothing is discarded and never paired with a later change',
+    (tester) async {
+      activeMeasureHost = _Host(fixed: 0);
+      addTearDown(() => activeMeasureHost = null);
+      final rig = GameRig();
+      await rig.pump(tester);
+      await rig.start(tester);
+      await rig.run(tester, 11000);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.space, character: ' ');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyH, character: 'h');
+      await tester.enterText(find.byKey(typingFieldKey), 'h');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyH);
+      await tester.pump();
+      await tester.ensureVisible(find.text('Copy JSON'));
+      await tester.tap(find.text('Copy JSON'));
+      await tester.pump();
+      expect(find.textContaining('"keystrokesHandTyped": 1'), findsOneWidget);
+      expect(find.textContaining('"keystrokesDiscarded": 1'), findsOneWidget);
     },
     skip: !kMeasure,
   );

@@ -144,17 +144,23 @@ class _MeasureOverlayState extends State<MeasureOverlay> {
     return false;
   }
 
-  /// Pairs the oldest pending key with the typed-text change it caused and
-  /// takes the time to the next painted frame (criterion 1.3).
+  /// Pairs the newest pending key with the typed-text change it caused and
+  /// takes the time to the next painted frame (criterion 1.3). Older pending
+  /// keys changed nothing (the keydown comes before its own text change), so
+  /// they are discarded and never paired with a later change.
   void _onSession() {
     final text = _session.typedText;
     if (text == _lastText) return;
     _lastText = text;
     if (_burstRunning || _pendingKeys.isEmpty) return;
     final now = widget.host.nowMs();
-    _pendingKeys.removeWhere((t) => now - t > _keyPairingWindowMs);
-    if (_pendingKeys.isEmpty) return;
-    final start = _pendingKeys.removeAt(0);
+    final start = _pendingKeys.last;
+    _rec.keystrokesDiscarded += _pendingKeys.length - 1;
+    _pendingKeys.clear();
+    if (now - start > _keyPairingWindowMs) {
+      _rec.keystrokesDiscarded++;
+      return;
+    }
     WidgetsBinding.instance
       ..addPostFrameCallback(
         (_) => _rec.addKeyLatency(widget.host.nowMs() - start),

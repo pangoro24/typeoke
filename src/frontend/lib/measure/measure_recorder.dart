@@ -75,6 +75,9 @@ class MeasureRecorder {
   double burstDurationMs = 0;
   int burstRefused = 0;
 
+  /// Hand-typed keys that changed nothing and were never paired (informational).
+  int keystrokesDiscarded = 0;
+
   /// Seconds the video played while the game was playing and the tab visible.
   double playSeconds = 0;
 
@@ -302,6 +305,7 @@ class MeasureRecorder {
       },
       'informational': {
         'keystrokesHandTyped': keyLatencies.length,
+        'keystrokesDiscarded': keystrokesDiscarded,
         'frames': {
           'count': frameSpans.length,
           'intervalCount': frameIntervals.length,
