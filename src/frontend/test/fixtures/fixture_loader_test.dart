@@ -12,7 +12,7 @@ const Map<String, Object?> _validSong = {
   'title': 'Walk',
   'language': 'en',
   'duration_s': 60,
-  'video_id': 'typeoke-dev',
+  'video_id': 'aqz-KE-bpKQ',
   'lines': [
     {
       'start_ms': 1000,
@@ -78,7 +78,7 @@ void main() {
       expect(song.title, 'Walk');
       expect(song.language, 'en');
       expect(song.durationS, 60);
-      expect(song.videoId, 'typeoke-dev');
+      expect(song.videoId, 'aqz-KE-bpKQ');
       expect(song.timeline.wordCount, 4);
       expect(song.timeline.lines[0].words[1].expectedMs, isNull);
       expect(song.timeline.lines[0].words[2].expectedMs, 4000);
