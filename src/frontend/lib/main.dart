@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'fixtures/fixture_loader.dart';
 import 'game/app_settings.dart';
 import 'game/game_session.dart';
+import 'measure/browser_measure_host.dart';
+import 'measure/measure_host.dart';
 import 'player/browser_download.dart';
 import 'player/browser_pointer.dart';
 import 'player/browser_visibility.dart';
@@ -20,6 +22,7 @@ void main() {
   // The fixtures are read from the asset bundle before runApp, so the bindings
   // must exist first.
   WidgetsFlutterBinding.ensureInitialized();
+  if (kMeasure) activeMeasureHost = BrowserMeasureHost();
   runApp(
     TypeokeApp(
       settings: AppSettings(),

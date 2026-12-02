@@ -13,6 +13,8 @@ import '../game/recording_export.dart';
 import '../game/results_breakdown.dart';
 import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
+import '../measure/measure_host.dart';
+import '../measure/measure_overlay.dart';
 import '../scoring/models.dart';
 import '../scoring/rules.dart';
 import 'device_notice.dart';
@@ -585,6 +587,16 @@ class _GameScreenState extends State<GameScreen> {
                           session: _session,
                           onFailure: () => _fail(gameFailed: true),
                         ),
+                        if (kMeasure && activeMeasureHost != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          MeasureOverlay(
+                            host: activeMeasureHost!,
+                            song: widget.song,
+                            clock: _player.clock,
+                            session: () => _session,
+                            visibility: widget.visibility,
+                          ),
+                        ],
                       ],
                     ),
             ),
