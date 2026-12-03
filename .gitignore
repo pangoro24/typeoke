@@ -1,6 +1,10 @@
 # Local-only working folders and files of the team standard
 specs/
 ai-related-docs/
+CLAUDE.md
+
+# Token files of the GitHub token renewal procedure
+t_*.txt
 
 # Environment files (the example file is versioned)
 .env
