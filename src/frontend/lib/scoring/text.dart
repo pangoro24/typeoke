@@ -35,6 +35,9 @@ bool _isWhitespace(int code) {
   return false;
 }
 
+/// True when [code] is a combining mark (the accents that the accent option removes).
+bool isCombiningMark(int code) => _marks.lookup(code) != null;
+
 /// Cuts a line text at every run of whitespace (section 3.1); no empty word is produced.
 List<String> splitWords(String text) {
   final words = <String>[];

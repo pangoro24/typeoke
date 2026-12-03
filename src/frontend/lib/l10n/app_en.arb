@@ -1,0 +1,216 @@
+{
+  "@@locale": "en",
+  "appTitle": "Typeoke",
+  "songListTitle": "Songs",
+  "songListIntro": "Choose a song to play.",
+  "languageLabel": "Language",
+  "languageEnglish": "English",
+  "languageSpanish": "Español",
+  "reduceMotion": "Reduce motion",
+  "reduceMotionSystem": "Your system asks for less motion.",
+  "deviceNotice": "Typeoke works best on a computer with a physical keyboard and a window of at least 1280 x 720.",
+  "continueAnyway": "Continue anyway",
+  "songLanguageEn": "English",
+  "songLanguageEs": "Spanish",
+  "loadingSongs": "Loading songs…",
+  "noSongs": "No songs found.",
+  "songsLoadFailed": "The songs could not be loaded.",
+  "songUnavailable": "Unavailable",
+  "fieldTitle": "title",
+  "fieldLanguage": "language",
+  "fieldDuration": "duration",
+  "fieldVideoId": "video id",
+  "fieldLines": "lines",
+  "fieldWords": "words",
+  "fieldText": "text",
+  "fieldStart": "start",
+  "fieldEnd": "end",
+  "fieldExpectedTime": "expected time",
+  "fixtureUnreadable": "The file could not be read.",
+  "fixtureNotJsonObject": "The file is not a song file.",
+  "fixtureMissingField": "A required field is missing: {detail}.",
+  "@fixtureMissingField": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureWrongType": "A field has the wrong type: {detail}.",
+  "@fixtureWrongType": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureUnsupportedLanguage": "The language is not supported: {detail}.",
+  "@fixtureUnsupportedLanguage": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureDurationOutOfRange": "The duration must be between 1 and 300 seconds.",
+  "fixtureInvalidVideoId": "The video id is not valid.",
+  "fixtureTimeOutOfRange": "A time is out of range: {detail}.",
+  "@fixtureTimeOutOfRange": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureTimesNotIncreasing": "The times do not increase: {detail}.",
+  "@fixtureTimesNotIncreasing": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureTimeBeyondDuration": "A time is after the end of the song: {detail}.",
+  "@fixtureTimeBeyondDuration": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureWordWithoutTime": "A word has no time: {detail}.",
+  "@fixtureWordWithoutTime": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "fixtureTimeOnUnscorableWord": "A word with no letters has a time: {detail}.",
+  "@fixtureTimeOnUnscorableWord": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "optionsTitle": "Word comparison",
+  "optionIgnoreAccents": "Ignore accents",
+  "optionIgnoreCase": "Ignore letter case",
+  "optionOn": "On",
+  "optionOff": "Off",
+  "optionsEditableHelp": "You can change these until the song starts.",
+  "optionsLockedHelp": "Fixed for this play.",
+  "resultsOptionsUsed": "Options used",
+  "resultsOptionValue": "{option}: {state}",
+  "@resultsOptionValue": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "gameHeading": "{title} - {language}",
+  "@gameHeading": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "gamePageTitle": "{title} - Typeoke",
+  "@gamePageTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "backToSongs": "Back to songs",
+  "playerLabel": "YouTube player",
+  "start": "Start",
+  "loadingPlayer": "Loading the player…",
+  "hudScore": "Score",
+  "hudCombo": "Combo",
+  "hudComboValue": "{count} x{multiplier}",
+  "@hudComboValue": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "multiplier": {
+        "type": "String"
+      }
+    }
+  },
+  "hudAccuracy": "Accuracy",
+  "hudNoValue": "–",
+  "lyricsLabel": "Lyrics",
+  "errorTitle": "This video cannot be played.",
+  "errorInvalidVideoId": "The video id of this song is not valid.",
+  "errorVideoNotFound": "The video was not found or is private.",
+  "errorNotEmbeddable": "The video is unavailable or the owner does not allow playing it on other sites.",
+  "errorPlaybackError": "The video stopped because of a playback error.",
+  "errorPlayerNotLoaded": "The player could not be loaded. Check your internet connection.",
+  "errorGameFailed": "The game stopped because of an internal problem.",
+  "errorNoPlay": "No play was recorded.",
+  "typingAreaLabel": "Typing area",
+  "typingHint": "Type the highlighted word, then press Space or Enter.",
+  "typingHintReady": "Press Start, then type here.",
+  "noticeKeyboardLost": "The typing area lost the keyboard. Click here, or press Tab until it is selected, to keep typing.",
+  "lineNotYet": "Not yet",
+  "wordLockedLabel": "Current word, wait for the line to start",
+  "wordCurrentLabel": "Current word",
+  "tierPerfect": "PERFECT",
+  "tierGreat": "GREAT",
+  "tierGood": "GOOD",
+  "tierOk": "OK",
+  "tierEarly": "EARLY",
+  "tierMiss": "MISS",
+  "resume": "Resume",
+  "noticePaused": "Paused. Press Resume or play the video to continue.",
+  "noticePausedHidden": "Paused because you left the tab. Press Resume to continue.",
+  "noticeBuffering": "Loading the video… The game waits.",
+  "noticeSeeked": "You jumped in the video, so this play will not be eligible for leaderboards.",
+  "resultsTitle": "Results",
+  "resultsScore": "Score",
+  "resultsRank": "Rank",
+  "resultsAccuracy": "Accuracy",
+  "resultsHitRate": "Hit rate",
+  "resultsBestCombo": "Best combo",
+  "resultsSeeked": "Not eligible for leaderboards: you jumped in the video.",
+  "resultsBreakdown": "Line by line",
+  "resultsLine": "Line {number}",
+  "@resultsLine": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "resultsLinePoints": "{points} points",
+  "@resultsLinePoints": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "resultsLineBonus": "+{bonus} line bonus",
+  "@resultsLineBonus": {
+    "placeholders": {
+      "bonus": {
+        "type": "String"
+      }
+    }
+  },
+  "playAgain": "Play again",
+  "exportRecording": "Export recording",
+  "exportDone": "Recording exported."
+}
