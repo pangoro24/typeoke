@@ -1,0 +1,14 @@
+# Architecture decision records
+
+Decisions taken for Typeoke, in the order they were made. Each record states its context, decision and consequences. The structure that results from them is in [../architecture.md](../architecture.md).
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-frontend-stack-flutter-web.md) | Frontend stack, Flutter web | Accepted (2026-11-19). Gate result NOT PASS; the owner kept Flutter web with the failures accepted |
+| [0002](0002-no-youtube-audio-or-video-handling.md) | No handling of YouTube audio or video | Accepted (2026-11-19). Binding for every component |
+| [0003](0003-lrclib-only-lyrics-source.md) | LRCLIB as the only lyrics source | Accepted (2026-11-19). For version 1 |
+| [0004](0004-youtube-player-policy-compliance.md) | YouTube player policy compliance | Accepted (2026-11-19). To be re-read before any public launch |
+| [0005](0005-aws-sam-infrastructure.md) | AWS SAM as the infrastructure tool | Accepted (2026-11-19) |
+| [0006](0006-two-scoring-implementations-golden-vectors.md) | Two scoring implementations kept equal by golden vectors | Accepted (2026-11-19) |
+| [0007](0007-gitflow-and-apache-license.md) | Gitflow and the Apache-2.0 license | Accepted (2026-11-19). The license may be revisited by a legal review |
+| [0008](0008-layered-backend-not-hexagonal.md) | Simple layered backend instead of a hexagonal architecture | Accepted (2026-11-19) |
