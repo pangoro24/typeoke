@@ -6,7 +6,7 @@
 
 ## Result
 
-**NOT PASS.** On Chrome, criteria 1.5 (frame rate), 1.7 (resume reaction) and 1.8 (seek detection) failed; Firefox was NOT RUN (deviation VIAB-FF-01, pending). The owner accepted this result and kept Flutter web (2026-11-19, see "Decision"). The prototype in `src/frontend/lib/viability/` is kept as is.
+**NOT PASS.** On Chrome, criteria 1.5 (frame rate), 1.7 (resume reaction) and 1.8 (seek detection) failed; Firefox was NOT RUN (deviation VIAB-FF-01, accepted). The owner accepted this result and kept Flutter web (2026-11-19, see "Decision"). The prototype in `src/frontend/lib/viability/` is kept as is.
 
 The game screen was re-measured afterwards: partial, see section "Re-measurement on the game screen".
 
@@ -31,7 +31,7 @@ The brief proposed TypeScript end to end. The owner chose Flutter web for the fr
 | Date | 2026-11-19 |
 | Machine | Windows 10 desktop (development PC), 6-core laptop-class CPU, 16 GB RAM |
 | Chrome | 157 (from the user agent of the run; devicePixelRatio 1) |
-| Firefox | NOT RUN, pending (VIAB-FF-01) |
+| Firefox | NOT RUN, accepted (VIAB-FF-01) |
 | Flutter | 3.47.5, stable channel, framework revision 6a19cca564 (2026-09-17), engine revision af7e796e16, Dart 3.13.4 (`flutter --version` on 2026-11-19) |
 | Renderer | the default web renderer of that Flutter version, without the WebAssembly option; the exact renderer name was not verified in the documentation |
 
@@ -100,13 +100,13 @@ The owner commits to review stack performance for scalability at the closing of 
 
 ## Re-measurement on the game screen
 
-**Status:** partial (2026-12-02, task 5.12). The game screen was measured in Chrome only. The final run by the owner, by hand and without automation (at least 500 hand-typed keys for 1.3, frame rate for 1.5, a real tab switch for 1.9), is deferred to the end of the project, before the stack performance review of task 6.1 (deviation MEASURE-MANUAL-01). The verdict of this ADR (NOT PASS, Flutter web kept) is unchanged by this section.
+**Status:** final for spec 001 (measured 2026-12-02, task 5.12; closed 2026-12-04). The game screen was measured in Chrome only. The final run by the owner, by hand and without automation (at least 500 hand-typed keys for 1.3, frame rate for 1.5, a real tab switch for 1.9), was planned for the end of the project (deviation MEASURE-MANUAL-01) and will not be done: on 2026-12-04 the owner decided to close the spec with the values of runs 1 to 6 (deviation MEASURE-MANUAL-03). Criteria 1.3 and 1.5 stay "not reliable" and 1.9 stays "provisional PASS from run 2". The verdict of this ADR (NOT PASS, Flutter web kept) is unchanged by this section.
 
 **Firefox: not run.** The Verify line of task 5.12 asks for both browsers; Firefox was not run (deviation RELCHECK-FF-02, together with VIAB-FF-01). Every Firefox value is "not run".
 
 ### How the runs were done
 
-- **Build:** a temporary instrumented release build of the game screen. A `MEASURE` compile-time define adds a measurement overlay that reuses the viability metrics code. It lives on the branch `measure/5-12`, which exists locally and on origin and is not merged; commit 479018e (the pairing fix) is only on that branch. It is kept for the final manual run. Default (non-WebAssembly) release build, served from a local static server on `127.0.0.1`.
+- **Build:** a temporary instrumented release build of the game screen. A `MEASURE` compile-time define adds a measurement overlay that reuses the viability metrics code. It lives on the branch `measure/5-12`, which exists locally and on origin and is not merged; commit 479018e (the pairing fix) is only on that branch. It was kept for a manual run that will not be done (MEASURE-MANUAL-03, 2026-12-04); deleting it needs the owner's authorization. Default (non-WebAssembly) release build, served from a local static server on `127.0.0.1`.
 - **Browser:** Chrome only (version 158 in the headers of runs 1 to 3; not recorded in runs 4 to 6).
 - **Video:** the public embeddable fixture video `aqz-KE-bpKQ` (deviation FIXVIDEO-01), for both fixtures (English and Spanish line sets).
 - **Runs 1 to 3:** played by hand by the owner, UI in English, English fixture. Run 1 is a partial paste of the results. Only run 3 reached 500 keystrokes (503); runs 2 and 3 played 23.2 s and 59.7 s.
@@ -120,7 +120,7 @@ The owner commits to review stack performance for scalability at the closing of 
 - **1.5 (frame rate).** The game screen repaints on a 33 ms tick (plus a 250 ms slide per line), so about 30 fps is the cap by design, below the 50 fps of the criterion. Per owner decision MEASURE-FPS-01, 1.5 is judged by the span of each frame (build plus raster) with p95 below 16.7 ms and fewer than 1 % of frames with a span over 50 ms, on a manual run without automation. The share of frames with a span over 50 ms is not recorded in any run. The "slow share" in the run files is the share of frame intervals over 50 ms, so it also counts idle gaps and is not that measure. The frame counter grew in runs 2 to 6 (frames 471, 1 344, 567, 620 and 318); run 1 reported 522 intervals and no frame count.
 - **1.6 (playhead drift).** The overlay probe runs every 20 ms and is not synchronised with the 100 ms poll of the player, so p95 is slightly diluted; the maximum is meaningful.
 - **1.7, 1.8, 1.9 (reaction times).** A value of 0 ms means the game reacted in the same probe or event as the player state report: a lower bound that excludes the time YouTube takes between the click and its own event (probe 20 ms). Buffering 0 means no buffering was seen, as in the viability check. The run files do not record whether the seeks went to buffered or unbuffered positions; the viability failure of 1.8 was a seek to a part of the video not yet loaded, so these values are not comparable with it.
-- **Accents.** In run 6 words with accents were typed through the automation and scored on screen. That is synthetic input; the real-keyboard check of the open item (finding 4) stays with the owner's final run.
+- **Accents.** In run 6 words with accents were typed through the automation and scored on screen. That is synthetic input; the real-keyboard check of the open item (finding 4) is not checked; the final manual run will not be done (MEASURE-MANUAL-03, 2026-12-04).
 
 ### Results per criterion
 
@@ -130,10 +130,10 @@ Viability values are from the table above (automated prototype run). Game-screen
 |---|---|---|---|---|
 | 1.3 key-to-paint | median <= 33 ms, p95 <= 50 ms, 500 keys | median 24.8 ms, p95 35.3 ms | runs 4 to 6 (synthetic keys, 73, 73 and 48): median 21.3 to 26.0 ms, p95 26.2 to 48.4 ms; run 2 (21 keys): 17.0 / 27 ms; run 3 (503 hand keys): 272.3 / 449.4 ms, most likely an artefact of the old pairing, not used | not reliable (fewer than 500 keys after the fix; values within the limits) |
 | 1.4 burst | 15 chars/s for 10 s, none lost, duplicated or reordered | 150 sent, 0 lost, 0 duplicated, 0 out of order | runs 1 and 4: 150 sent, 150 registered, 0 lost, 0 duplicated, 0 out of order; runs 5 and 6: 150 sent, 0 lost, 0 duplicated, 0 out of order; about 10 001 ms (runs 2 and 3: no burst) | PASS |
-| 1.5 frame rate | average >= 50 fps (cap ~30 fps by design); judged by span p95 < 16.7 ms and < 1 % frames with span over 50 ms (MEASURE-FPS-01) | 33.6 fps, 5.58 % slow | span p95 per run: 19.2 (run 1), 15.1 (2), 20.2 (3), 19.1 (4), 18.9 (5), 16.8 (6) ms; span median 3.4 to 10.5 ms; average 10.0 to 24.8 fps; interval slow share 15.4 to 56.5 %; share of frames with span over 50 ms not recorded | FAIL as measured, not reliable (the hand-played runs 1 and 3 already show span p95 of 19.2 and 20.2 ms, above 16.7 ms, but they were short; the automated runs are distorted; verdict waits for the manual run) |
+| 1.5 frame rate | average >= 50 fps (cap ~30 fps by design); judged by span p95 < 16.7 ms and < 1 % frames with span over 50 ms (MEASURE-FPS-01) | 33.6 fps, 5.58 % slow | span p95 per run: 19.2 (run 1), 15.1 (2), 20.2 (3), 19.1 (4), 18.9 (5), 16.8 (6) ms; span median 3.4 to 10.5 ms; average 10.0 to 24.8 fps; interval slow share 15.4 to 56.5 %; share of frames with span over 50 ms not recorded | FAIL as measured, not reliable (the hand-played runs 1 and 3 already show span p95 of 19.2 and 20.2 ms, above 16.7 ms, but they were short; the automated runs are distorted; not decided; the manual run will not be done, MEASURE-MANUAL-03, 2026-12-04) |
 | 1.6 playhead drift | p95 <= 50 ms, max <= 150 ms | p95 1.1 ms, max 51.2 ms | p95 1 ms in all six runs; max 5, 3, 5, 3, 3, 2 ms (runs 1 to 6); 969 to 2 748 samples | PASS |
 | 1.7 pause / buffering / resume | <= 250 ms | pause 13.9 ms, buffering 0, resume 298.3 ms (FAIL) | runs 2, 4, 5, 6: pause 0 ms, buffering 0 ms, resume 0 ms; run 1: pause 0 ms only; run 3: pause and resume 0 ms | within limits as measured, not conclusive (lower bound; excludes YouTube's own click-to-event time) |
 | 1.8 seek detection | <= 500 ms | 2 098.2 ms (FAIL) | runs 2, 4, 5, 6: 0 ms, seek notice shown in runs 4 and 5 (progress-bar clicks, for example 0:31 to 0:42); buffered or unbuffered target not recorded; runs 1 and 3: none | within limits as measured, not conclusive (lower bound; target buffering not recorded) |
-| 1.9 hidden tab pauses | <= 500 ms | 8 ms | run 2: 12.6 ms (hand-played, single sample, provisional); runs 1 and 3: not measured; runs 4 to 6: the page did not become hidden in the completed runs | provisional PASS on one hand-played sample; final tab-switch run pending |
+| 1.9 hidden tab pauses | <= 500 ms | 8 ms | run 2: 12.6 ms (hand-played, single sample, provisional); runs 1 and 3: not measured; runs 4 to 6: the page did not become hidden in the completed runs | provisional PASS on one hand-played sample; no further run (MEASURE-MANUAL-03, 2026-12-04) |
 
-Summary: on the game screen, 1.4 and 1.6 meet their thresholds in Chrome. 1.7 and 1.8 are within their limits as measured but not conclusive: the 0 ms values are lower bounds and the run files do not say whether the seeks went to buffered positions, so the viability failures of resume and seek are neither confirmed nor ruled out. 1.9 has one provisional hand-played sample. 1.3 is within the limits but not reliable. 1.5 is not decided: the per-frame cost is short (span median 3.4 to 10.5 ms) but the span p95 is above 16.7 ms in five of six runs, including the hand-played runs 1 and 3, and the share of frames over 50 ms is not recorded. Pending: the owner run by hand (1.3, 1.5, 1.9) and Firefox.
+Summary: on the game screen, 1.4 and 1.6 meet their thresholds in Chrome. 1.7 and 1.8 are within their limits as measured but not conclusive: the 0 ms values are lower bounds and the run files do not say whether the seeks went to buffered positions, so the viability failures of resume and seek are neither confirmed nor ruled out. 1.9 has one provisional hand-played sample. 1.3 is within the limits but not reliable. 1.5 is not decided: the per-frame cost is short (span median 3.4 to 10.5 ms) but the span p95 is above 16.7 ms in five of six runs, including the hand-played runs 1 and 3, and the share of frames over 50 ms is not recorded. Not done and not scheduled: the run by hand (1.3, 1.5, 1.9; MEASURE-MANUAL-03, 2026-12-04) and Firefox.

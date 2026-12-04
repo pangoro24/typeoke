@@ -234,8 +234,9 @@ uv run --project src/backend python scripts/generate_fixture.py --write src/fron
 - Desktop browsers with a physical keyboard. Measured in Chrome on Windows; Firefox was not
   measured. No mobile app.
 - The stack viability check did not pass all criteria on Chrome (frame rate, resume
-  reaction, seek detection); the owner accepted this and some measurements are pending a
-  manual run. See `docs/adr/0001-frontend-stack-flutter-web.md` and
+  reaction, seek detection); the owner accepted this and the frame rate, key-to-paint and hidden-tab
+  measurements stay "not reliable" or provisional because the manual run will not be done
+  (decision of 2026-12-04). See `docs/adr/0001-frontend-stack-flutter-web.md` and
   `docs/stack-performance-review-001.md`.
 - No cloud resource is deployed.
 
