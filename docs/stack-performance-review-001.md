@@ -9,7 +9,7 @@
 
 - **Recommendation: keep Flutter web (Dart) for the frontend and Python for the backend**, with the conditions of the last section. Nothing in the measured data shows a failure that is certainly caused by the stack; the one open risk is the frame rate (criterion 1.5), which is not decided yet.
 - **ADR 0001 gate result is NOT PASS** (criteria 1.5, 1.7 and 1.8 failed in the viability check); the owner accepted it as deviation VIAB-01. This review keeps that decision.
-- **Not final:** criteria 1.3 (key to paint), 1.5 (frame rate) and 1.9 (hidden tab) are **pending the owner's manual run at the end of the project** (deviation MEASURE-MANUAL-02). Firefox was never run (VIAB-FF-01, RELCHECK-FF-01, RELCHECK-FF-02). The recommendation can change when those results arrive.
+- **Not conclusive (as of 2026-12-04):** criteria 1.3 (key to paint), 1.5 (frame rate) and 1.9 (hidden tab) keep the values recorded from runs 1 to 6, because the owner decided on 2026-12-04 that the manual run will not be done (deviation MEASURE-MANUAL-03). 1.3 and 1.5 stay "not reliable" and 1.9 stays "provisional PASS from run 2". Firefox was never run (VIAB-FF-01, RELCHECK-FF-01, RELCHECK-FF-02). The recommendation rests on that evidence and should be re-checked with the first real usage data.
 - **Nothing changes until the owner approves a constitution amendment and an ADR** (requirement 17.2). This document is a review, not a decision.
 
 ## 1. Viability measurements and re-measurement on the game screen
@@ -20,13 +20,13 @@ Full detail, method and caveats are in `docs/adr/0001-frontend-stack-flutter-web
 
 | Criterion | Threshold | Viability check (prototype) | Game screen (runs 1 to 6) | Status |
 |---|---|---|---|---|
-| 1.3 key to paint | median <= 33 ms, p95 <= 50 ms, 500 keys | median 24.8 ms, p95 35.3 ms (PASS) | synthetic keys (runs 4 to 6, 48 to 73 keys): median 21.3 to 26.0 ms, p95 26.2 to 48.4 ms; the only 500-key hand run (run 3: 272.3 / 449.4 ms) is most likely an artefact of the old key pairing and is not used | **Pending the manual run** (fewer than 500 reliable keys; values within limits) |
+| 1.3 key to paint | median <= 33 ms, p95 <= 50 ms, 500 keys | median 24.8 ms, p95 35.3 ms (PASS) | synthetic keys (runs 4 to 6, 48 to 73 keys): median 21.3 to 26.0 ms, p95 26.2 to 48.4 ms; the only 500-key hand run (run 3: 272.3 / 449.4 ms) is most likely an artefact of the old key pairing and is not used | **Not reliable** (fewer than 500 reliable keys; values within limits; manual run cancelled 2026-12-04, MEASURE-MANUAL-03) |
 | 1.4 burst 15 chars/s, 10 s | none lost, duplicated or reordered | 150 sent, 0 lost, 0 duplicated, 0 out of order (PASS) | same result in runs 1, 4, 5, 6 | PASS |
-| 1.5 frame rate | average >= 50 fps (the screen repaints on a 33 ms tick, about 30 fps by design); judged by frame span p95 < 16.7 ms and < 1 % of frames over 50 ms (MEASURE-FPS-01) | 33.6 fps, 5.58 % slow frames (FAIL, distorted method) | span p95 per run 15.1 to 20.2 ms (above 16.7 ms in five of six runs, including the hand-played runs 1 and 3); span median 3.4 to 10.5 ms; share of frames over 50 ms not recorded | **Pending the manual run** (not decided) |
+| 1.5 frame rate | average >= 50 fps (the screen repaints on a 33 ms tick, about 30 fps by design); judged by frame span p95 < 16.7 ms and < 1 % of frames over 50 ms (MEASURE-FPS-01) | 33.6 fps, 5.58 % slow frames (FAIL, distorted method) | span p95 per run 15.1 to 20.2 ms (above 16.7 ms in five of six runs, including the hand-played runs 1 and 3); span median 3.4 to 10.5 ms; share of frames over 50 ms not recorded | **Not reliable** (not decided; manual run cancelled 2026-12-04, MEASURE-MANUAL-03) |
 | 1.6 playhead drift | p95 <= 50 ms, max <= 150 ms | p95 1.1 ms, max 51.2 ms (PASS) | p95 1 ms in all runs, max 2 to 5 ms | PASS |
 | 1.7 pause, buffering, resume | <= 250 ms | pause 13.9 ms, buffering not seen, resume 298.3 ms (FAIL) | 0 ms in runs 2, 4, 5, 6 (a lower bound; excludes the player's own click-to-event time) | Within limits as measured, not conclusive |
 | 1.8 seek detection | <= 500 ms | 2 098.2 ms to an unloaded part of the video (FAIL) | 0 ms in runs 2, 4, 5, 6 (lower bound; buffered or unbuffered target not recorded) | Within limits as measured, not conclusive |
-| 1.9 hidden tab pauses the player | <= 500 ms | 8 ms (PASS) | run 2: 12.6 ms (one hand sample); no real tab switch in the other runs | **Pending the manual run** (provisional PASS) |
+| 1.9 hidden tab pauses the player | <= 500 ms | 8 ms (PASS) | run 2: 12.6 ms (one hand sample); no real tab switch in the other runs | **Provisional PASS from run 2** (manual run cancelled 2026-12-04, MEASURE-MANUAL-03) |
 | 1.10 player size | >= 480 x 270 CSS px | 640 x 360 (PASS) | not re-measured in the six runs | PASS |
 | 1.11 focus restored by one click | one click | worked (PASS) | unchanged code path | PASS |
 | 1.12 content security policy | no violation, no `unsafe-eval` or inline script | PASS | 0 violations in the release-build run of task 5.11 | PASS |
@@ -107,10 +107,10 @@ The longest job is always `flutter` (analyze, format check, tests with goldens, 
 | 5 | Coverage tooling: the Flutter tools give no per-directory threshold; the coverage file uses backslash paths on Windows; interop files cannot be covered by unit tests | needed an own script | `scripts/check_dart_coverage.py` (normalizes paths, thresholds per directory, excludes the browser-interop files); 100 % for `lib/scoring/`, at least 85 % for the rest of the logic |
 | 6 | Number semantics on the web: `1.0` decodes as the integer 1, so Dart on the web cannot reject whole-number floats in the vector files | five scoring tests are skipped on the web and run on the VM; a parity risk for the scoring rule book | accepted; the vectors are run on both the VM and Chrome in CI, and the parity job compares them |
 | 7 | (Not Flutter-specific.) Service-worker and browser cache serve a stale build after a rebuild | a rebuilt page can show the previous build; the owner was advised to use a private window for the measurement runs | open in a private window or clear site data when testing a new build |
-| 8 | Frame rate: the screen repaints on a 33 ms tick (cap of about 30 fps by design); automation stalls the page and distorts the frame intervals | criterion 1.5 cannot be decided from automated runs; span p95 was above 16.7 ms in five of six runs | decision MEASURE-FPS-01 and the owner's manual run (pending) |
-| 9 | Typed accents and dead keys: text typed through automation lost the accented letters; the typing buffer was extended to accept a base letter plus combining marks | unconfirmed; matters for Spanish and Portuguese | the owner must type accented letters on a real keyboard in the final manual run |
+| 8 | Frame rate: the screen repaints on a 33 ms tick (cap of about 30 fps by design); automation stalls the page and distorts the frame intervals | criterion 1.5 cannot be decided from automated runs; span p95 was above 16.7 ms in five of six runs | decision MEASURE-FPS-01; the manual run was cancelled on 2026-12-04 (MEASURE-MANUAL-03), so it stays undecided |
+| 9 | Typed accents and dead keys: text typed through automation lost the accented letters; the typing buffer was extended to accept a base letter plus combining marks | unconfirmed; matters for Spanish and Portuguese | not checked on a real keyboard; the manual run was cancelled on 2026-12-04 (MEASURE-MANUAL-03) |
 | 10 | Large release output: 8.8 MB loaded raw (3.2 MB gzip) and a 42.8 MB folder because every engine variant is copied | slow first visit on slow networks; larger deployment artefact | compression and pruning at deployment (spec 003); `--wasm` not tried |
-| 11 | (Not Flutter-specific; framework version change.) Framework changes during the baseline: the move from Flutter 3.47.5 to 3.50.1 replaced the `package:flutter/material.dart` import with `package:material_ui` (a new direct dependency needing the owner's approval); the viability check was not repeated on the new version | extra review and one unrepeated measurement | accepted; the final manual run uses 3.50.1 |
+| 11 | (Not Flutter-specific; framework version change.) Framework changes during the baseline: the move from Flutter 3.47.5 to 3.50.1 replaced the `package:flutter/material.dart` import with `package:material_ui` (a new direct dependency needing the owner's approval); the viability check was not repeated on the new version | extra review and one unrepeated measurement | accepted; no manual run on 3.50.1 will be done (MEASURE-MANUAL-03) |
 | 12 | (Not Flutter-specific.) The YouTube player caused several of the early failures: the player was polled before `onReady`, several videos tried did not allow embedding, resume and seek reactions depend on the player and the network | false failures in the first runs | polling starts after `onReady`; both fixtures use a public embeddable video (FIXVIDEO-01) |
 | 13 | Firefox was not available for any run | no cross-browser evidence | open (VIAB-FF-01, RELCHECK-FF-01, RELCHECK-FF-02) |
 
@@ -118,16 +118,16 @@ The longest job is always `flutter` (analyze, format check, tests with goldens, 
 
 | Item | Reason | When |
 |---|---|---|
-| 1.3 with at least 500 hand-typed keys after the pairing fix | no hand-typed run after the fix; synthetic keys are not a hand latency | owner manual run at the end of the project (MEASURE-MANUAL-02) |
-| 1.5 frame span p95 and share of frames over 50 ms, without automation | automated runs distort it; the share over 50 ms is not recorded by the overlay | same manual run |
-| 1.9 real tab switch | the page did not become hidden while automation was attached | same manual run |
-| Accented letters and n-tilde on a real keyboard | needs a real keyboard | same manual run |
+| 1.3 with at least 500 hand-typed keys after the pairing fix | no hand-typed run after the fix; synthetic keys are not a hand latency | not scheduled: manual run cancelled 2026-12-04 (MEASURE-MANUAL-03) |
+| 1.5 frame span p95 and share of frames over 50 ms, without automation | automated runs distort it; the share over 50 ms is not recorded by the overlay | not scheduled (MEASURE-MANUAL-03) |
+| 1.9 real tab switch | the page did not become hidden while automation was attached | not scheduled (MEASURE-MANUAL-03) |
+| Accented letters and n-tilde on a real keyboard | needs a real keyboard | not scheduled (MEASURE-MANUAL-03) |
 | Every Firefox value | no Firefox available to the owner | not scheduled |
 | Load time over a real network, on other devices, with compression and cache headers | local loopback server only | spec 003 (deployment) |
 | Size and speed of the WebAssembly build mode | not built | optional, if the frame rate decision needs it |
-| Buffered versus unbuffered seek targets in 1.8 | not recorded in the run files | same manual run, if wanted |
+| Buffered versus unbuffered seek targets in 1.8 | not recorded in the run files | not scheduled (MEASURE-MANUAL-03) |
 
-The manual run updates ADR 0001 and the measurement values of this document only.
+The manual run will not be done (MEASURE-MANUAL-03, 2026-12-04); the values above are the final ones for spec 001.
 
 ## 7. Recommendation
 
@@ -135,7 +135,7 @@ The manual run updates ADR 0001 and the measurement values of this document only
 
 Reasons:
 
-1. The criteria that depend on the page itself pass (burst, playhead drift, player size, focus, policy), and key-to-paint is within its limits on every synthetic sample. It is not proven by a hand run: the only 500-key hand run (run 3) gave a median of 272 ms, which is unexplained until the manual run (see criterion 1.3 in section 1), so 1.3 must not be read as safe.
+1. The criteria that depend on the page itself pass (burst, playhead drift, player size, focus, policy), and key-to-paint is within its limits on every synthetic sample. It is not proven by a hand run: the only 500-key hand run (run 3) gave a median of 272 ms, which stays unexplained (see criterion 1.3 in section 1), so 1.3 must not be read as safe.
 2. The two failures that depend mainly on the YouTube player and the network (resume, seek) would likely appear in any frontend; on the game screen they are within limits as measured, with the caveats above.
 3. The scoring rules live in Dart and Python and are tied by shared golden vectors that run in CI, so the scoring does not depend on the UI toolkit; a later change of UI stack would not reopen the scoring rules, although a TypeScript UI would need a third copy of the live scoring or a different split.
 4. CI is short (about 3 minutes, dominated by the `flutter` job) and the build, tests and goldens are reproducible.
@@ -143,7 +143,7 @@ Reasons:
 
 Risks and conditions:
 
-- **Frame rate (1.5) is the open risk.** If the owner's manual run gives a frame span p95 above 16.7 ms or more than 1 % of frames over 50 ms, the screen should first be optimized (the 33 ms repaint tick and the line animation are the first suspects) and re-measured. If it still fails, the stack should be reviewed again, with Svelte + TypeScript as the fallback named in ADR 0001.
+- **Frame rate (1.5) is the open risk.** If a later hand-played measurement gives a frame span p95 above 16.7 ms or more than 1 % of frames over 50 ms, the screen should first be optimized (the 33 ms repaint tick and the line animation are the first suspects) and re-measured. If it still fails, the stack should be reviewed again, with Svelte + TypeScript as the fallback named in ADR 0001.
 - If the real-keyboard check shows that accented letters or dead keys are lost, that is a blocker for Spanish and Portuguese and needs a fix before spec 002 depends on it.
 - Firefox remains unverified; this stays a gap in the evidence.
 - The review will be repeated after the first real usage data, as the constitution commits.

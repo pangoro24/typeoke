@@ -12,7 +12,8 @@ local fixture songs. There is no cloud resource and no backend API yet.
 ## Prerequisites
 
 - Flutter stable channel (3.50.1 with Dart 3.14.0 at the time of writing), web target enabled.
-- `uv` for the Python environment and lockfile.
+- `uv` for the Python environment and lockfile (0.13.5 is the version the CI uses).
+- Chrome, to run the game and the Chrome scoring tests.
 - Python: the newest version supported by AWS Lambda; it is pinned in
   `src/backend/.python-version`.
 - WSL (Ubuntu) on Windows for the Python checks, so they run on the same operating
@@ -21,7 +22,7 @@ local fixture songs. There is no cloud resource and no backend API yet.
 ## Checks
 
 Run every check from the repository root before pushing. The commands are the
-ones the CI runs. Each subsection is filled in by the task that creates the check.
+ones the CI runs.
 
 ### Python
 
@@ -44,6 +45,15 @@ coverage data). It is also a step of the CI python job:
 
 ```
 uv --directory src/backend run coverage report --include="typeoke_core/scoring.py,typeoke_core/timeline.py" --fail-under=100
+```
+
+Two more steps of the CI `python` job (the first fails when the generated Dart Unicode
+tables differ from the generator; run it with the project's `uv` Python, never the system
+`python3`):
+
+```
+uv --directory src/backend run python ../../scripts/generate_dart_unicode_tables.py --check
+python3 scripts/check_text_files.py
 ```
 
 Notes:
@@ -82,11 +92,12 @@ Fixture rules (project rules, also in the `description` of the schema):
 
 ### Dart coverage
 
-Run after `flutter test --coverage` in `src/frontend` (standard library only;
-exit code 1 and a list of the files below the limits on failure):
+Run from the repository root after `flutter test --coverage` in `src/frontend` (standard
+library only; exit code 1 and a list of the files below the limits on failure). The CI
+adds `--require-files`:
 
 ```
-python3 scripts/check_dart_coverage.py src/frontend/coverage/lcov.info
+python3 scripts/check_dart_coverage.py src/frontend/coverage/lcov.info --require-files
 ```
 
 Defaults: `lib/ui/`, `lib/player/`, `lib/viability/`, `lib/main.dart` and generated
@@ -133,13 +144,21 @@ flutter pub get --enforce-lockfile
 flutter analyze
 dart format --output=none --set-exit-if-changed lib test
 flutter test --coverage
+flutter test --platform chrome test/scoring
 flutter build web --release --csp --no-web-resources-cdn
 ```
 
 The flags of the build are the ones recorded in ADR 0001. The CI runs the same
 commands in `.github/workflows/ci.yml` (jobs `python`, `flutter`, `parity` and `security`, Ubuntu 24.04). The `parity` job
-downloads the vector reports of the `python` and `flutter` jobs and runs
-`python3 scripts/check_vector_parity.py build/vector-report-python.json build/vector-report-dart.json testdata/scoring/vectors`.
+downloads the vector reports and the plays exported by the game tests, and runs, from the
+repository root (the Python and Flutter test runs write `build/vector-report-*.json` and
+`build/play-export-*.json` first):
+
+```
+uv --directory src/backend sync --locked
+REQUIRE_PLAY_EXPORTS=1 uv --directory src/backend run pytest tests/test_vectors.py -k "exported or exports" --no-cov
+python3 scripts/check_vector_parity.py build/vector-report-python.json build/vector-report-dart.json testdata/scoring/vectors
+```
 
 ### Security
 
@@ -174,11 +193,60 @@ The second `gitleaks` line scans the working tree including untracked files.
 
 ## Running the game against the fixture songs
 
-To be completed in the documentation sync group.
+The two fixture songs are in `src/frontend/assets/fixtures/` and are read from the
+application bundle; no server of the project is needed. The page needs internet access to
+load the official YouTube player. Use a desktop browser (Chrome was measured) with a
+window of at least 1280 x 720.
+
+Debug, from `src/frontend` (Flutter serves the page on a local port):
+
+```
+flutter run -d chrome
+```
+
+Release, with the same flags as the CI build, then any local static server on the output
+folder (the page must be served over `http://localhost` or `http://127.0.0.1`, not opened
+from a file):
+
+```
+flutter build web --release --csp --no-web-resources-cdn
+python3 -m http.server 8099 --bind 127.0.0.1 --directory build/web
+```
+
+Both commands run from `src/frontend` (the output is `src/frontend/build/web`); use `py -3`
+instead of `python3` on Windows. Then open `http://127.0.0.1:8099`. On Windows build from an uppercase drive path (see the
+Flutter section above). A development build also offers "Export recording" on the results
+view; a release build does not.
+
+To regenerate the line ends and word times of a fixture after editing its text or line
+start times, use the helper script (see "Fixture songs"):
+
+```
+uv run --project src/backend python scripts/generate_fixture.py --write src/frontend/assets/fixtures/en-practice.json
+```
 
 ## Known limitations
 
-To be completed in the documentation sync group.
+- No sign-in, no backend API, no persistence: nothing is stored, and a page reload returns
+  to the song list, English and the default options.
+- Fixtures only: two local practice songs with synthetic lyrics; there is no song search or
+  URL input.
+- Desktop browsers with a physical keyboard. Measured in Chrome on Windows; Firefox was not
+  measured. No mobile app.
+- The stack viability check did not pass all criteria on Chrome (frame rate, resume
+  reaction, seek detection); the owner accepted this and the frame rate, key-to-paint and hidden-tab
+  measurements stay "not reliable" or provisional because the manual run will not be done
+  (decision of 2026-12-04). See `docs/adr/0001-frontend-stack-flutter-web.md` and
+  `docs/stack-performance-review-001.md`.
+- No cloud resource is deployed.
+
+## Documentation
+
+- [Functional description](docs/functional.md)
+- [Technical description](docs/technical.md)
+- [Architecture](docs/architecture.md)
+- [Scoring rule book](docs/scoring.md)
+- [Decision records](docs/adr/README.md)
 
 ## Branching model
 
