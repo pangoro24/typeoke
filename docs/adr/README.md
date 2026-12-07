@@ -12,3 +12,7 @@ Decisions taken for Typeoke, in the order they were made. Each record states its
 | [0006](0006-two-scoring-implementations-golden-vectors.md) | Two scoring implementations kept equal by golden vectors | Accepted (2026-11-19) |
 | [0007](0007-gitflow-and-apache-license.md) | Gitflow and the Apache-2.0 license | Accepted (2026-11-19). The license may be revisited by a legal review |
 | [0008](0008-layered-backend-not-hexagonal.md) | Simple layered backend instead of a hexagonal architecture | Accepted (2026-11-19) |
+| [0009](0009-region-and-bedrock-nova-micro.md) | Region us-east-1 and Amazon Nova Micro for song resolution | Accepted (2026-12-06). Forced tool use result pending task 3.4 |
+| [0010](0010-plans-quotas-and-vouchers.md) | Plans, daily quotas, the plan guard and vouchers | Accepted (2026-12-06) |
+| [0011](0011-session-plausibility-checks.md) | Plausibility checks on a finished session | Accepted (2026-12-06). Accepted limit W5 |
+| [0012](0012-lrclib-registration-snyk-and-iac-checks.md) | LRCLIB registration, no Snyk, and the offline checks of the template | Accepted (2026-12-06). Several facts not verified until spec 003 |

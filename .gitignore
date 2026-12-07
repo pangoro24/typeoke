@@ -35,3 +35,7 @@ build/
 
 # Flutter golden comparison output
 src/frontend/test/goldens/failures/
+
+# SAM local configuration and build output
+samconfig.local.toml
+.aws-sam/

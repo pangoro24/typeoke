@@ -3,20 +3,31 @@ name = "typeoke-core"
 version = "0.1.0"
 description = "Authoritative server-side scoring for Typeoke."
 requires-python = ">=3.14,<3.15"
-dependencies = []
+dependencies = [
+    # aws-lambda-powertools 3.41.0: requires_python >=3.10,<4 and classifier Python 3.14 (PyPI);
+    # AWS Lambda runtimes page lists python3.14 on Amazon Linux 2023; checked 2026-12-06
+    "aws-lambda-powertools[validation]==3.41.0",
+    "boto3==1.44.19",
+]
 
 [dependency-groups]
 dev = [
+    "boto3-stubs[bedrock-runtime,cognito-idp,dynamodb,ssm]==1.44.19",
+    "cfn-lint==1.61.0",
     "jsonschema==4.26.0",
+    "moto[cognitoidp,dynamodb,ssm]==5.2.6",
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
+    "pytest-timeout==2.4.0",
+    "pyyaml==6.0.4",
     "ruff==0.17.6",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+extend-exclude = ["../../scripts/diagrams"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
@@ -24,14 +35,17 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
 [tool.mypy]
 strict = true
 python_version = "3.14"
-files = ["typeoke_core", "tests", "../../scripts"]
+files = ["typeoke_core", "services", "tests", "../../scripts"]
+exclude = ['scripts/diagrams/']
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+timeout = 120
+markers = ["slow: slower tests that may need a longer timeout (override with @pytest.mark.timeout)"]
 
 [tool.coverage.run]
-source = ["typeoke_core", "../../scripts"]
+source = ["typeoke_core", "services", "../../scripts"]
 branch = true
 disable_warnings = ["module-not-imported"]
 

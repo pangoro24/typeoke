@@ -51,6 +51,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  iac:
+    name: iac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # Offline checks: the SDK reads empty files, so a tool that tries to reach AWS fails.
+      AWS_CONFIG_FILE: /dev/null
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      AWS_DEFAULT_REGION: us-east-1
+      SAM_CLI_TELEMETRY: "0"
+      # Released more than 14 days before they were pinned (aws-sam-cli 2026-11-11,
+      # checkov 2026-11-19; PyPI upload dates, checked 2026-12-06).
+      SAM_CLI_VERSION: "1.172.1"
+      CHECKOV_VERSION: "3.4.6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.5"
+      - name: Sync the locked environment
+        run: uv --directory src/backend sync --locked
+      - name: cfn-lint
+        run: uv --directory src/backend run cfn-lint ../../template.yaml
+      - name: SAM validate
+        run: uvx --from "aws-sam-cli==${SAM_CLI_VERSION}" sam validate --lint --template-file template.yaml --region us-east-1
+      - name: checkov
+        run: uvx "checkov==${CHECKOV_VERSION}" --framework cloudformation --file template.yaml --compact --quiet --skip-download
+      - name: Template tests
+        run: uv --directory src/backend run pytest tests/infra --no-cov
+
   flutter:
     name: flutter
     runs-on: ubuntu-24.04

@@ -1,0 +1,64 @@
+version = 0.1
+
+# Per-environment deployment values. No account id, e-mail or secret here (a CI text check
+# enforces it). Parameters without a default are NOT stored in this file:
+#   BoundaryPolicyName, DeployRoleName, OwnerRoleName (names of the account baseline),
+#   CorsAllowedOrigins for prod (https origin of the web hosting), AlertEmail (task 6.1).
+# SAM CLI reads one config file and does not merge samconfig.local.toml, so pass them on the
+# command line; --parameter-overrides on the command line replaces the list of this file, so
+# repeat the file values (see the [<env>.deploy.parameters] section) together with the extra ones:
+#   sam deploy --config-env dev --parameter-overrides \
+#     "Env=dev" \
+#     "LogLevel=DEBUG" \
+#     "LogRetentionDays=30" \
+#     "CorsAllowedOrigins=http://localhost:8080" \
+#     "GuardMode=enforce" \
+#     "MaxPlanDailySessions=100" \
+#     "StageRateLimit=5" \
+#     "StageBurstLimit=10" \
+#     "StatefulRetainPolicy=Delete" \
+#     "BoundaryPolicyName=<name>" \
+#     "DeployRoleName=<name>" \
+#     "OwnerRoleName=<name>"
+# (prod: same with its own section values and CorsAllowedOrigins=https://<origin>).
+# Alternative: a full copy named samconfig.local.toml (ignored by git) passed with
+#   sam deploy --config-file samconfig.local.toml --config-env dev
+# Env, StatefulRetainPolicy and LogRetentionDays are cross-checked by the template Rules.
+
+[dev.deploy.parameters]
+stack_name = "stk-useast1-typeoke-dev"
+region = "us-east-1"
+resolve_s3 = true
+capabilities = "CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"
+confirm_changeset = true
+tags = "team-owner=\"nube-segura\" project-name=\"typeoke\" app-name=\"typeoke-backend\" repo-name=\"typeoke\" env-type=\"dev\""
+parameter_overrides = [
+  "Env=dev",
+  "LogLevel=DEBUG",
+  "LogRetentionDays=30",
+  "CorsAllowedOrigins=http://localhost:8080",
+  "GuardMode=enforce",
+  "MaxPlanDailySessions=100",
+  "StageRateLimit=5",
+  "StageBurstLimit=10",
+  "StatefulRetainPolicy=Delete",
+]
+
+[prod.deploy.parameters]
+stack_name = "stk-useast1-typeoke-prod"
+region = "us-east-1"
+resolve_s3 = true
+capabilities = "CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"
+confirm_changeset = true
+tags = "team-owner=\"nube-segura\" project-name=\"typeoke\" app-name=\"typeoke-backend\" repo-name=\"typeoke\" env-type=\"prod\""
+parameter_overrides = [
+  "Env=prod",
+  "LogLevel=INFO",
+  "LogRetentionDays=90",
+  "GuardMode=enforce",
+  "MaxPlanDailySessions=100",
+  # Prod starting values equal dev; review them before the prod deploy.
+  "StageRateLimit=5",
+  "StageBurstLimit=10",
+  "StatefulRetainPolicy=Retain",
+]

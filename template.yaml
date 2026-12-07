@@ -1,0 +1,614 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform:
+  - AWS::LanguageExtensions
+  - AWS::Serverless-2016-10-31
+Description: >-
+  Typeoke backend, one stack per environment (dev, prod) in us-east-1.
+  Base layer: parameters, project KMS key, data table, function roles and log groups, HTTP API with its stage and access log.
+
+# Design: docs/architecture.md ("Resource inventory", "IAM permissions per function",
+# "Key policy and dependency order"). Names follow <acronym>-useast1-typeoke-<descriptor>-<env>.
+# The five mandatory tags come from the stack tags of samconfig.toml and propagate.
+# Dependency order: roles -> key and alias -> table -> functions (later tasks).
+# The roles never Ref or GetAtt the key, the table, the topic or the parameters: their
+# ARNs are built with !Sub from the fixed names, so there is no cycle.
+
+Parameters:
+  Env:
+    Type: String
+    Description: Environment tier; it is the last segment of every resource name.
+    AllowedValues: [dev, prod]
+  LogLevel:
+    Type: String
+    Description: Powertools log level of the functions.
+    AllowedValues: [DEBUG, INFO, WARNING, ERROR]
+    Default: INFO
+  LogRetentionDays:
+    Type: Number
+    Description: Retention of the function log groups in days (30 in dev, 90 in prod).
+    AllowedValues: [30, 90]
+  CorsAllowedOrigins:
+    Type: CommaDelimitedList
+    Description: >-
+      Allowed web origins, comma separated. Prod takes https origins only; dev may also take
+      one http://localhost:<port> origin, which must come first in the list. Used by the HTTP API (task 1.5). CloudFormation rules
+      cannot match a pattern, so the pattern alone does not stop a localhost origin in prod:
+      the https-only check of the deployed prod value is a deployment preflight step; the
+      template tests only guard samconfig.toml.
+    AllowedPattern: '^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?|http://localhost:[0-9]{2,5})(,https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)*$'
+    ConstraintDescription: Each origin must be https://<host>[:<port>] or http://localhost:<port>.
+  GuardMode:
+    Type: String
+    Description: Mode of the plan guard (the deny-by-default plan and quota guard), enforce or log-only for the first deployment.
+    AllowedValues: [enforce, log-only]
+    Default: enforce
+  MaxPlanDailySessions:
+    Type: Number
+    Description: Daily session ceiling of the max plan (environment variable of the session and account functions).
+    Default: 100
+    MinValue: 1
+    MaxValue: 10000
+  StageRateLimit:
+    Type: Number
+    Description: Default stage throttling, steady requests per second (dev 5; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 10000
+  StageBurstLimit:
+    Type: Number
+    Description: Default stage throttling, burst requests (dev 10; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 10000
+  StatefulRetainPolicy:
+    Type: String
+    Description: DeletionPolicy and UpdateReplacePolicy of the stateful resources (Delete in dev, Retain in prod).
+    AllowedValues: [Delete, Retain]
+  BoundaryPolicyName:
+    Type: String
+    Description: Name (not ARN) of the permissions boundary policy of the account baseline.
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,128}$'
+  DeployRoleName:
+    Type: String
+    Description: Name (not ARN) of the baseline deploy role; it administers the project key.
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+  OwnerRoleName:
+    Type: String
+    Description: Name (not ARN) of the owner role; it manages the SecureStrings and uses the project key.
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+
+Rules:
+  ProdSettings:
+    RuleCondition: !Equals [!Ref Env, prod]
+    Assertions:
+      - Assert: !Equals [!Ref StatefulRetainPolicy, Retain]
+        AssertDescription: Prod keeps the key and the table (StatefulRetainPolicy must be Retain).
+      - Assert: !Equals [!Ref LogRetentionDays, "90"]
+        AssertDescription: Prod keeps logs 90 days.
+  DevSettings:
+    RuleCondition: !Equals [!Ref Env, dev]
+    Assertions:
+      - Assert: !Equals [!Ref LogRetentionDays, "30"]
+        AssertDescription: Dev keeps logs 30 days.
+
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+
+Resources:
+  # ---------------------------------------------------------------- function roles
+  # Role names are fixed (iamr-useast1-typeoke-<function>-<env>); the key policy names them by !Sub.
+  ResolveRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub iamr-useast1-typeoke-resolve-${Env}
+      Description: Execution role of the resolve function.
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BoundaryPolicyName}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: resolve-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/fnc-useast1-typeoke-resolve-${Env}:*
+              - Sid: Table
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["SONG#*", "USER#*"]
+              # The profile ID is generated when the profile is created (task 3.6), so the ARN
+              # cannot be built from a fixed name. Scoped to application inference profiles of
+              # this account and Region; task 3.6 narrows it with GetAtt of the profile.
+              - Sid: InvokeModel
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:application-inference-profile/*
+                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-micro-v1:0
+              - Sid: Secrets
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/typeoke/${Env}/youtube/api-key
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/typeoke/${Env}/lrclib/api-key
+              - !If
+                - IsProd
+                - Sid: Tracing
+                  Effect: Allow
+                  Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+                  Resource: "*"
+                - !Ref AWS::NoValue
+
+  SessionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub iamr-useast1-typeoke-session-${Env}
+      Description: Execution role of the session function.
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BoundaryPolicyName}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: session-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/fnc-useast1-typeoke-session-${Env}:*
+              - Sid: Table
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:ConditionCheckItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["USER#*", "SONG#*"]
+              - !If
+                - IsProd
+                - Sid: Tracing
+                  Effect: Allow
+                  Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+                  Resource: "*"
+                - !Ref AWS::NoValue
+
+  AccountRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub iamr-useast1-typeoke-account-${Env}
+      Description: Execution role of the account function.
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BoundaryPolicyName}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: account-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/fnc-useast1-typeoke-account-${Env}:*
+              - Sid: Table
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["USER#*"]
+              - !If
+                - IsProd
+                - Sid: Tracing
+                  Effect: Allow
+                  Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+                  Resource: "*"
+                - !Ref AWS::NoValue
+
+  VoucherRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub iamr-useast1-typeoke-voucher-${Env}
+      Description: Execution role of the voucher function.
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BoundaryPolicyName}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: voucher-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/fnc-useast1-typeoke-voucher-${Env}:*
+              - Sid: Table
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:ConditionCheckItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["USER#*", "VOUCHER#*"]
+              - Sid: Secrets
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/typeoke/${Env}/voucher/hash-key
+              - !If
+                - IsProd
+                - Sid: Tracing
+                  Effect: Allow
+                  Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+                  Resource: "*"
+                - !Ref AWS::NoValue
+
+  DeleteRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub iamr-useast1-typeoke-delete-${Env}
+      Description: Execution role of the delete function.
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BoundaryPolicyName}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: delete-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/fnc-useast1-typeoke-delete-${Env}:*
+              - Sid: TableUser
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:DeleteItem
+                  - dynamodb:BatchWriteItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["USER#*"]
+              # Marks a voucher as used by the deleted player. The code adds attribute_exists(PK),
+              # so the update never creates an item; the key attributes are listed because the
+              # condition expression reads them.
+              - Sid: TableVoucherUsedBy
+                Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["VOUCHER#*"]
+                  ForAllValues:StringEquals:
+                    dynamodb:Attributes: [usedBy, PK, SK]
+              # The pool ID is generated by task 2.1, so the ARN cannot be built from a fixed
+              # name: scoped to user pools of this account and Region until task 2.1 narrows it
+              # with GetAtt of the pool (the pool depends on nothing of this chain, no cycle).
+              - Sid: Cognito
+                Effect: Allow
+                Action: [cognito-idp:AdminUserGlobalSignOut, cognito-idp:AdminDeleteUser]
+                Resource: !Sub arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+              - !If
+                - IsProd
+                - Sid: Tracing
+                  Effect: Allow
+                  Action: [xray:PutTraceSegments, xray:PutTelemetryRecords]
+                  Resource: "*"
+                - !Ref AWS::NoValue
+
+  # ---------------------------------------------------------------- function log groups
+  ResolveLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: "CW-07 team standard (owner decision 2026-10-16): default log encryption, no CMK on logs; logs are redacted (test_logging_redaction.py); accepted 2026-12-06"
+    Properties:
+      LogGroupName: !Sub /aws/lambda/fnc-useast1-typeoke-resolve-${Env}
+      RetentionInDays: !Ref LogRetentionDays
+
+  SessionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: "CW-07 team standard (owner decision 2026-10-16): default log encryption, no CMK on logs; logs are redacted (test_logging_redaction.py); accepted 2026-12-06"
+    Properties:
+      LogGroupName: !Sub /aws/lambda/fnc-useast1-typeoke-session-${Env}
+      RetentionInDays: !Ref LogRetentionDays
+
+  AccountLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: "CW-07 team standard (owner decision 2026-10-16): default log encryption, no CMK on logs; logs are redacted (test_logging_redaction.py); accepted 2026-12-06"
+    Properties:
+      LogGroupName: !Sub /aws/lambda/fnc-useast1-typeoke-account-${Env}
+      RetentionInDays: !Ref LogRetentionDays
+
+  VoucherLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: "CW-07 team standard (owner decision 2026-10-16): default log encryption, no CMK on logs; logs are redacted (test_logging_redaction.py); accepted 2026-12-06"
+    Properties:
+      LogGroupName: !Sub /aws/lambda/fnc-useast1-typeoke-voucher-${Env}
+      RetentionInDays: !Ref LogRetentionDays
+
+  DeleteLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: "CW-07 team standard (owner decision 2026-10-16): default log encryption, no CMK on logs; logs are redacted (test_logging_redaction.py); accepted 2026-12-06"
+    Properties:
+      LogGroupName: !Sub /aws/lambda/fnc-useast1-typeoke-delete-${Env}
+      RetentionInDays: !Ref LogRetentionDays
+
+  # ---------------------------------------------------------------- project KMS key
+  # Principals are built by !Sub from fixed role names. KMS rejects a principal that does not
+  # exist yet, so the key depends on the five roles; the deploy and owner roles must exist
+  # before the first deployment. If a first create fails with "invalid principal" (IAM
+  # propagation), retry once. The prod backup role joins statement DataPlaneDynamoDb through
+  # Fn::If IsProd and GetAtt in task 6.2.
+  DataKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: !Ref StatefulRetainPolicy
+    UpdateReplacePolicy: !Ref StatefulRetainPolicy
+    DependsOn:
+      - ResolveRole
+      - SessionRole
+      - AccountRole
+      - VoucherRole
+      - DeleteRole
+    Properties:
+      Description: !Sub Typeoke data key (table, SecureStrings and alert topic), ${Env}
+      Enabled: true
+      EnableKeyRotation: true
+      KeySpec: SYMMETRIC_DEFAULT
+      KeyUsage: ENCRYPT_DECRYPT
+      PendingWindowInDays: !If [IsProd, 30, 7]
+      Tags:
+        - Key: Name
+          Value: !Sub kms-useast1-typeoke-data-${Env}
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Administration
+            Effect: Allow
+            Principal:
+              AWS:
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${DeployRoleName}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:root
+            Action:
+              - kms:Describe*
+              - kms:PutKeyPolicy
+              - kms:Create*
+              - kms:Update*
+              - kms:Enable*
+              - kms:RevokeGrant
+              - kms:List*
+              - kms:Disable*
+              - kms:Get*
+              - kms:Delete*
+              - kms:ScheduleKeyDeletion
+              - kms:CancelKeyDeletion
+              - kms:TagResource
+              - kms:UntagResource
+              - kms:RetireGrant
+            Resource: "*"
+          # Action lists of the two data-plane statements are NOT VERIFIED (spec 003 preflight;
+          # a missing action is added there, never a wildcard). Safe superset for all roles (L-new-1).
+          - Sid: DataPlaneDynamoDb
+            Effect: Allow
+            Principal:
+              AWS:
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-resolve-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-session-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-account-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-voucher-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-delete-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${OwnerRoleName}
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:DescribeKey
+            Resource: "*"
+            Condition:
+              StringEquals:
+                kms:ViaService: !Sub dynamodb.${AWS::Region}.amazonaws.com
+                kms:CallerAccount: !Ref AWS::AccountId
+          - Sid: DataPlaneDynamoDbGrants
+            Effect: Allow
+            Principal:
+              AWS:
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-resolve-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-session-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-account-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-voucher-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-delete-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${OwnerRoleName}
+            Action: kms:CreateGrant
+            Resource: "*"
+            Condition:
+              StringEquals:
+                kms:ViaService: !Sub dynamodb.${AWS::Region}.amazonaws.com
+                kms:CallerAccount: !Ref AWS::AccountId
+              Bool:
+                kms:GrantIsForAWSResource: "true"
+          - Sid: DataPlaneSsmFunctions
+            Effect: Allow
+            Principal:
+              AWS:
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-resolve-${Env}
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-voucher-${Env}
+            Action: kms:Decrypt
+            Resource: "*"
+            Condition:
+              StringEquals:
+                kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                kms:CallerAccount: !Ref AWS::AccountId
+          - Sid: DataPlaneSsmOwner
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${OwnerRoleName}
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:DescribeKey
+            Resource: "*"
+            Condition:
+              StringEquals:
+                kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                kms:CallerAccount: !Ref AWS::AccountId
+          # Encrypted alert topic (task 6.1): CloudWatch alarms publish to it.
+          - Sid: CloudWatchAlarms
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action:
+              - kms:GenerateDataKey*
+              - kms:Decrypt
+            Resource: "*"
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  DataKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub alias/kms-useast1-typeoke-data-${Env}
+      TargetKeyId: !Ref DataKey
+
+  # ---------------------------------------------------------------- data table
+  DataTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: !Ref StatefulRetainPolicy
+    UpdateReplacePolicy: !Ref StatefulRetainPolicy
+    Properties:
+      TableName: !Sub tb-useast1-typeoke-data-${Env}
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      BillingMode: PAY_PER_REQUEST
+      OnDemandThroughput:
+        MaxReadRequestUnits: 200
+        MaxWriteRequestUnits: 1000
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+        RecoveryPeriodInDays: 35
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !GetAtt DataKey.Arn
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      DeletionProtectionEnabled: !If [IsProd, true, false]
+      ContributorInsightsSpecification:
+        Enabled: !If [IsProd, true, false]
+
+  # ---------------------------------------------------------------- HTTP API
+  # No routes, integrations or authorizer here (tasks 2.1, 3.6, 4.3, 5.6). No ANY and no
+  # OPTIONS route ever. Routes are explicit resources, so there is no OpenAPI Body.
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_158
+            comment: "CW-07 team standard (owner decision 2026-10-16): default log encryption, no CMK on logs; the access log format has no headers, body or source IP; accepted 2026-12-06"
+    Properties:
+      LogGroupName: !Sub /aws/vendedlogs/apigateway/apig-useast1-typeoke-${Env}/access
+      RetentionInDays: !Ref LogRetentionDays
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub apig-useast1-typeoke-${Env}
+      Description: Typeoke backend HTTP API
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: !Ref CorsAllowedOrigins
+        AllowMethods: [GET, POST, DELETE]
+        AllowHeaders: [authorization, content-type]
+        AllowCredentials: false
+        MaxAge: 600
+
+  # Tags of the API and the stage come from stack tag propagation (check in the first changeset).
+  # Route throttling (resolve, vouchers, DELETE /v1/me: dev 1/2) is added with those routes in
+  # RouteSettings; each key must equal its route key exactly (for example "POST /v1/songs/resolve").
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref StageRateLimit
+        ThrottlingBurstLimit: !Ref StageBurstLimit
+        DetailedMetricsEnabled: false
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLatency":"$context.responseLatency","integrationStatus":"$context.integrationStatus","integrationError":"$context.integrationErrorMessage","errorType":"$context.error.responseType"}'
+
+Outputs:
+  ApiEndpoint:
+    Description: Base URL of the HTTP API ($default stage).
+    Value: !GetAtt HttpApi.ApiEndpoint
