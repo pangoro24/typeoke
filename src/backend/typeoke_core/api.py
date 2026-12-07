@@ -15,7 +15,6 @@ schema-validation text (which echoes the offending data) never are, and Powertoo
 import base64
 import binascii
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -35,7 +34,6 @@ SCHEMAS_DIR = Path(__file__).resolve().parent / "schemas"
 SCHEMA_NAMES = frozenset({"resolve", "session_start", "finish", "voucher"})
 FINISH_SCHEMA = "finish"
 JSON_CONTENT_TYPE = "application/json"
-SUB_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 PLAY_REJECTED_REASONS = (
     "MALFORMED_EVENT_LOG",
     "NON_MONOTONIC_TIME",
@@ -170,7 +168,7 @@ def verified_sub(event: Mapping[str, Any], app_client_id: str) -> str:
     if claims.get("token_use") != "access" or claims.get("client_id") != app_client_id:
         raise ApiError("UNAUTHENTICATED")
     sub = claims.get("sub")
-    if not isinstance(sub, str) or SUB_PATTERN.fullmatch(sub) is None:
+    if not isinstance(sub, str) or settings.SUB_PATTERN.fullmatch(sub) is None:
         raise ApiError("UNAUTHENTICATED")
     return sub
 
@@ -272,9 +270,17 @@ def handle[S: settings.CommonSettings](
     logic: Callable[[Request, S], Reply],
     load_settings: Callable[[], S],
     *,
+    tombstone_check: Callable[[str], bool] | None,
     schema: str | None = None,
 ) -> dict[str, Any]:
-    """Run one request: settings, claims, body limits and schema, logic, response.
+    """Run one request: settings, claims, tombstone, body limits and schema, logic, response.
+
+    ``tombstone_check`` takes the verified ``sub`` and says whether the account was deleted;
+    when it is true the answer is ``UNAUTHENTICATED`` and the logic never runs. The argument
+    has no default, so a handler cannot forget it: every route passes ``db.is_deleted`` except
+    ``DELETE /v1/me``, which passes ``None`` explicitly because it resumes a deletion (10.4).
+    The check runs after the claims re-check and before the body is read. A check that
+    raises is not an answer: the request is refused as ``INTERNAL_ERROR``.
 
     ``ApiError`` becomes its ``{code, message}`` answer; any other exception (including a
     configuration error) becomes ``INTERNAL_ERROR`` and only its type is logged.
@@ -285,6 +291,8 @@ def handle[S: settings.CommonSettings](
         function_settings = load_settings()
         sub = verified_sub(event, function_settings.app_client_id)
         logger.append_keys(sub=sub)
+        if tombstone_check is not None and tombstone_check(sub):
+            raise ApiError("UNAUTHENTICATED")
         text = read_body(event, body_limit(schema))
         body = None
         if schema is not None:

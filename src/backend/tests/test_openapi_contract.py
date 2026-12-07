@@ -24,7 +24,7 @@ import pytest
 import yaml  # type: ignore[import-untyped]
 from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 
-from typeoke_core import api
+from typeoke_core import api, settings
 from typeoke_core.models import decode_json
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -92,7 +92,7 @@ ROUTE_CODES: dict[str, dict[str, set[str]]] = {
     },
     "DELETE /v1/me": {"500": {"DELETION_INCOMPLETE", "INTERNAL_ERROR"}},
 }
-SESSION_ID = {"type": "string", "pattern": api.SUB_PATTERN.pattern, "maxLength": 64}
+SESSION_ID = {"type": "string", "pattern": settings.SUB_PATTERN.pattern, "maxLength": 64}
 NEXT_TOKEN = {"type": "string", "minLength": 1, "maxLength": 1024}
 DOCUMENTATION_KEYS = {"$schema", "$comment", "title", "description"}
 METHODS = {"get", "post", "put", "patch", "delete"}

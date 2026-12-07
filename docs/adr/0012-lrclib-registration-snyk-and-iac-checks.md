@@ -31,7 +31,7 @@ Spec 002 had to decide three things beyond the design: whether to register the b
    - Default route throttling (`DefaultRouteSettings`): whether the bucket is shared by all routes or kept per route is not stated in the AWS throttling page (`http-api-throttling`, read 2026-12-06). **NOT VERIFIED**; measured with a burst test on the first dev deployment. Per-route settings added with each route remain the real limit.
    - The template tests evaluate CloudFormation Rules only for `Fn::Equals` over `Ref` and literals and fail loudly on any other form. Whether a `Number` parameter compares equal to a string in a Rule, and how `samconfig.toml` overrides interact with the Rules, are **NOT VERIFIED**; both are checked by the first changeset. Also NOT VERIFIED: samconfig command-line overrides replace the file list (for example a list-typed parameter such as the CORS origins).
    - The prod `CorsAllowedOrigins` value is not in `samconfig.toml`, so the test that it is https only guards the file but not the deployed value; a preflight step in spec 003 rejects any prod origin not starting with `https://` before `sam deploy` (review 1.6, M3).
-   - Two wildcards remain temporarily in IAM statements (`application-inference-profile/*` and `userpool/*`). Two strict expected-fail tests track them, so narrowing them without removing the markers fails CI. They are narrowed in tasks 2.1 and 3.6; no deployment while one remains.
+   - One wildcard remains temporarily in an IAM statement (`application-inference-profile/*`). A strict expected-fail test tracks it, so narrowing it without removing the marker fails CI. It is narrowed in task 3.6; no deployment while it remains. The `userpool/*` wildcard was narrowed to the pool ARN in task 2.1.
 
 ## Consequences
 

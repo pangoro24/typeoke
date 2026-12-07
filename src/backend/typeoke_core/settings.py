@@ -10,6 +10,7 @@ and not per-environment; it is validated when loaded.
 
 import json
 import os
+import re
 from dataclasses import dataclass, fields
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +18,7 @@ from pathlib import Path
 LIMITS_PATH = Path(__file__).resolve().parent / "limits.json"
 GUARD_MODES = ("enforce", "log-only")
 MAX_PERCENT = 100
+SUB_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")  # Cognito sub and API session ids
 
 
 class ConfigurationError(Exception):
@@ -99,6 +101,11 @@ def _positive_int(name: str) -> int:
     if not value.isascii() or not value.isdigit() or int(value) <= 0:
         raise ConfigurationError(f"environment variable {name} is not a positive integer")
     return int(value)
+
+
+def table_name() -> str:
+    """The data table name (``TABLE_NAME``); empty or missing fails closed."""
+    return _text("TABLE_NAME")
 
 
 @dataclass(frozen=True, slots=True)
