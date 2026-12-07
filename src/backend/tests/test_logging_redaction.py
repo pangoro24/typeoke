@@ -2,9 +2,8 @@
 
 import io
 import json
-import logging
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -17,18 +16,6 @@ FAKE_VOUCHER = "ZZZZ-9999-QQQQ-8888"
 SUB = "11111111-2222-3333-4444-5555aaaa5555"
 SETTINGS = settings.CommonSettings("table-1", "pool-1", "client-1")
 SECRET_TEXT = f"boom {FAKE_TOKEN} {FAKE_VOUCHER} arn:aws:iam::ACCOUNT-FAKE:role/x"
-
-
-@pytest.fixture
-def log_output() -> Iterator[io.StringIO]:
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(api.logger.registered_formatter)
-    api.logger.addHandler(handler)
-    try:
-        yield stream
-    finally:
-        logging.getLogger(api.logger.name).removeHandler(handler)
 
 
 def event(body: dict[str, object] | None = None) -> dict[str, object]:
@@ -63,7 +50,13 @@ def test_success_and_error_paths_leave_no_secret_in_the_logs(
     logic: Callable[[api.Request, settings.CommonSettings], api.Reply],
     log_output: io.StringIO,
 ) -> None:
-    result = api.handle(event({"code": FAKE_VOUCHER}), logic, lambda: SETTINGS, schema="voucher")
+    result = api.handle(
+        event({"code": FAKE_VOUCHER}),
+        logic,
+        lambda: SETTINGS,
+        schema="voucher",
+        tombstone_check=None,
+    )
     logged = log_output.getvalue()
     assert logged
     assert SUB in logged
@@ -74,7 +67,11 @@ def test_success_and_error_paths_leave_no_secret_in_the_logs(
 
 def test_schema_failure_does_not_echo_the_offending_data(log_output: io.StringIO) -> None:
     result = api.handle(
-        event({"code": FAKE_VOUCHER, "sub": "other"}), reply_ok, lambda: SETTINGS, schema="voucher"
+        event({"code": FAKE_VOUCHER, "sub": "other"}),
+        reply_ok,
+        lambda: SETTINGS,
+        schema="voucher",
+        tombstone_check=None,
     )
     assert result["statusCode"] == 400
     assert FAKE_VOUCHER not in log_output.getvalue()
@@ -86,14 +83,14 @@ def test_configuration_failure_does_not_log_values(
 ) -> None:
     monkeypatch.setenv("TABLE_NAME", FAKE_TOKEN)
     monkeypatch.delenv("USER_POOL_ID", raising=False)
-    result = api.handle(event(), reply_ok, settings.common_settings)
+    result = api.handle(event(), reply_ok, settings.common_settings, tombstone_check=None)
     assert result["statusCode"] == 500
     assert FAKE_TOKEN not in log_output.getvalue()
 
 
 def test_sub_is_removed_between_requests(log_output: io.StringIO) -> None:
-    api.handle(event(), reply_ok, lambda: SETTINGS)
-    api.handle({}, reply_ok, lambda: SETTINGS)
+    api.handle(event(), reply_ok, lambda: SETTINGS, tombstone_check=None)
+    api.handle({}, reply_ok, lambda: SETTINGS, tombstone_check=None)
     second = log_output.getvalue().strip().splitlines()[-1]
     assert SUB not in second
 

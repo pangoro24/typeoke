@@ -57,7 +57,7 @@ def echo(request: api.Request, _settings: settings.CommonSettings) -> api.Reply:
 
 
 def run(event: dict[str, Any], schema: str | None = None) -> tuple[int, dict[str, Any]]:
-    result = api.handle(event, echo, lambda: SETTINGS, schema=schema)
+    result = api.handle(event, echo, lambda: SETTINGS, schema=schema, tombstone_check=None)
     assert result["headers"] == {"content-type": "application/json"}
     return result["statusCode"], json.loads(result["body"])
 
@@ -130,7 +130,7 @@ def test_unexpected_exception_answers_internal_error_without_its_text() -> None:
     def failing(_request: api.Request, _settings: settings.CommonSettings) -> api.Reply:
         raise RuntimeError("arn:aws:dynamodb:us-east-1:ACCOUNT-FAKE:table/secret AccessDenied")
 
-    result = api.handle(make_event(), failing, lambda: SETTINGS)
+    result = api.handle(make_event(), failing, lambda: SETTINGS, tombstone_check=None)
     assert result["statusCode"] == 500
     assert json.loads(result["body"]) == {
         "code": "INTERNAL_ERROR",
@@ -143,7 +143,7 @@ def test_api_error_raised_by_the_logic_keeps_its_code_and_fields() -> None:
     def rejecting(_request: api.Request, _settings: settings.CommonSettings) -> api.Reply:
         raise api.ApiError("PLAY_REJECTED", reason="IMPLAUSIBLE_TYPING_SPEED")
 
-    result = api.handle(make_event(), rejecting, lambda: SETTINGS)
+    result = api.handle(make_event(), rejecting, lambda: SETTINGS, tombstone_check=None)
     assert result["statusCode"] == 422
     assert json.loads(result["body"])["reason"] == "IMPLAUSIBLE_TYPING_SPEED"
 
@@ -195,7 +195,12 @@ def test_request_carries_the_clock_and_the_path_parameters(
         return api.Reply({})
 
     monkeypatch.setattr(api, "utc_now", lambda: FIXED_NOW)
-    api.handle(make_event(pathParameters={"sessionId": "abc", "n": 1}), capture, lambda: SETTINGS)
+    api.handle(
+        make_event(pathParameters={"sessionId": "abc", "n": 1}),
+        capture,
+        lambda: SETTINGS,
+        tombstone_check=None,
+    )
     assert seen[0].now == FIXED_NOW
     assert dict(seen[0].path_parameters) == {"sessionId": "abc"}
     assert seen[0].body is None
@@ -404,7 +409,7 @@ def test_empty_configuration_answers_internal_error(
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv(variable, "")
-    result = api.handle(make_event(), echo, settings.common_settings)
+    result = api.handle(make_event(), echo, settings.common_settings, tombstone_check=None)
     assert result["statusCode"] == 500
     assert json.loads(result["body"])["code"] == "INTERNAL_ERROR"
 
@@ -413,7 +418,7 @@ def test_invalid_guard_mode_answers_internal_error(monkeypatch: pytest.MonkeyPat
     for name, value in {**ENV, "GUARD_MODE": "maybe", "MAX_PLAN_DAILY_SESSIONS": "100"}.items():
         monkeypatch.setenv(name, value)
     loader: Callable[[], settings.SessionSettings] = settings.session_settings
-    result = api.handle(make_event(), lambda _r, _s: api.Reply({}), loader)
+    result = api.handle(make_event(), lambda _r, _s: api.Reply({}), loader, tombstone_check=None)
     assert (result["statusCode"], json.loads(result["body"])["code"]) == (500, "INTERNAL_ERROR")
 
 

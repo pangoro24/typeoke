@@ -9,10 +9,9 @@ template and returns a list of problems. Two kinds of test use the checkers:
   must produce no problem or the expected problem. This proves that a checker applies as soon
   as its resources appear, and that it fails on a bad permission or route.
 
-Resources that later tasks add (functions, integrations, routes, permissions, the
-authorizer) are absent today: their checkers pass with nothing to check, and
-``test_absent_types_are_declared_pending`` fails if a type is absent without being listed
-in ``PENDING_TYPES`` with the task that adds it.
+Resources that later tasks add (functions, integrations, routes, permissions) are absent
+today: their checkers pass with nothing to check, and ``test_absent_types_are_declared_pending``
+fails if a type is absent without being listed in ``PENDING_TYPES`` with the task that adds it.
 """
 
 import copy
@@ -49,7 +48,6 @@ PENDING_TYPES = {
     "AWS::ApiGatewayV2::Integration": "3.6, 4.3, 5.6",
     "AWS::ApiGatewayV2::Route": "3.6, 4.3, 5.6",
     "AWS::Lambda::Permission": "3.6, 4.3, 5.6",
-    "AWS::ApiGatewayV2::Authorizer": "2.1",
 }
 FUNCTION_ROLE_IDS = ("ResolveRole", "SessionRole", "AccountRole", "VoucherRole", "DeleteRole")
 SUB_REF = re.compile(r"\$\{([A-Za-z0-9]+)(?:\.[A-Za-z0-9.]+)?\}")
@@ -66,8 +64,8 @@ PERMISSION_SUB = (
 ROUTE_KEY = re.compile(r"^(GET|POST|DELETE) /v1/[A-Za-z0-9/{}]+$")
 DATA_PLANE_ACTION = re.compile(r"^kms:(Encrypt|Decrypt|ReEncrypt|GenerateDataKey|CreateGrant)")
 VIA_SERVICES = {"dynamodb.${AWS::Region}.amazonaws.com", "ssm.${AWS::Region}.amazonaws.com"}
-# The two temporary wildcards are tracked by the xfail tests below (tasks 2.1 and 3.6).
-TEMPORARY_WILDCARDS = ("application-inference-profile/*", "userpool/*")
+# The temporary wildcard is tracked by the xfail test below (task 3.6).
+TEMPORARY_WILDCARDS = ("application-inference-profile/*",)
 LOG_STREAMS = re.compile(r":log-group:/aws/lambda/fnc-[A-Za-z0-9${}.-]+:\*$")
 # Managed policies and trust principals only for the prod backup role (task 6.2).
 MANAGED_POLICY_ROLES = {
@@ -118,13 +116,22 @@ def refs(node: Any) -> set[str]:
 
 
 def sub_text(node: Any) -> str:
-    """The string of a ``Fn::Sub`` (or a plain string); empty when it is something else."""
+    """The string of a ``Fn::Sub`` (or a plain string); empty when it is something else.
+
+    The list form ``Fn::Sub: [text, {vars}]`` is never read: its variable map can change what
+    ``${Name}`` means, so it returns "" (no check passes on it); ``is_sub_list`` flags it where
+    an empty result would hide a problem.
+    """
     if isinstance(node, str):
         return node
-    if isinstance(node, dict) and "Fn::Sub" in node:
-        value = node["Fn::Sub"]
-        return value if isinstance(value, str) else str(value[0])
+    if isinstance(node, dict) and isinstance(node.get("Fn::Sub"), str):
+        text: str = node["Fn::Sub"]
+        return text
     return ""
+
+
+def is_sub_list(node: Any) -> bool:
+    return isinstance(node, dict) and isinstance(node.get("Fn::Sub"), list)
 
 
 def as_list(value: Any) -> list[Any]:
@@ -205,6 +212,8 @@ def check_functions(tpl: Template) -> list[str]:
         for var, value in variables.items():
             if SECRET_NAME.search(var) and not var.endswith("_PARAM_NAME"):
                 problems.append(f"{fid}: environment variable {var} looks like a secret value")
+            if is_sub_list(value):
+                problems.append(f"{fid}: environment variable {var} uses the list form of Fn::Sub")
             if re.search(r"[A-Za-z0-9+/]{32,}", sub_text(value)):
                 problems.append(f"{fid}: environment variable {var} holds a long literal")
     return problems
@@ -348,6 +357,8 @@ def resource_problems(owner: str, st: dict[str, Any]) -> list[str]:
     actions = as_list(st["Action"])
     for item in as_list(st.get("Resource", [])):
         text = sub_text(item)
+        if is_sub_list(item):
+            problems.append(f"{owner}: Resource uses the list form of Fn::Sub")
         if text == "*":
             if not all(a.startswith("xray:") for a in actions):
                 problems.append(f"{owner}: Resource * on {actions}")
@@ -489,11 +500,200 @@ def check_table(tpl: Template) -> list[str]:
 
 def check_retain_policy(tpl: Template) -> list[str]:
     problems: list[str] = []
-    for rid in ("DataKey", "DataTable"):
+    for rid in ("DataKey", "DataTable", "UserPool"):
         res = tpl["Resources"][rid]
         for field in ("DeletionPolicy", "UpdateReplacePolicy"):
             if res.get(field) != {"Ref": "StatefulRetainPolicy"}:
                 problems.append(f"{rid}: {field} must be Ref StatefulRetainPolicy")
+    return problems
+
+
+COGNITO_TAGS = {
+    "team-owner": "nube-segura",
+    "project-name": "typeoke",
+    "app-name": "typeoke-backend",
+    "repo-name": "typeoke",
+}
+PASSWORD_POLICY = {
+    "MinimumLength": 12,
+    "RequireUppercase": True,
+    "RequireLowercase": True,
+    "RequireNumbers": True,
+    "RequireSymbols": True,
+    "TemporaryPasswordValidityDays": 7,
+}
+# Allow-lists: the only property keys each resource may have (a new key is a decision).
+POOL_KEYS = {
+    "UserPoolName",
+    "UserPoolTier",
+    "DeletionProtection",
+    "UsernameAttributes",
+    "AutoVerifiedAttributes",
+    "Schema",
+    "MfaConfiguration",
+    "AdminCreateUserConfig",
+    "Policies",
+    "AccountRecoverySetting",
+    "EmailConfiguration",
+    "UserPoolTags",
+}
+CLIENT_KEYS = {
+    "ClientName",
+    "UserPoolId",
+    "GenerateSecret",
+    "ExplicitAuthFlows",
+    "PreventUserExistenceErrors",
+    "EnableTokenRevocation",
+    "AuthSessionValidity",
+    "AccessTokenValidity",
+    "IdTokenValidity",
+    "RefreshTokenValidity",
+    "TokenValidityUnits",
+}
+POOL_SCHEMA = [{"Name": "email", "AttributeDataType": "String", "Required": True, "Mutable": True}]
+COGNITO_TYPES_ALLOWED = {
+    "AWS::Cognito::UserPool",
+    "AWS::Cognito::UserPoolClient",
+}
+
+
+def check_cognito(tpl: Template) -> list[str]:
+    """User pool, app client and JWT authorizer (task 2.1; SDR 3.2, COGDEF-01)."""
+    problems: list[str] = []
+    cognito_types = {r["Type"] for r in tpl["Resources"].values() if "::Cognito::" in r["Type"]}
+    if cognito_types - COGNITO_TYPES_ALLOWED:
+        problems.append(
+            f"Cognito types outside the design: {sorted(cognito_types - COGNITO_TYPES_ALLOWED)}"
+        )
+    pools = resources(tpl, "AWS::Cognito::UserPool")
+    clients = resources(tpl, "AWS::Cognito::UserPoolClient")
+    if set(pools) != {"UserPool"} or set(clients) != {"UserPoolClient"}:
+        return [*problems, "exactly one user pool (UserPool) and one app client (UserPoolClient)"]
+    pool = pools["UserPool"]
+    p = props(pool)
+    if is_sub_list(p.get("UserPoolName")) or sub_text(p.get("UserPoolName")) != (
+        "cgnp-useast1-typeoke-${Env}"
+    ):
+        problems.append("pool name must be cgnp-useast1-typeoke-${Env}")
+    if p.get("UserPoolTier") != "LITE":
+        problems.append("pool tier must be LITE")
+    if p.get("DeletionProtection") != {"Fn::If": ["IsProd", "ACTIVE", "INACTIVE"]}:
+        problems.append("DeletionProtection must be ACTIVE under IsProd and INACTIVE otherwise")
+    for field in ("DeletionPolicy", "UpdateReplacePolicy"):
+        if pool.get(field) != {"Ref": "StatefulRetainPolicy"}:
+            problems.append(f"pool {field} must be Ref StatefulRetainPolicy")
+    if p.get("AdminCreateUserConfig", {}).get("AllowAdminCreateUserOnly") is not True:
+        problems.append("sign-up must be off (AllowAdminCreateUserOnly true)")
+    if p.get("UsernameAttributes") != ["email"] or p.get("AutoVerifiedAttributes") != ["email"]:
+        problems.append("e-mail must be the user name and the only auto-verified attribute")
+    if p.get("Schema") != POOL_SCHEMA:
+        problems.append(f"Schema must be exactly {POOL_SCHEMA}")
+    if p.get("MfaConfiguration") != "OFF":
+        problems.append("MFA must be OFF (A7)")
+    policy = p.get("Policies", {}).get("PasswordPolicy", {})
+    if policy != PASSWORD_POLICY:
+        problems.append(f"password policy must be {PASSWORD_POLICY}")
+    recovery = p.get("AccountRecoverySetting", {}).get("RecoveryMechanisms")
+    if recovery != [{"Name": "verified_email", "Priority": 1}]:
+        problems.append("account recovery must be verified_email only")
+    if p.get("EmailConfiguration") != {"EmailSendingAccount": "COGNITO_DEFAULT"}:
+        problems.append("e-mail sender must be the Cognito default")
+    problems.extend(f"pool must not set {k}" for k in sorted(set(p) - POOL_KEYS))
+    if p.get("AdminCreateUserConfig") != {"AllowAdminCreateUserOnly": True}:
+        problems.append("AdminCreateUserConfig must be only AllowAdminCreateUserOnly true")
+    if set(p.get("Policies", {})) != {"PasswordPolicy"}:
+        problems.append("Policies must hold only PasswordPolicy")
+    pool_tags = p.get("UserPoolTags", {})
+    if {k: v for k, v in pool_tags.items() if k != "env-type"} != COGNITO_TAGS:
+        problems.append("UserPoolTags must carry the four fixed mandatory tags")
+    if pool_tags.get("env-type") != {"Ref": "Env"}:
+        problems.append("UserPoolTags env-type must be Ref Env")
+    for rid, res in {**clients, **resources(tpl, "AWS::ApiGatewayV2::Authorizer")}.items():
+        if res.get("DeletionPolicy") or res.get("UpdateReplacePolicy"):
+            problems.append(f"{rid}: carries a retain policy (only the pool is stateful)")
+    c = props(clients["UserPoolClient"])
+    if sub_text(c.get("ClientName")) != "cgnc-useast1-typeoke-web-${Env}":
+        problems.append("client name must be cgnc-useast1-typeoke-web-${Env}")
+    if c.get("UserPoolId") != {"Ref": "UserPool"}:
+        problems.append("client must belong to UserPool")
+    if c.get("GenerateSecret") is not False:
+        problems.append("the app client is public: GenerateSecret false")
+    flows = c.get("ExplicitAuthFlows")
+    if not isinstance(flows, list) or sorted(flows) != [
+        "ALLOW_REFRESH_TOKEN_AUTH",
+        "ALLOW_USER_PASSWORD_AUTH",
+    ]:
+        problems.append("ExplicitAuthFlows must be exactly the password and refresh flows")
+    if c.get("PreventUserExistenceErrors") != "ENABLED":
+        problems.append("PreventUserExistenceErrors must be ENABLED")
+    if c.get("EnableTokenRevocation") is not True:
+        problems.append("token revocation must be on")
+    if c.get("AuthSessionValidity") != 5:
+        problems.append("AuthSessionValidity must be 5 minutes")
+    expected_validity = {
+        "AccessTokenValidity": 5,
+        "IdTokenValidity": 5,
+        "RefreshTokenValidity": 8,
+    }
+    for field, value in expected_validity.items():
+        if c.get(field) != value:
+            problems.append(f"{field} must be {value}")
+    units = {"AccessToken": "minutes", "IdToken": "minutes", "RefreshToken": "hours"}
+    if c.get("TokenValidityUnits") != units:
+        problems.append(f"TokenValidityUnits must be {units}")
+    problems.extend(f"client must not set {k}" for k in sorted(set(c) - CLIENT_KEYS))
+    problems.extend(check_authorizer(tpl))
+    return problems
+
+
+def check_authorizer(tpl: Template) -> list[str]:
+    problems: list[str] = []
+    authorizers = resources(tpl, "AWS::ApiGatewayV2::Authorizer")
+    if set(authorizers) != {"JwtAuthorizer"}:
+        return ["exactly one authorizer (JwtAuthorizer)"]
+    a = props(authorizers["JwtAuthorizer"])
+    if a.get("ApiId") != {"Ref": "HttpApi"}:
+        problems.append("authorizer must belong to HttpApi")
+    if a.get("AuthorizerType") != "JWT":
+        problems.append("authorizer type must be JWT")
+    if sub_text(a.get("Name")) != "apiga-useast1-typeoke-jwt-${Env}":
+        problems.append("authorizer name must be apiga-useast1-typeoke-jwt-${Env}")
+    if a.get("IdentitySource") != ["$request.header.Authorization"]:
+        problems.append("IdentitySource must be [$request.header.Authorization]")
+    jwt = a.get("JwtConfiguration", {})
+    issuer = sub_text(jwt.get("Issuer"))
+    if issuer not in (
+        "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}",
+        "https://cognito-idp.us-east-1.amazonaws.com/${UserPool}",
+    ) or not isinstance(jwt.get("Issuer"), dict):
+        problems.append("issuer must be the Cognito issuer of the pool built with Fn::Sub")
+    if jwt.get("Audience") != [{"Ref": "UserPoolClient"}]:
+        problems.append("audience must be exactly the app client")
+    for key in a:
+        if key not in {"ApiId", "AuthorizerType", "Name", "IdentitySource", "JwtConfiguration"}:
+            problems.append(f"authorizer must not set {key}")
+    return problems
+
+
+def check_cognito_delete_resource(tpl: Template) -> list[str]:
+    """The delete role names the pool ARN by GetAtt, for the two Cognito actions only."""
+    problems: list[str] = []
+    found = 0
+    for rid, role in resources(tpl, "AWS::IAM::Role").items():
+        for st in statements(role):
+            actions = as_list(st["Action"])
+            if not any(a.startswith("cognito-idp:") for a in actions):
+                continue
+            found += 1
+            if rid != "DeleteRole" or sorted(actions) != [
+                "cognito-idp:AdminDeleteUser",
+                "cognito-idp:AdminUserGlobalSignOut",
+            ]:
+                problems.append(f"{rid}: unexpected Cognito actions {actions}")
+            if st.get("Resource") != {"Fn::GetAtt": ["UserPool", "Arn"]}:
+                problems.append(f"{rid}: Cognito Resource must be GetAtt UserPool.Arn")
+    if found != 1:
+        problems.append(f"exactly one Cognito statement expected, found {found}")
     return problems
 
 
@@ -520,6 +720,8 @@ CHECKERS: dict[str, Checker] = {
     "key": check_key,
     "table": check_table,
     "retain_policy": check_retain_policy,
+    "cognito": check_cognito,
+    "cognito_delete_resource": check_cognito_delete_resource,
 }
 
 
@@ -556,9 +758,8 @@ def test_no_bedrock_profile_wildcard(tpl: Template) -> None:
     assert check_temporary_wildcard("application-inference-profile/*")(tpl) == []
 
 
-@pytest.mark.xfail(strict=True, reason="narrowed with GetAtt of the pool in task 2.1")
 def test_no_cognito_pool_wildcard(tpl: Template) -> None:
-    """No deployment while a wildcard remains: the xfail is removed by task 2.1."""
+    """The delete role names the pool by GetAtt: no ``userpool/*`` wildcard remains."""
     assert check_temporary_wildcard("userpool/*")(tpl) == []
 
 
@@ -569,10 +770,6 @@ def with_good_api(tpl: Template) -> Template:
     """The real template plus one correct function, integration, route and permission."""
     out = copy.deepcopy(tpl)
     res = out["Resources"]
-    res["AuthorizerJwt"] = {
-        "Type": "AWS::ApiGatewayV2::Authorizer",
-        "Properties": {"IdentitySource": ["$request.header.Authorization"]},
-    }
     res["SessionFunction"] = {
         "Type": "AWS::Serverless::Function",
         "Properties": {
@@ -610,7 +807,7 @@ def with_good_api(tpl: Template) -> Template:
         "Properties": {
             "RouteKey": "POST /v1/sessions/{sessionId}/finish",
             "AuthorizationType": "JWT",
-            "AuthorizerId": {"Ref": "AuthorizerJwt"},
+            "AuthorizerId": {"Ref": "JwtAuthorizer"},
             "Target": {"Fn::Sub": "integrations/${SessionIntegration}"},
         },
     }
@@ -656,6 +853,8 @@ BAD_RESOURCES = [
     ("routes", set_props("FinishRoute", RouteKey="GET $default")),
     ("routes", set_props("FinishRoute", RouteKey="OPTIONS /v1/me")),
     ("routes", set_props("FinishRoute", AuthorizationType="NONE")),
+    ("routes", set_props("FinishRoute", AuthorizerId={"Ref": "OtherAuthorizer"})),
+    ("routes", lambda r: r["FinishRoute"]["Properties"].pop("AuthorizerId") and None),
     ("integrations", set_props("SessionIntegration", TimeoutInMillis=10000)),
     ("integrations", set_props("SessionIntegration", TimeoutInMillis=31000)),
     ("functions", set_props("SessionFunction", Role={"Fn::GetAtt": ["ResolveRole", "Arn"]})),
@@ -858,6 +1057,259 @@ def test_table_and_retain_mutations_are_rejected(tpl: Template) -> None:
     assert check_retain_policy(bad) != []
 
 
+# ---------------------------------------------------------------- Cognito (task 2.1)
+
+
+def cognito_edit(resource_id: str, **values: Any) -> Callable[[Template], None]:
+    def edit(t: Template) -> None:
+        t["Resources"][resource_id]["Properties"].update(values)
+
+    return edit
+
+
+def cognito_pop(resource_id: str, key: str) -> Callable[[Template], None]:
+    def edit(t: Template) -> None:
+        t["Resources"][resource_id]["Properties"].pop(key, None)
+
+    return edit
+
+
+def pool_nested(section: str, **values: Any) -> Callable[[Template], None]:
+    def edit(t: Template) -> None:
+        t["Resources"]["UserPool"]["Properties"][section].update(values)
+
+    return edit
+
+
+BAD_COGNITO: list[Callable[[Template], None]] = [
+    pool_nested("AdminCreateUserConfig", AllowAdminCreateUserOnly=False),
+    cognito_pop("UserPool", "AdminCreateUserConfig"),
+    cognito_edit("UserPool", UsernameAttributes=["email", "phone_number"]),
+    cognito_edit("UserPool", AliasAttributes=["preferred_username"]),
+    cognito_edit("UserPool", MfaConfiguration="OPTIONAL"),
+    cognito_edit("UserPool", UserPoolTier="ESSENTIALS"),
+    cognito_edit("UserPool", UserPoolTier="PLUS"),
+    cognito_edit("UserPool", DeletionProtection="ACTIVE"),
+    cognito_edit("UserPool", DeletionProtection={"Fn::If": ["IsProd", "INACTIVE", "ACTIVE"]}),
+    cognito_edit("UserPool", UserPoolName="cgnp-useast1-typeoke-prod"),
+    cognito_edit("UserPool", LambdaConfig={"PreSignUp": "arn"}),
+    cognito_edit(
+        "UserPool",
+        UserPoolName={"Fn::Sub": ["cgnp-useast1-typeoke-${Env}", {"Env": "prod"}]},
+    ),
+    cognito_edit(
+        "UserPoolClient",
+        ClientName={"Fn::Sub": ["cgnc-useast1-typeoke-web-${Env}", {"Env": "prod"}]},
+    ),
+    cognito_edit(
+        "JwtAuthorizer",
+        Name={"Fn::Sub": ["apiga-useast1-typeoke-jwt-${Env}", {"Env": "prod"}]},
+    ),
+    cognito_edit(
+        "JwtAuthorizer",
+        JwtConfiguration={
+            "Issuer": {
+                "Fn::Sub": [
+                    "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}",
+                    {"UserPool": "us-east-1_attacker"},
+                ]
+            },
+            "Audience": [{"Ref": "UserPoolClient"}],
+        },
+    ),
+    cognito_edit(
+        "UserPool",
+        Schema=[
+            {"Name": "email", "AttributeDataType": "String", "Required": True, "Mutable": False}
+        ],
+    ),
+    cognito_edit(
+        "UserPool",
+        Schema=[
+            {"Name": "email", "AttributeDataType": "Number", "Required": True, "Mutable": True}
+        ],
+    ),
+    cognito_edit("UserPool", UsernameConfiguration={"CaseSensitive": True}),
+    pool_nested("Policies", SignInPolicy={"AllowedFirstAuthFactors": ["PASSWORD", "EMAIL_OTP"]}),
+    cognito_edit(
+        "UserPool", UserAttributeUpdateSettings={"AttributesRequireVerificationBeforeUpdate": []}
+    ),
+    pool_nested("AdminCreateUserConfig", UnusedAccountValidityDays=7),
+    cognito_edit("UserPoolClient", WriteAttributes=["email"]),
+    cognito_edit("UserPoolClient", ReadAttributes=["email"]),
+    cognito_edit("UserPoolClient", EnablePropagateAdditionalUserContextData=True),
+    cognito_edit("UserPoolClient", RefreshTokenRotation={"Feature": "DISABLED"}),
+    cognito_edit("UserPool", UserPoolAddOns={"AdvancedSecurityMode": "ENFORCED"}),
+    cognito_edit("UserPool", Schema=[{"Name": "email", "Required": False}]),
+    cognito_edit("UserPool", Schema=[{"Name": "email", "Required": True}, {"Name": "custom"}]),
+    cognito_edit(
+        "UserPool",
+        AccountRecoverySetting={"RecoveryMechanisms": [{"Name": "admin_only", "Priority": 1}]},
+    ),
+    cognito_edit(
+        "UserPool",
+        AccountRecoverySetting={
+            "RecoveryMechanisms": [
+                {"Name": "verified_email", "Priority": 1},
+                {"Name": "verified_phone_number", "Priority": 2},
+            ]
+        },
+    ),
+    cognito_edit("UserPool", EmailConfiguration={"EmailSendingAccount": "DEVELOPER"}),
+    cognito_edit("UserPool", UserPoolTags={"team-owner": "nube-segura"}),
+    cognito_edit("UserPool", UserPoolTags={**COGNITO_TAGS, "env-type": "prod"}),
+    pool_nested("Policies", PasswordPolicy={**PASSWORD_POLICY, "MinimumLength": 8}),
+    pool_nested("Policies", PasswordPolicy={**PASSWORD_POLICY, "RequireSymbols": False}),
+    pool_nested("Policies", PasswordPolicy={**PASSWORD_POLICY, "RequireUppercase": False}),
+    pool_nested("Policies", PasswordPolicy={**PASSWORD_POLICY, "RequireLowercase": False}),
+    pool_nested("Policies", PasswordPolicy={**PASSWORD_POLICY, "RequireNumbers": False}),
+    pool_nested(
+        "Policies", PasswordPolicy={**PASSWORD_POLICY, "TemporaryPasswordValidityDays": 30}
+    ),
+    cognito_edit("UserPoolClient", GenerateSecret=True),
+    cognito_edit(
+        "UserPoolClient",
+        ExplicitAuthFlows=[
+            "ALLOW_USER_PASSWORD_AUTH",
+            "ALLOW_REFRESH_TOKEN_AUTH",
+            "ALLOW_USER_SRP_AUTH",
+        ],
+    ),
+    cognito_edit("UserPoolClient", ExplicitAuthFlows=["ALLOW_USER_PASSWORD_AUTH"]),
+    cognito_pop("UserPoolClient", "ExplicitAuthFlows"),
+    cognito_edit("UserPoolClient", PreventUserExistenceErrors="LEGACY"),
+    cognito_pop("UserPoolClient", "PreventUserExistenceErrors"),
+    cognito_edit("UserPoolClient", EnableTokenRevocation=False),
+    cognito_pop("UserPoolClient", "EnableTokenRevocation"),
+    cognito_edit("UserPoolClient", AuthSessionValidity=15),
+    cognito_edit("UserPoolClient", AccessTokenValidity=60),
+    cognito_edit("UserPoolClient", IdTokenValidity=60),
+    cognito_edit("UserPoolClient", RefreshTokenValidity=30),
+    cognito_edit(
+        "UserPoolClient",
+        TokenValidityUnits={"AccessToken": "hours", "IdToken": "minutes", "RefreshToken": "hours"},
+    ),
+    cognito_edit(
+        "UserPoolClient",
+        TokenValidityUnits={"AccessToken": "minutes", "IdToken": "minutes", "RefreshToken": "days"},
+    ),
+    cognito_pop("UserPoolClient", "TokenValidityUnits"),
+    cognito_edit("UserPoolClient", RefreshTokenRotation={"Feature": "ENABLED"}),
+    cognito_edit("UserPoolClient", AllowedOAuthFlowsUserPoolClient=True),
+    cognito_edit("UserPoolClient", AllowedOAuthFlows=["code"]),
+    cognito_edit("UserPoolClient", CallbackURLs=["https://example.test/"]),
+    cognito_edit("UserPoolClient", SupportedIdentityProviders=["Google"]),
+    cognito_edit("UserPoolClient", ClientName="cgnc-useast1-typeoke-web-prod"),
+    cognito_edit("UserPoolClient", UserPoolId="us-east-1_other"),
+    cognito_edit("JwtAuthorizer", AuthorizerType="REQUEST"),
+    cognito_edit("JwtAuthorizer", IdentitySource=["$request.header.Other"]),
+    cognito_edit("JwtAuthorizer", IdentitySource="$request.header.Authorization"),
+    cognito_edit("JwtAuthorizer", Name="apiga-useast1-typeoke-jwt-prod"),
+    cognito_edit(
+        "JwtAuthorizer",
+        JwtConfiguration={
+            "Issuer": "https://cognito-idp.us-east-1.amazonaws.com/pool",
+            "Audience": [{"Ref": "UserPoolClient"}],
+        },
+    ),
+    cognito_edit(
+        "JwtAuthorizer",
+        JwtConfiguration={
+            "Issuer": {"Fn::Sub": "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"},
+            "Audience": ["fixed-client-id"],
+        },
+    ),
+    cognito_edit(
+        "JwtAuthorizer",
+        JwtConfiguration={
+            "Issuer": {"Fn::Sub": "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"},
+            "Audience": [{"Ref": "UserPoolClient"}, "second"],
+        },
+    ),
+    cognito_edit("JwtAuthorizer", AuthorizerResultTtlInSeconds=300),
+    lambda t: t["Resources"].update(
+        {"IdentityPool": {"Type": "AWS::Cognito::IdentityPool", "Properties": {}}}
+    ),
+    lambda t: t["Resources"].update(
+        {"Domain": {"Type": "AWS::Cognito::UserPoolDomain", "Properties": {}}}
+    ),
+    lambda t: t["Resources"].update(
+        {"Idp": {"Type": "AWS::Cognito::UserPoolIdentityProvider", "Properties": {}}}
+    ),
+    lambda t: t["Resources"]["UserPoolClient"].update({"DeletionPolicy": "Retain"}),
+    lambda t: t["Resources"]["UserPool"].update({"DeletionPolicy": "Delete"}),
+    lambda t: t["Resources"]["UserPool"].update({"UpdateReplacePolicy": "Delete"}),
+    lambda t: t["Resources"].pop("JwtAuthorizer"),
+]
+
+
+@pytest.mark.parametrize("index", range(len(BAD_COGNITO)))
+def test_bad_cognito_is_rejected(tpl: Template, index: int) -> None:
+    bad = copy.deepcopy(tpl)
+    BAD_COGNITO[index](bad)
+    assert check_cognito(bad) != [] or check_retain_policy(bad) != []
+
+
+def test_cognito_is_correct_in_the_real_template(tpl: Template) -> None:
+    """Spot checks of values the generic checker compares as a whole, readable on failure."""
+    pool = props(tpl["Resources"]["UserPool"])
+    client = props(tpl["Resources"]["UserPoolClient"])
+    assert pool["AdminCreateUserConfig"] == {"AllowAdminCreateUserOnly": True}
+    assert client["ExplicitAuthFlows"] == ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+    assert (client["AccessTokenValidity"], client["TokenValidityUnits"]["AccessToken"]) == (
+        5,
+        "minutes",
+    )
+    assert (client["RefreshTokenValidity"], client["TokenValidityUnits"]["RefreshToken"]) == (
+        8,
+        "hours",
+    )
+    auth = props(tpl["Resources"]["JwtAuthorizer"])
+    assert auth["JwtConfiguration"]["Audience"] == [{"Ref": "UserPoolClient"}]
+    assert {"UserPool", "UserPoolClient"} <= set(refs(auth))
+
+
+def test_pool_tags_equal_the_stack_tags_of_samconfig(tpl: Template) -> None:
+    """The pool carries its own copy of the five tags; it must agree with ``samconfig.toml``."""
+    for env in ("dev", "prod"):
+        expected = tags(env)
+        pool_tags = props(tpl["Resources"]["UserPool"])["UserPoolTags"]
+        assert {k: v for k, v in pool_tags.items() if k != "env-type"} == {
+            k: v for k, v in expected.items() if k != "env-type"
+        }
+        assert pool_tags["env-type"] == {"Ref": "Env"}
+        assert expected["env-type"] == env
+
+
+def test_outputs_publish_pool_client_and_region(tpl: Template) -> None:
+    out = tpl["Outputs"]
+    assert out["UserPoolId"]["Value"] == {"Ref": "UserPool"}
+    assert out["UserPoolClientId"]["Value"] == {"Ref": "UserPoolClient"}
+    assert out["Region"]["Value"] == {"Ref": "AWS::Region"}
+    assert not any(SECRET_NAME.search(k) for k in out)
+
+
+def test_cognito_actions_are_scoped_to_the_pool(tpl: Template) -> None:
+    assert check_cognito_delete_resource(tpl) == []
+    wildcard = copy.deepcopy(tpl)
+    statement = policy_statement(wildcard, "DeleteRole", 3)
+    assert statement["Sid"] == "Cognito"
+    statement["Resource"] = {
+        "Fn::Sub": "arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*"
+    }
+    assert check_cognito_delete_resource(wildcard) != []
+    assert check_roles(wildcard) != []
+    extra = copy.deepcopy(tpl)
+    policy_statement(extra, "DeleteRole", 3)["Action"].append("cognito-idp:AdminCreateUser")
+    assert check_cognito_delete_resource(extra) != []
+
+
+def test_pool_does_not_depend_on_roles_key_or_table(tpl: Template) -> None:
+    """The delete role refers to the pool, so the pool must not lead back to the roles (cycle)."""
+    leads_back = refs(tpl["Resources"]["UserPool"]) | refs(tpl["Resources"]["UserPoolClient"])
+    assert not leads_back & (set(FUNCTION_ROLE_IDS) | {"DataKey", "DataTable"})
+
+
 def test_secret_like_environment_variable_is_rejected(tpl: Template) -> None:
     bad = with_good_api(tpl)
     variables = bad["Resources"]["SessionFunction"]["Properties"]["Environment"]["Variables"]
@@ -952,3 +1404,13 @@ def test_prod_cors_origins_are_https_only() -> None:
     if prod is not None:  # normally supplied at deployment time (spec 003 checklist)
         assert all(o.startswith("https://") for o in prod.split(","))
     assert "localhost" not in " ".join(overrides("prod").values())
+
+
+def test_sub_list_form_is_never_read(tpl: Template) -> None:
+    assert sub_text({"Fn::Sub": ["${A}", {"A": "x"}]}) == ""
+    assert sub_text({"Fn::Sub": "${A}"}) == "${A}"
+    bad = copy.deepcopy(tpl)
+    policy_statement(bad, "ResolveRole", 1)["Resource"] = {
+        "Fn::Sub": ["arn:aws:dynamodb:*:*:table/*", {}]
+    }
+    assert check_roles(bad) != []
