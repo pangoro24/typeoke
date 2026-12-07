@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Session finish request body",
+  "$comment": "Only sizes are bounded here. events is accepted as any JSON value: maxItems applies to arrays only (at most 5000), and the body limit bounds everything else. Any structural error of the event log (not an array, an event that is not an object, wrong field types, text too long) reaches the scoring module as a recorded MALFORMED_EVENT_LOG rejection (owner decision I1). clientResult is used only for the parity metric, so its shape is not enforced.",
+  "type": "object",
+  "properties": {
+    "events": {
+      "maxItems": 5000
+    },
+    "clientResult": {}
+  },
+  "required": [
+    "events",
+    "clientResult"
+  ],
+  "additionalProperties": false
+}

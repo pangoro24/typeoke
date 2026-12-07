@@ -160,6 +160,20 @@ REQUIRE_PLAY_EXPORTS=1 uv --directory src/backend run pytest tests/test_vectors.
 python3 scripts/check_vector_parity.py build/vector-report-python.json build/vector-report-dart.json testdata/scoring/vectors
 ```
 
+### Infrastructure (IaC)
+
+The `iac` job of the CI checks `template.yaml` without AWS credentials (the SDK reads
+empty files, so a tool that tries to reach AWS fails). SAM CLI 1.172.1 and checkov 3.4.6
+are pinned in the job. Local equivalents (WSL, from the repository root):
+
+```
+export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_REGION=us-east-1 SAM_CLI_TELEMETRY=0
+uv --directory src/backend run cfn-lint ../../template.yaml
+uvx --from "aws-sam-cli==1.172.1" sam validate --lint --template-file template.yaml --region us-east-1
+uvx "checkov==3.4.6" --framework cloudformation --file template.yaml --compact --quiet --skip-download
+uv --directory src/backend run pytest tests/infra --no-cov
+```
+
 ### Security
 
 The `security` job of the CI runs three scanners with pinned versions and no

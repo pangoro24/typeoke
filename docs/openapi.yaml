@@ -1,0 +1,809 @@
+openapi: 3.1.0
+info:
+  title: Typeoke API
+  version: 1.0.0
+  description: |
+    Contract of the seven routes of the Typeoke backend. Every error answer is JSON
+    `{"code": ..., "message": ...}` with a stable machine code and a generic English message
+    (plus the extra fields of `PLAY_REJECTED` and `VOUCHER_CONFIRMATION_REQUIRED`); no answer
+    carries a stack trace, an AWS identifier or upstream text. The list of error codes below is
+    the final list of requirement assumption A6 and equals the table in `typeoke_core/api.py`.
+
+    Authentication is enforced by the gateway JWT authorizer (Cognito access token of the app
+    client) before any function runs. This file declares no security scheme of its own. The
+    identity is the `sub` of the verified token, never a body field or a query parameter.
+
+    Two answers come from the gateway and are not part of this contract: a rejected token gets
+    `401` with `{"message": "Unauthorized"}`, and throttling gets `429` with no `{code, message}`
+    body. The app maps any 401 to `UNAUTHENTICATED` and any gateway 429 to `RATE_LIMITED`.
+
+    Every success answer is `200` with a JSON body.
+servers:
+  - url: https://api.example.invalid
+    description: Placeholder; the real base URL is a deployment output and is given to the app at run time.
+tags:
+  - name: songs
+  - name: sessions
+  - name: account
+paths:
+  /v1/songs/resolve:
+    post:
+      operationId: resolveSong
+      tags: [songs]
+      summary: Resolve a YouTube link to a playable song
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. Accepts only the strict
+        YouTube URL forms; answers from the cache when the song is already resolved. A resolution
+        that reached the model counts toward the daily limit of new songs, except
+        `UPSTREAM_UNAVAILABLE`. The answer has no lyric text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: {type: string, minLength: 1, maxLength: 2048}
+              required: [url]
+              additionalProperties: false
+      responses:
+        "200":
+          description: The song summary.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SongSummary"}
+        "400":
+          description: The body is not valid, or the link is not a supported YouTube link.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorValidationError"}
+                  - {$ref: "#/components/schemas/ErrorInvalidUrl"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404":
+          description: The video does not exist or is private.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorVideoNotFound"}
+        "422":
+          description: The video cannot become a playable song.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorNotEmbeddable"}
+                  - {$ref: "#/components/schemas/ErrorTooLong"}
+                  - {$ref: "#/components/schemas/ErrorNoSyncedLyrics"}
+                  - {$ref: "#/components/schemas/ErrorUnsupportedLanguage"}
+                  - {$ref: "#/components/schemas/ErrorNotASong"}
+                  - {$ref: "#/components/schemas/ErrorSongNotIdentified"}
+        "429":
+          description: |
+            The daily limit of new songs was reached (`RESOLVE_LIMIT`), or the gateway or
+            function throttled the request. A gateway 429 has no `{code, message}` body.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorResolveLimit"}
+                  - {$ref: "#/components/schemas/ErrorRateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503":
+          description: YouTube, the model or the lyrics service failed or timed out; nothing was counted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorUpstreamUnavailable"}
+  /v1/sessions:
+    post:
+      operationId: startSession
+      tags: [sessions]
+      summary: Start a game session for a resolved song
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. Counts one play for the current
+        UTC day before answering, whether or not the play is finished later. The settings are
+        fixed for the session. An unfinished earlier session is closed as abandoned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                videoId: {type: string, pattern: "^[A-Za-z0-9_-]{11}$"}
+                settings:
+                  type: object
+                  properties:
+                    accent_insensitive: {type: boolean}
+                    case_insensitive: {type: boolean}
+                  required: [accent_insensitive, case_insensitive]
+                  additionalProperties: false
+              required: [videoId, settings]
+              additionalProperties: false
+      responses:
+        "200":
+          description: The session id, the song timeline and the settings fixed for the session.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionStarted"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404":
+          description: The song is not in the cache (never resolved, or expired); no play was counted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorSongNotResolved"}
+        "429":
+          description: |
+            The plan's daily play allowance was reached (`DAILY_LIMIT`, also for `max` at its
+            daily ceiling; no play was counted), or the request was throttled.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorDailyLimit"}
+                  - {$ref: "#/components/schemas/ErrorRateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503":
+          description: The plan could not be read; the request is denied (fails closed).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorPlanUnavailable"}
+  /v1/sessions/{sessionId}/finish:
+    post:
+      operationId: finishSession
+      tags: [sessions]
+      summary: Finish a session with its event log and get the scored result
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. The server scores the play from
+        the stored timeline and settings and the submitted log; any score, settings or duration the
+        client sends is ignored. The body is limited to 512 KB and 5000 events.
+
+        The schema of the body only bounds sizes. A body that is not readable JSON (syntax error,
+        `NaN`, `Infinity`, duplicate keys), an unknown field, a missing field, more than 5000 events
+        or a body over the size limit is answered as `VALIDATION_ERROR`. Any structural error of the
+        event log itself (not an array, an event that is not an object, wrong field types, text too
+        long) reaches the scoring and is answered as `PLAY_REJECTED` with reason
+        `MALFORMED_EVENT_LOG`. A rejected play is stored as rejected, adds nothing to the lifetime
+        total and stays counted for the day.
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: {type: string, pattern: "^[A-Za-z0-9-]{1,64}$", maxLength: 64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                events:
+                  description: The event log of docs/scoring.md section 15.1, bounded in size only.
+                  maxItems: 5000
+                clientResult:
+                  description: The result computed by the app; used only for the parity metric and never trusted.
+              required: [events, clientResult]
+              additionalProperties: false
+      responses:
+        "200":
+          description: The full play result of docs/scoring.md section 14.5, computed by the server.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlayResult"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404":
+          description: |
+            The session does not exist, belongs to another player, or was removed after its expiry.
+            The answer is the same in every case.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorSessionNotFound"}
+        "409":
+          description: The session was already finished; the stored result does not change.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorSessionFinished"}
+        "410":
+          description: The session expired before the finish; the play stays in the history and stays counted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorSessionExpired"}
+        "422":
+          description: The play was not accepted; `reason` tells why.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorPlayRejected"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+  /v1/me:
+    get:
+      operationId: getAccount
+      tags: [account]
+      summary: Account summary
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. Plan, expiry, today's plays and
+        new-song resolutions, and the next reset (00:00 UTC).
+      responses:
+        "200":
+          description: The account summary.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Account"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503":
+          description: The plan could not be read; the request is denied (fails closed).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorPlanUnavailable"}
+    delete:
+      operationId: deleteAccount
+      tags: [account]
+      summary: Delete the account and its data
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. Deletes the plan, counters,
+        sessions, event logs, results and total, detaches the player from redeemed vouchers and
+        deletes the sign-in user. When a step fails the sign-in user is kept and a retry completes
+        the remaining steps.
+      responses:
+        "200":
+          description: The account was deleted. The body is an empty object.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Deleted"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500":
+          description: A deletion step failed (`DELETION_INCOMPLETE`, retry) or another unexpected failure.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorDeletionIncomplete"}
+                  - {$ref: "#/components/schemas/ErrorInternalError"}
+  /v1/me/plays:
+    get:
+      operationId: listPlays
+      tags: [account]
+      summary: Play history, newest first, with the lifetime total
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. Pages of at most 20 entries of
+        the signed-in player only. Entries carry no lyric text and no typed text.
+      parameters:
+        - name: next
+          in: query
+          required: false
+          description: Continuation token from the previous page; omit it for the first page.
+          schema: {type: string, minLength: 1, maxLength: 1024}
+      responses:
+        "200":
+          description: One page of the history.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlayHistoryPage"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+  /v1/me/vouchers:
+    post:
+      operationId: redeemVoucher
+      tags: [account]
+      summary: Redeem a voucher code
+      description: |
+        Authentication is enforced by the gateway JWT authorizer. Letter case, spaces and hyphens
+        of the code are ignored. An unknown, used or expired code is always `VOUCHER_INVALID` with
+        the same message. When the player has an active paid plan and the voucher is for a different
+        plan, the first request is refused with `VOUCHER_CONFIRMATION_REQUIRED` (not a failed
+        attempt); the app asks the player and sends the request again with `confirmSwitch` true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {type: string, minLength: 1, maxLength: 64}
+                confirmSwitch: {type: boolean}
+              required: [code]
+              additionalProperties: false
+      responses:
+        "200":
+          description: The voucher was redeemed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VoucherRedeemed"}
+        "400":
+          description: The body is not valid, or the code is not valid.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorValidationError"}
+                  - {$ref: "#/components/schemas/ErrorVoucherInvalid"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "409":
+          description: |
+            The voucher is for a different plan than the active paid plan. The answer carries what the
+            switch plan dialog needs.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorVoucherConfirmationRequired"}
+        "429":
+          description: Five failed attempts today (`VOUCHER_ATTEMPTS`, the code is not checked), or the request was throttled.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: "#/components/schemas/ErrorVoucherAttempts"}
+                  - {$ref: "#/components/schemas/ErrorRateLimited"}
+        "500": {$ref: "#/components/responses/InternalError"}
+        "503":
+          description: The current plan could not be read; the request is denied (fails closed) and the voucher stays unused.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorPlanUnavailable"}
+components:
+  responses:
+    ValidationError:
+      description: The request is not valid (body, parameter or size limit).
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorValidationError"}
+    Unauthenticated:
+      description: |
+        Sign in again. Two bodies exist: `UNAUTHENTICATED` from a function (deleted account, wrong
+        token use or app client), and the gateway authorizer's own body `{"message": "Unauthorized"}`,
+        which is not part of this contract. The app treats any 401 alike.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - {$ref: "#/components/schemas/ErrorUnauthenticated"}
+              - {$ref: "#/components/schemas/GatewayUnauthorized"}
+    RateLimited:
+      description: |
+        Too many requests (`RATE_LIMITED`). A 429 from the gateway throttling has no
+        `{code, message}` body; the app treats any gateway 429 as `RATE_LIMITED`.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorRateLimited"}
+    InternalError:
+      description: An unexpected failure; the message is generic.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorInternalError"}
+  schemas:
+    GatewayUnauthorized:
+      description: The gateway authorizer's own 401 body. Not part of the contract; documented so the app can recognise it.
+      type: object
+      required: [message]
+      properties:
+        message: {const: Unauthorized}
+      additionalProperties: false
+    PaidPlan:
+      type: string
+      enum: [pro, max]
+    Plan:
+      type: string
+      enum: [free, pro, max]
+    PlaySettings:
+      type: object
+      properties:
+        accent_insensitive: {type: boolean}
+        case_insensitive: {type: boolean}
+      required: [accent_insensitive, case_insensitive]
+      additionalProperties: false
+    SongSummary:
+      description: The resolved song. It has no lyric text and no timeline (those come when a session starts).
+      type: object
+      properties:
+        videoId: {type: string, pattern: "^[A-Za-z0-9_-]{11}$"}
+        title: {type: string, maxLength: 200}
+        artist: {type: string, maxLength: 200}
+        trackName: {type: string, maxLength: 200}
+        language: {type: string, enum: [en, es]}
+        durationSeconds: {type: integer, minimum: 0}
+        lineCount: {type: integer, minimum: 0}
+        scorableWordCount: {type: integer, minimum: 0}
+      required: [videoId, title, artist, trackName, language, durationSeconds, lineCount, scorableWordCount]
+      additionalProperties: false
+    Timeline:
+      description: The song timeline of docs/scoring.md section 16.
+      type: object
+      properties:
+        lines:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            properties:
+              start_ms: {type: integer}
+              end_ms: {type: integer}
+              text: {type: string, maxLength: 2000}
+              words:
+                type: array
+                maxItems: 500
+                items:
+                  type: object
+                  properties:
+                    text: {type: string, minLength: 1, maxLength: 10000}
+                    expected_ms:
+                      description: Integer for a scorable word, null for a word that normalizes to empty.
+                      type: [integer, "null"]
+                  required: [text, expected_ms]
+                  additionalProperties: false
+            required: [start_ms, end_ms, text, words]
+            additionalProperties: false
+      required: [lines]
+      additionalProperties: false
+    SessionStarted:
+      type: object
+      properties:
+        sessionId: {type: string, pattern: "^[A-Za-z0-9-]{1,64}$", maxLength: 64}
+        timeline: {$ref: "#/components/schemas/Timeline"}
+        settings: {$ref: "#/components/schemas/PlaySettings"}
+      required: [sessionId, timeline, settings]
+      additionalProperties: false
+    PlayResult:
+      description: |
+        The play result of docs/scoring.md section 14.5; all fields are required. Its names stay
+        snake_case as in the scoring contract (shared with the app for parity), while the other
+        bodies of this API use camelCase.
+      type: object
+      properties:
+        settings: {$ref: "#/components/schemas/PlaySettings"}
+        score: {type: integer, minimum: 0}
+        accuracy_bp: {type: integer, minimum: 0, maximum: 10000}
+        hit_rate_bp: {type: integer, minimum: 0, maximum: 10000}
+        max_combo: {type: integer, minimum: 0}
+        rank: {type: string, enum: [S, A, B, C, D]}
+        seeked: {type: boolean}
+        scorable_words: {type: integer, minimum: 0}
+        hit_words: {type: integer, minimum: 0}
+        max_base_score: {type: integer, minimum: 0}
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              line: {type: integer, minimum: 0}
+              points: {type: integer, minimum: 0}
+              bonus: {type: integer, minimum: 0}
+              words:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    word: {type: integer, minimum: 0}
+                    tier: {type: string, enum: [PERFECT, GREAT, GOOD, OK, EARLY, MISS]}
+                    accuracy:
+                      type: object
+                      properties:
+                        num: {type: integer, minimum: 0}
+                        den: {type: integer, minimum: 1}
+                      required: [num, den]
+                      additionalProperties: false
+                    points: {type: integer, minimum: 0}
+                  required: [word, tier, accuracy, points]
+                  additionalProperties: false
+            required: [line, points, bonus, words]
+            additionalProperties: false
+      required:
+        [settings, score, accuracy_bp, hit_rate_bp, max_combo, rank, seeked, scorable_words, hit_words, max_base_score, lines]
+      additionalProperties: false
+    Account:
+      type: object
+      properties:
+        plan: {$ref: "#/components/schemas/Plan"}
+        expiresAt:
+          description: End of the paid plan, or null for the free plan.
+          type: [string, "null"]
+          format: date-time
+        plays:
+          type: object
+          properties:
+            used: {type: integer, minimum: 0}
+            allowance:
+              description: Plays allowed per UTC day; for the max plan it is the daily ceiling.
+              type: integer
+              minimum: 0
+            left: {type: integer, minimum: 0}
+          required: [used, allowance, left]
+          additionalProperties: false
+        resolutions:
+          type: object
+          properties:
+            left: {type: integer, minimum: 0}
+            limit: {type: integer, minimum: 0}
+          required: [left, limit]
+          additionalProperties: false
+        nextResetAt:
+          description: The next 00:00 UTC.
+          type: string
+          format: date-time
+      required: [plan, expiresAt, plays, resolutions, nextResetAt]
+      additionalProperties: false
+    PlayHistoryEntry:
+      description: |
+        One play. A rejected, abandoned or expired play has no score fields. An accepted play carries
+        the result summary; a rejected play carries the reason.
+      type: object
+      properties:
+        startedAt: {type: string, format: date-time}
+        videoId: {type: string, pattern: "^[A-Za-z0-9_-]{11}$"}
+        title: {type: string, maxLength: 200}
+        artist: {type: string, maxLength: 200}
+        status: {type: string, enum: [accepted, rejected, abandoned, expired]}
+        reason:
+          description: Present only when the status is rejected.
+          enum: [MALFORMED_EVENT_LOG, NON_MONOTONIC_TIME, INCONSISTENT_WORD_INDEX, IMPLAUSIBLE_TYPING_SPEED, IMPLAUSIBLE_PLAY_DURATION]
+        settings: {$ref: "#/components/schemas/PlaySettings"}
+        score: {type: integer, minimum: 0}
+        rank: {type: string, enum: [S, A, B, C, D]}
+        accuracyBp: {type: integer, minimum: 0, maximum: 10000}
+        hitRateBp: {type: integer, minimum: 0, maximum: 10000}
+        maxCombo: {type: integer, minimum: 0}
+        seeked: {type: boolean}
+      required: [startedAt, videoId, title, artist, status, settings]
+      allOf:
+        - if:
+            properties: {status: {const: accepted}}
+          then:
+            required: [score, rank, accuracyBp, hitRateBp, maxCombo, seeked]
+        - if:
+            properties: {status: {const: rejected}}
+          then:
+            required: [reason]
+      additionalProperties: false
+    PlayHistoryPage:
+      type: object
+      properties:
+        entries:
+          type: array
+          maxItems: 20
+          items: {$ref: "#/components/schemas/PlayHistoryEntry"}
+        lifetimeTotal:
+          description: Sum of the scores of the accepted plays, seeked plays included.
+          type: integer
+          minimum: 0
+        next:
+          description: Continuation token for the next page; absent on the last page.
+          type: string
+          minLength: 1
+          maxLength: 1024
+      required: [entries, lifetimeTotal]
+      additionalProperties: false
+    VoucherRedeemed:
+      type: object
+      properties:
+        plan: {$ref: "#/components/schemas/PaidPlan"}
+        expiresAt: {type: string, format: date-time}
+      required: [plan, expiresAt]
+      additionalProperties: false
+    Deleted:
+      type: object
+      additionalProperties: false
+    ErrorValidationError:
+      type: object
+      x-status: 400
+      required: [code, message]
+      properties:
+        code: {const: VALIDATION_ERROR}
+        message: {const: "The request is not valid."}
+      additionalProperties: false
+    ErrorInvalidUrl:
+      type: object
+      x-status: 400
+      required: [code, message]
+      properties:
+        code: {const: INVALID_URL}
+        message: {const: "That is not a supported YouTube link."}
+      additionalProperties: false
+    ErrorVoucherInvalid:
+      type: object
+      x-status: 400
+      required: [code, message]
+      properties:
+        code: {const: VOUCHER_INVALID}
+        message: {const: "That voucher code is not valid."}
+      additionalProperties: false
+    ErrorUnauthenticated:
+      type: object
+      x-status: 401
+      required: [code, message]
+      properties:
+        code: {const: UNAUTHENTICATED}
+        message: {const: "Sign in again."}
+      additionalProperties: false
+    ErrorPlanRequired:
+      description: Reserved for the plan guard. No route returns it in this spec (assumption A4).
+      type: object
+      x-status: 403
+      required: [code, message]
+      properties:
+        code: {const: PLAN_REQUIRED}
+        message: {const: "Your plan does not include this."}
+      additionalProperties: false
+    ErrorVideoNotFound:
+      type: object
+      x-status: 404
+      required: [code, message]
+      properties:
+        code: {const: VIDEO_NOT_FOUND}
+        message: {const: "That video was not found."}
+      additionalProperties: false
+    ErrorSessionNotFound:
+      type: object
+      x-status: 404
+      required: [code, message]
+      properties:
+        code: {const: SESSION_NOT_FOUND}
+        message: {const: "That session was not found."}
+      additionalProperties: false
+    ErrorSongNotResolved:
+      type: object
+      x-status: 404
+      required: [code, message]
+      properties:
+        code: {const: SONG_NOT_RESOLVED}
+        message: {const: "That song has not been looked up yet."}
+      additionalProperties: false
+    ErrorSessionFinished:
+      type: object
+      x-status: 409
+      required: [code, message]
+      properties:
+        code: {const: SESSION_FINISHED}
+        message: {const: "That session is already finished."}
+      additionalProperties: false
+    ErrorVoucherConfirmationRequired:
+      type: object
+      x-status: 409
+      required: [code, message, currentPlan, currentExpiresAt, currentDaysLeft, newPlan, voucherDays]
+      properties:
+        code: {const: VOUCHER_CONFIRMATION_REQUIRED}
+        message: {const: "Confirm that you want to switch plan."}
+        currentPlan: {$ref: "#/components/schemas/PaidPlan"}
+        currentExpiresAt: {type: string, format: date-time}
+        currentDaysLeft:
+          description: Whole days left of the current plan, rounded down by the server.
+          type: integer
+          minimum: 0
+        newPlan: {$ref: "#/components/schemas/PaidPlan"}
+        voucherDays: {type: integer, minimum: 1}
+      additionalProperties: false
+    ErrorSessionExpired:
+      type: object
+      x-status: 410
+      required: [code, message]
+      properties:
+        code: {const: SESSION_EXPIRED}
+        message: {const: "That session has expired."}
+      additionalProperties: false
+    ErrorNotEmbeddable:
+      type: object
+      x-status: 422
+      required: [code, message]
+      properties:
+        code: {const: NOT_EMBEDDABLE}
+        message: {const: "That video cannot be played here."}
+      additionalProperties: false
+    ErrorTooLong:
+      type: object
+      x-status: 422
+      required: [code, message]
+      properties:
+        code: {const: TOO_LONG}
+        message: {const: "That video is too long."}
+      additionalProperties: false
+    ErrorNoSyncedLyrics:
+      type: object
+      x-status: 422
+      required: [code, message]
+      properties:
+        code: {const: NO_SYNCED_LYRICS}
+        message: {const: "No synced lyrics were found for that video."}
+      additionalProperties: false
+    ErrorUnsupportedLanguage:
+      type: object
+      x-status: 422
+      required: [code, message]
+      properties:
+        code: {const: UNSUPPORTED_LANGUAGE}
+        message: {const: "That song is not in a supported language."}
+      additionalProperties: false
+    ErrorNotASong:
+      type: object
+      x-status: 422
+      required: [code, message]
+      properties:
+        code: {const: NOT_A_SONG}
+        message: {const: "That video does not look like a song."}
+      additionalProperties: false
+    ErrorSongNotIdentified:
+      type: object
+      x-status: 422
+      required: [code, message]
+      properties:
+        code: {const: SONG_NOT_IDENTIFIED}
+        message: {const: "The song could not be identified."}
+      additionalProperties: false
+    ErrorPlayRejected:
+      type: object
+      x-status: 422
+      required: [code, message, reason]
+      properties:
+        code: {const: PLAY_REJECTED}
+        message: {const: "That play could not be accepted."}
+        reason:
+          description: Why the play was not counted. The play stays counted for the day.
+          enum: [MALFORMED_EVENT_LOG, NON_MONOTONIC_TIME, INCONSISTENT_WORD_INDEX, IMPLAUSIBLE_TYPING_SPEED, IMPLAUSIBLE_PLAY_DURATION]
+      additionalProperties: false
+    ErrorDailyLimit:
+      type: object
+      x-status: 429
+      required: [code, message]
+      properties:
+        code: {const: DAILY_LIMIT}
+        message: {const: "You reached today's play limit."}
+      additionalProperties: false
+    ErrorResolveLimit:
+      type: object
+      x-status: 429
+      required: [code, message]
+      properties:
+        code: {const: RESOLVE_LIMIT}
+        message: {const: "You reached today's limit of new songs."}
+      additionalProperties: false
+    ErrorVoucherAttempts:
+      type: object
+      x-status: 429
+      required: [code, message]
+      properties:
+        code: {const: VOUCHER_ATTEMPTS}
+        message: {const: "Too many voucher attempts today."}
+      additionalProperties: false
+    ErrorRateLimited:
+      type: object
+      x-status: 429
+      required: [code, message]
+      properties:
+        code: {const: RATE_LIMITED}
+        message: {const: "Too many requests. Try again shortly."}
+      additionalProperties: false
+    ErrorDeletionIncomplete:
+      type: object
+      x-status: 500
+      required: [code, message]
+      properties:
+        code: {const: DELETION_INCOMPLETE}
+        message: {const: "The deletion did not finish. Try again."}
+      additionalProperties: false
+    ErrorInternalError:
+      type: object
+      x-status: 500
+      required: [code, message]
+      properties:
+        code: {const: INTERNAL_ERROR}
+        message: {const: "Something went wrong. Try again later."}
+      additionalProperties: false
+    ErrorUpstreamUnavailable:
+      type: object
+      x-status: 503
+      required: [code, message]
+      properties:
+        code: {const: UPSTREAM_UNAVAILABLE}
+        message: {const: "A service we depend on is unavailable."}
+      additionalProperties: false
+    ErrorPlanUnavailable:
+      type: object
+      x-status: 503
+      required: [code, message]
+      properties:
+        code: {const: PLAN_UNAVAILABLE}
+        message: {const: "Your plan could not be checked. Try again later."}
+      additionalProperties: false

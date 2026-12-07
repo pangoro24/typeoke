@@ -1,0 +1,19 @@
+{
+  "free_plays_per_day": 3,
+  "pro_plays_per_day": 10,
+  "resolutions_per_day": 10,
+  "voucher_failed_attempts_per_day": 5,
+  "negative_cache_seconds": 86400,
+  "lyrics_cache_seconds": 2592000,
+  "session_grace_seconds": 900,
+  "session_cleanup_seconds": 86400,
+  "event_log_retention_seconds": 7776000,
+  "plausibility_min_wall_clock_percent": 90,
+  "plausibility_wall_clock_slack_ms": 5000,
+  "plausibility_max_chars_per_second": 20,
+  "plausibility_window_ms": 10000,
+  "max_events": 5000,
+  "max_commit_text_length": 64,
+  "max_body_bytes": 4096,
+  "max_finish_body_bytes": 524288
+}
