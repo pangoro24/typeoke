@@ -13,7 +13,7 @@ from botocore.exceptions import ClientError, ConnectTimeoutError
 from tests.test_api import SETTINGS, SUB, make_event
 from typeoke_core import api, db, settings
 
-OTHER_SUB = "99999999-8888-7777-6666-555555555555"
+OTHER_SUB = "99999999-8888-7777-6666-abcdefabcdef"
 HMAC = "ab12" * 16
 PAST = 1  # epoch seconds long ago: an expired item that TTL has not removed yet
 
