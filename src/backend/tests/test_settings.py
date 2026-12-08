@@ -13,6 +13,7 @@ from typeoke_core.config import DEFAULT_CONFIG
 COMMON = {"TABLE_NAME": "table-1", "USER_POOL_ID": "pool-1", "APP_CLIENT_ID": "client-1"}
 RESOLVE = {
     "BEDROCK_MODEL_ID": "profile-1",
+    "BEDROCK_OUTPUT_MODE": "tool",
     "YOUTUBE_KEY_PARAM_NAME": "/p/youtube",
     "LRCLIB_KEY_PARAM_NAME": "/p/lrclib",
     "LRCLIB_USER_AGENT": "agent/1",

@@ -16,6 +16,8 @@ version = 0.1
 #     "MaxPlanDailySessions=100" \
 #     "StageRateLimit=5" \
 #     "StageBurstLimit=10" \
+#     "ResolveRateLimit=1" \
+#     "ResolveBurstLimit=2" \
 #     "StatefulRetainPolicy=Delete" \
 #     "BoundaryPolicyName=<name>" \
 #     "DeployRoleName=<name>" \
@@ -41,6 +43,8 @@ parameter_overrides = [
   "MaxPlanDailySessions=100",
   "StageRateLimit=5",
   "StageBurstLimit=10",
+  "ResolveRateLimit=1",
+  "ResolveBurstLimit=2",
   "StatefulRetainPolicy=Delete",
 ]
 
@@ -60,5 +64,9 @@ parameter_overrides = [
   # Prod starting values equal dev; review them before the prod deploy.
   "StageRateLimit=5",
   "StageBurstLimit=10",
+  "ResolveRateLimit=1",
+  "ResolveBurstLimit=2",
   "StatefulRetainPolicy=Retain",
+  # Prod deploy blocker (CONC-01): add "ResolveReservedConcurrency=<n>" once the Lambda
+  # concurrency quota is raised; the template Rules refuse prod while it is 0.
 ]

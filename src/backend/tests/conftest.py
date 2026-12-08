@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from functools import cache
@@ -37,6 +38,19 @@ TEMPLATE_PATH = Path(__file__).resolve().parents[3] / "template.yaml"
 TABLE_RESOURCE = "DataTable"
 TEST_TABLE_NAME = "tb-test-typeoke-data"
 FIXED_NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _block_real_sockets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that tries to resolve a name or open a real socket (no network in tests)."""
+
+    def blocked(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("real network access is not allowed in tests")
+
+    for name in ("getaddrinfo", "gethostbyname", "create_connection"):
+        monkeypatch.setattr(socket, name, blocked)
+    for name in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, name, blocked)
 
 
 @cache
