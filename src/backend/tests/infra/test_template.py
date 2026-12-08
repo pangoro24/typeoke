@@ -1389,23 +1389,38 @@ def test_samconfig_agrees_with_template(tpl: Template, env: str) -> None:
     full |= {name: "" for name in EXTERNAL[env] if name not in full}
     # CONC-01: prod stays blocked by the Rules until samconfig sets a reserved concurrency.
     blocked = env == "prod" and "ResolveReservedConcurrency" not in values
-    assert evaluate_rules(tpl, full) == (["ProdSettings: " + CONC_01_MESSAGE] if blocked else [])
+    expected = [f"ProdSettings: {CONC_01_MESSAGE}", f"ProdSettings: {CONC_01_VOUCHER_MESSAGE}"]
+    assert evaluate_rules(tpl, full) == (expected if blocked else [])
 
 
 CONC_01_MESSAGE = "Prod needs a reserved concurrency for the resolve function (CONC-01 blocker)."
+CONC_01_VOUCHER_MESSAGE = (
+    "Prod needs a reserved concurrency for the voucher function (CONC-01 blocker)."
+)
+GUARD_MESSAGE = "Prod enforces the plan guard (GuardMode must be enforce)."
 
 
 def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> None:
     prod = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
     prod |= overrides("prod") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
     prod |= {"OwnerRoleName": "", "CorsAllowedOrigins": ""}
-    assert evaluate_rules(tpl, prod) == ["ProdSettings: " + CONC_01_MESSAGE]
+    assert evaluate_rules(tpl, prod) == [
+        f"ProdSettings: {CONC_01_MESSAGE}",
+        f"ProdSettings: {CONC_01_VOUCHER_MESSAGE}",
+    ]
     prod["ResolveReservedConcurrency"] = "10"
+    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {CONC_01_VOUCHER_MESSAGE}"]
+    prod["VoucherReservedConcurrency"] = "10"
     assert evaluate_rules(tpl, prod) == []
+    prod["GuardMode"] = "log-only"
+    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {GUARD_MESSAGE}"]
     dev = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
     dev |= overrides("dev") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
     dev |= {"OwnerRoleName": ""}
     assert dev["ResolveReservedConcurrency"] == "0"
+    assert dev["VoucherReservedConcurrency"] == "0"
+    assert evaluate_rules(tpl, dev) == []
+    dev["GuardMode"] = "log-only"  # log-only stays possible outside prod
     assert evaluate_rules(tpl, dev) == []
 
 
@@ -1601,6 +1616,23 @@ def test_reserved_concurrency_is_absent_unless_a_value_is_set(tpl: Template) -> 
     assert "ResolveReservedConcurrency" not in overrides("prod")
 
 
+def test_voucher_reserved_concurrency_follows_the_resolve_pattern(tpl: Template) -> None:
+    assert tpl["Parameters"]["VoucherReservedConcurrency"]["Default"] == 0
+    assert tpl["Conditions"]["HasVoucherReservedConcurrency"] == {
+        "Fn::Not": [{"Fn::Equals": [{"Ref": "VoucherReservedConcurrency"}, 0]}]
+    }
+    assert voucher_function(tpl)["ReservedConcurrentExecutions"] == {
+        "Fn::If": [
+            "HasVoucherReservedConcurrency",
+            {"Ref": "VoucherReservedConcurrency"},
+            {"Ref": "AWS::NoValue"},
+        ]
+    }
+    assert "VoucherReservedConcurrency" not in overrides("dev")
+    assert "VoucherReservedConcurrency" not in overrides("prod")  # Rules refuse prod until set
+    assert "CKV_AWS_115" not in str(tpl["Resources"]["VoucherFunction"]["Metadata"])
+
+
 def test_resolve_route_integration_permission_and_throttling(tpl: Template) -> None:
     route = props(tpl["Resources"]["ResolveRoute"])
     assert route["RouteKey"] == "POST /v1/songs/resolve"
@@ -1614,11 +1646,9 @@ def test_resolve_route_integration_permission_and_throttling(tpl: Template) -> N
         ":${HttpApi}/$default/POST/v1/songs/resolve"
     )
     stage = tpl["Resources"]["HttpApiStage"]
-    assert props(stage)["RouteSettings"] == {
-        "POST /v1/songs/resolve": {
-            "ThrottlingRateLimit": {"Ref": "ResolveRateLimit"},
-            "ThrottlingBurstLimit": {"Ref": "ResolveBurstLimit"},
-        }
+    assert props(stage)["RouteSettings"]["POST /v1/songs/resolve"] == {
+        "ThrottlingRateLimit": {"Ref": "ResolveRateLimit"},
+        "ThrottlingBurstLimit": {"Ref": "ResolveBurstLimit"},
     }
     assert "ResolveRoute" in stage["DependsOn"]
     assert tpl["Parameters"]["ResolveRateLimit"]["Default"] == 1
@@ -1657,6 +1687,159 @@ def test_resolve_wiring_is_rejected_when_wrong(tpl: Template) -> None:
     ]
     assert check_roles(wrong) != []
     assert check_temporary_wildcard("application-inference-profile")(wrong) != []
+
+
+# ---------------------------------------------------------------- voucher function (task 4.3)
+
+VOUCHER_ENV = {
+    "POWERTOOLS_SERVICE_NAME",
+    "LOG_LEVEL",
+    "TABLE_NAME",
+    "USER_POOL_ID",
+    "APP_CLIENT_ID",
+    "VOUCHER_KEY_PARAM_NAME",
+    "GUARD_MODE",
+}
+
+
+def voucher_function(tpl: Template) -> dict[str, Any]:
+    return props(tpl["Resources"]["VoucherFunction"])
+
+
+def test_voucher_function_settings(tpl: Template) -> None:
+    fn = tpl["Resources"]["VoucherFunction"]
+    p = props(fn)
+    assert sub_text(p["FunctionName"]) == "fnc-useast1-typeoke-voucher-${Env}"
+    assert p["Handler"] == "services.voucher.handler.lambda_handler"
+    assert (p["Runtime"], p["Architectures"]) == ("python3.14", ["arm64"])
+    assert (p["MemorySize"], p["Timeout"]) == (256, 6)
+    assert p["Role"] == {"Fn::GetAtt": ["VoucherRole", "Arn"]}
+    assert "Events" not in p
+    assert p["LoggingConfig"] == {"LogFormat": "JSON", "LogGroup": {"Ref": "VoucherLogGroup"}}
+    assert p["Tracing"] == {"Fn::If": ["IsProd", "Active", "PassThrough"]}
+    assert fn["Metadata"]["BuildMethod"] == "makefile"
+    assert p["CodeUri"] == "src/backend/"
+    integration = props(tpl["Resources"]["VoucherIntegration"])
+    assert integration["TimeoutInMillis"] == 8000 == (p["Timeout"] + 2) * 1000
+    assert integration["IntegrationUri"] == {"Fn::GetAtt": ["VoucherFunction", "Arn"]}
+    assert (integration["IntegrationType"], integration["PayloadFormatVersion"]) == (
+        "AWS_PROXY",
+        "2.0",
+    )
+
+
+def test_voucher_environment_matches_the_settings_code(
+    tpl: Template, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typeoke_core import settings
+
+    variables = voucher_function(tpl)["Environment"]["Variables"]
+    assert set(variables) == VOUCHER_ENV
+    assert variables["POWERTOOLS_SERVICE_NAME"] == "typeoke"
+    assert variables["LOG_LEVEL"] == {"Ref": "LogLevel"}
+    assert variables["TABLE_NAME"] == {"Ref": "DataTable"}
+    assert variables["USER_POOL_ID"] == {"Ref": "UserPool"}
+    assert variables["APP_CLIENT_ID"] == {"Ref": "UserPoolClient"}
+    assert variables["GUARD_MODE"] == {"Ref": "GuardMode"}
+    # A parameter name, never a value; the Env segment is substituted by the template.
+    assert sub_text(variables["VOUCHER_KEY_PARAM_NAME"]) == "/typeoke/${Env}/voucher/hash-key"
+    for name, value in variables.items():
+        assert isinstance(value, (dict, str)), name
+        assert not is_sub_list(value), name
+        monkeypatch.setenv(name, "enforce" if name == "GUARD_MODE" else "x")
+    assert settings.voucher_settings().table_name == "x"
+    for name in sorted(VOUCHER_ENV - POWERTOOLS_ONLY):
+        monkeypatch.delenv(name)
+        with pytest.raises(settings.ConfigurationError, match=name):
+            settings.voucher_settings()
+        monkeypatch.setenv(name, "enforce" if name == "GUARD_MODE" else "x")
+    assert check_functions(tpl) == []
+
+
+def test_voucher_role_actions_and_resources_are_exact(tpl: Template) -> None:
+    role = tpl["Resources"]["VoucherRole"]
+    by_sid = {s["Sid"]: s for s in statements(role)}
+    assert set(by_sid) == {"Logs", "Table", "Secrets", "Tracing"}
+    table = by_sid["Table"]
+    assert set(table["Action"]) == {
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:ConditionCheckItem",
+    }
+    assert sub_text(table["Resource"]) == (
+        "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}"
+        ":table/tb-useast1-typeoke-data-${Env}"
+    )
+    assert table["Condition"] == {
+        "ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["USER#*", "VOUCHER#*"]}
+    }
+    secrets = by_sid["Secrets"]
+    assert secrets["Action"] == "ssm:GetParameter"
+    assert sub_text(secrets["Resource"]) == (
+        "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}"
+        ":parameter/typeoke/${Env}/voucher/hash-key"
+    )
+    assert set(as_list(by_sid["Logs"]["Action"])) == {"logs:CreateLogStream", "logs:PutLogEvents"}
+    for statement in statements(role):
+        actions = as_list(statement["Action"])
+        assert not any(a.endswith("*") for a in actions), statement["Sid"]
+        assert not any(
+            a
+            in (
+                "dynamodb:Query",
+                "dynamodb:Scan",
+                "dynamodb:DeleteItem",
+                "cloudwatch:PutMetricData",
+            )
+            for a in actions
+        ), statement["Sid"]
+    assert check_roles(tpl) == []
+
+
+def test_voucher_route_integration_permission_and_throttling(tpl: Template) -> None:
+    route = props(tpl["Resources"]["VoucherRoute"])
+    assert route["RouteKey"] == "POST /v1/me/vouchers"
+    assert route["AuthorizationType"] == "JWT"
+    assert route["AuthorizerId"] == {"Ref": "JwtAuthorizer"}
+    assert route["Target"] == {"Fn::Sub": "integrations/${VoucherIntegration}"}
+    permission = props(tpl["Resources"]["VoucherPermission"])
+    assert permission["FunctionName"] == {"Ref": "VoucherFunction"}
+    assert sub_text(permission["SourceArn"]) == (
+        "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}"
+        ":${HttpApi}/$default/POST/v1/me/vouchers"
+    )
+    stage = tpl["Resources"]["HttpApiStage"]
+    assert props(stage)["RouteSettings"]["POST /v1/me/vouchers"] == {
+        "ThrottlingRateLimit": {"Ref": "VoucherRateLimit"},
+        "ThrottlingBurstLimit": {"Ref": "VoucherBurstLimit"},
+    }
+    assert "VoucherRoute" in stage["DependsOn"]
+    # Rate 1 request per second, burst 2 (same order as the resolve parameters).
+    assert tpl["Parameters"]["VoucherRateLimit"]["Default"] == 1
+    assert tpl["Parameters"]["VoucherBurstLimit"]["Default"] == 2
+    for checker in (check_integrations, check_routes, check_permissions, check_stage_and_cors):
+        assert checker(tpl) == []
+
+
+def test_voucher_wiring_is_rejected_when_wrong(tpl: Template) -> None:
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["VoucherPermission"])["SourceArn"] = {
+        "Fn::Sub": PERMISSION_SUB[:-9] + "*/*/*"
+    }
+    assert check_permissions(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["VoucherIntegration"])["TimeoutInMillis"] = 6000
+    assert check_integrations(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["VoucherRoute"])["AuthorizationType"] = "NONE"
+    assert check_routes(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    voucher_function(wrong)["Environment"]["Variables"]["VOUCHER_HASH_KEY"] = "x"
+    assert check_functions(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["HttpApiStage"])["RouteSettings"]["POST /v1/me/other"] = {}
+    assert check_stage_and_cors(wrong) != []
 
 
 def test_template_has_no_dependency_cycle(tpl: Template) -> None:
