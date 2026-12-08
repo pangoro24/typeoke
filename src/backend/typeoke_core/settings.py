@@ -148,6 +148,7 @@ class ResolveSettings(CommonSettings):
     """Settings of the resolve function."""
 
     bedrock_model_id: str
+    bedrock_output_mode: str
     youtube_key_param_name: str
     lrclib_key_param_name: str
     lrclib_user_agent: str
@@ -157,6 +158,7 @@ def resolve_settings() -> ResolveSettings:
     return ResolveSettings(
         **_common(),
         bedrock_model_id=_text("BEDROCK_MODEL_ID"),
+        bedrock_output_mode=_text("BEDROCK_OUTPUT_MODE"),
         youtube_key_param_name=_text("YOUTUBE_KEY_PARAM_NAME"),
         lrclib_key_param_name=_text("LRCLIB_KEY_PARAM_NAME"),
         lrclib_user_agent=_text("LRCLIB_USER_AGENT"),

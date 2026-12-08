@@ -18,6 +18,8 @@ import copy
 import json
 import os
 import re
+import shutil
+import subprocess
 import tomllib
 import warnings
 from collections.abc import Callable
@@ -43,12 +45,8 @@ Checker = Callable[[Template], list[str]]
 Edit = Callable[[dict[str, Any]], None]
 
 # Types that no task has added yet; the task that adds each one is named.
-PENDING_TYPES = {
-    "AWS::Serverless::Function": "3.6, 4.3, 5.6",
-    "AWS::ApiGatewayV2::Integration": "3.6, 4.3, 5.6",
-    "AWS::ApiGatewayV2::Route": "3.6, 4.3, 5.6",
-    "AWS::Lambda::Permission": "3.6, 4.3, 5.6",
-}
+# Task 3.6 added the first function, integration, route and permission: nothing is pending now.
+PENDING_TYPES: dict[str, str] = {}
 FUNCTION_ROLE_IDS = ("ResolveRole", "SessionRole", "AccountRole", "VoucherRole", "DeleteRole")
 SUB_REF = re.compile(r"\$\{([A-Za-z0-9]+)(?:\.[A-Za-z0-9.]+)?\}")
 SECRET_NAME = re.compile(r"(SECRET|TOKEN|PASSWORD|API_KEY|HASH_KEY|PRIVATE)", re.IGNORECASE)
@@ -64,8 +62,8 @@ PERMISSION_SUB = (
 ROUTE_KEY = re.compile(r"^(GET|POST|DELETE) /v1/[A-Za-z0-9/{}]+$")
 DATA_PLANE_ACTION = re.compile(r"^kms:(Encrypt|Decrypt|ReEncrypt|GenerateDataKey|CreateGrant)")
 VIA_SERVICES = {"dynamodb.${AWS::Region}.amazonaws.com", "ssm.${AWS::Region}.amazonaws.com"}
-# The temporary wildcard is tracked by the xfail test below (task 3.6).
-TEMPORARY_WILDCARDS = ("application-inference-profile/*",)
+# No wildcard resource is allowed outside log streams (the Bedrock one went with task 3.6).
+TEMPORARY_WILDCARDS: tuple[str, ...] = ()
 LOG_STREAMS = re.compile(r":log-group:/aws/lambda/fnc-[A-Za-z0-9${}.-]+:\*$")
 # Managed policies and trust principals only for the prod backup role (task 6.2).
 MANAGED_POLICY_ROLES = {
@@ -752,10 +750,10 @@ def test_absent_types_are_declared_pending(tpl: Template) -> None:
     assert not undeclared, f"types without resources and not pending: {sorted(undeclared)}"
 
 
-@pytest.mark.xfail(strict=True, reason="narrowed with GetAtt of the profile in task 3.6")
 def test_no_bedrock_profile_wildcard(tpl: Template) -> None:
-    """No deployment while a wildcard remains: the xfail is removed by task 3.6."""
-    assert check_temporary_wildcard("application-inference-profile/*")(tpl) == []
+    """The resolve role names its inference profile by GetAtt (review 002-1.4 M1)."""
+    assert check_temporary_wildcard("application-inference-profile")(tpl) == []
+    assert check_roles(tpl) == []
 
 
 def test_no_cognito_pool_wildcard(tpl: Template) -> None:
@@ -1344,7 +1342,7 @@ EXTERNAL = {
 
 
 def evaluate_rules(tpl: Template, values: dict[str, str]) -> list[str]:
-    """Evaluate the Rules section (Fn::Equals over Ref and literals only)."""
+    """Evaluate the Rules section (Fn::Equals, optionally under Fn::Not, over Ref and literals)."""
 
     def value(node: Any) -> str:
         if isinstance(node, dict) and "Ref" in node:
@@ -1352,6 +1350,8 @@ def evaluate_rules(tpl: Template, values: dict[str, str]) -> list[str]:
         return str(node)
 
     def equals(node: dict[str, Any]) -> bool:
+        if "Fn::Not" in node:
+            return not equals(node["Fn::Not"][0])
         left, right = node["Fn::Equals"]
         return value(left) == value(right)
 
@@ -1387,13 +1387,33 @@ def test_samconfig_agrees_with_template(tpl: Template, env: str) -> None:
             assert re.search(definition["AllowedPattern"], values[name])
     full = {n: str(d["Default"]) for n, d in params.items() if "Default" in d} | values
     full |= {name: "" for name in EXTERNAL[env] if name not in full}
-    assert evaluate_rules(tpl, full) == []
+    # CONC-01: prod stays blocked by the Rules until samconfig sets a reserved concurrency.
+    blocked = env == "prod" and "ResolveReservedConcurrency" not in values
+    assert evaluate_rules(tpl, full) == (["ProdSettings: " + CONC_01_MESSAGE] if blocked else [])
+
+
+CONC_01_MESSAGE = "Prod needs a reserved concurrency for the resolve function (CONC-01 blocker)."
+
+
+def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> None:
+    prod = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
+    prod |= overrides("prod") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
+    prod |= {"OwnerRoleName": "", "CorsAllowedOrigins": ""}
+    assert evaluate_rules(tpl, prod) == ["ProdSettings: " + CONC_01_MESSAGE]
+    prod["ResolveReservedConcurrency"] = "10"
+    assert evaluate_rules(tpl, prod) == []
+    dev = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
+    dev |= overrides("dev") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
+    dev |= {"OwnerRoleName": ""}
+    assert dev["ResolveReservedConcurrency"] == "0"
+    assert evaluate_rules(tpl, dev) == []
 
 
 def test_rules_reject_inconsistent_values(tpl: Template) -> None:
-    bad = overrides("prod") | {"StatefulRetainPolicy": "Delete"}
+    defaults = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
+    bad = defaults | overrides("prod") | {"StatefulRetainPolicy": "Delete"}
     assert evaluate_rules(tpl, bad) != []
-    bad = overrides("dev") | {"LogRetentionDays": "90"}
+    bad = defaults | overrides("dev") | {"LogRetentionDays": "90"}
     assert evaluate_rules(tpl, bad) != []
 
 
@@ -1414,3 +1434,351 @@ def test_sub_list_form_is_never_read(tpl: Template) -> None:
         "Fn::Sub": ["arn:aws:dynamodb:*:*:table/*", {}]
     }
     assert check_roles(bad) != []
+
+
+# ---------------------------------------------------------------- resolve function (task 3.6)
+
+BACKEND = ROOT / "src" / "backend"
+RESOLVE_ENV = {
+    "POWERTOOLS_SERVICE_NAME",
+    "LOG_LEVEL",
+    "TABLE_NAME",
+    "USER_POOL_ID",
+    "APP_CLIENT_ID",
+    "BEDROCK_MODEL_ID",
+    "BEDROCK_OUTPUT_MODE",
+    "YOUTUBE_KEY_PARAM_NAME",
+    "LRCLIB_KEY_PARAM_NAME",
+    "LRCLIB_USER_AGENT",
+}
+# Variables that only Powertools reads; every other one is read by ``resolve_settings``.
+POWERTOOLS_ONLY = {"POWERTOOLS_SERVICE_NAME", "LOG_LEVEL"}
+FIVE_TAGS = {
+    "team-owner": "nube-segura",
+    "project-name": "typeoke",
+    "app-name": "typeoke-backend",
+    "repo-name": "typeoke",
+}
+FOUNDATION_MODEL = "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0"
+
+
+def resolve_function(tpl: Template) -> dict[str, Any]:
+    return props(tpl["Resources"]["ResolveFunction"])
+
+
+def test_resolve_function_settings(tpl: Template) -> None:
+    fn = tpl["Resources"]["ResolveFunction"]
+    p = props(fn)
+    assert sub_text(p["FunctionName"]) == "fnc-useast1-typeoke-resolve-${Env}"
+    assert p["Handler"] == "services.resolve.handler.lambda_handler"
+    assert (p["Runtime"], p["Architectures"]) == ("python3.14", ["arm64"])
+    assert (p["MemorySize"], p["Timeout"]) == (256, 25)
+    assert p["Role"] == {"Fn::GetAtt": ["ResolveRole", "Arn"]}
+    assert "Events" not in p
+    assert p["LoggingConfig"] == {"LogFormat": "JSON", "LogGroup": {"Ref": "ResolveLogGroup"}}
+    assert p["Tracing"] == {"Fn::If": ["IsProd", "Active", "PassThrough"]}
+    assert fn["Metadata"]["BuildMethod"] == "makefile"
+    assert p["CodeUri"] == "src/backend/"
+    # The integration answers 3 s after the function: the function always ends first.
+    integration = props(tpl["Resources"]["ResolveIntegration"])
+    assert integration["TimeoutInMillis"] == 28000 == (p["Timeout"] + 3) * 1000
+    assert integration["IntegrationUri"] == {"Fn::GetAtt": ["ResolveFunction", "Arn"]}
+
+
+def test_resolve_environment_matches_the_settings_code(
+    tpl: Template, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typeoke_core import settings
+
+    variables = resolve_function(tpl)["Environment"]["Variables"]
+    assert set(variables) == RESOLVE_ENV
+    assert variables["POWERTOOLS_SERVICE_NAME"] == "typeoke"
+    assert variables["LOG_LEVEL"] == {"Ref": "LogLevel"}
+    assert variables["TABLE_NAME"] == {"Ref": "DataTable"}
+    assert variables["USER_POOL_ID"] == {"Ref": "UserPool"}
+    assert variables["APP_CLIENT_ID"] == {"Ref": "UserPoolClient"}
+    assert variables["BEDROCK_MODEL_ID"] == {
+        "Fn::GetAtt": ["ResolveInferenceProfile", "InferenceProfileArn"]
+    }
+    assert variables["BEDROCK_OUTPUT_MODE"] == {"Ref": "BedrockOutputMode"}
+    assert variables["LRCLIB_USER_AGENT"] == {"Ref": "LrclibUserAgent"}
+    # Parameter names, never values; the Env segment is substituted by the template.
+    assert sub_text(variables["YOUTUBE_KEY_PARAM_NAME"]) == "/typeoke/${Env}/youtube/api-key"
+    assert sub_text(variables["LRCLIB_KEY_PARAM_NAME"]) == "/typeoke/${Env}/lrclib/api-key"
+    for name in variables:
+        monkeypatch.setenv(name, "x")
+    assert settings.resolve_settings().table_name == "x"
+    # Every variable the code reads is in the template: removing any one fails closed.
+    for name in sorted(RESOLVE_ENV - POWERTOOLS_ONLY):
+        monkeypatch.delenv(name)
+        with pytest.raises(settings.ConfigurationError, match=name):
+            settings.resolve_settings()
+        monkeypatch.setenv(name, "x")
+
+
+def test_resolve_environment_holds_no_secret(tpl: Template) -> None:
+    assert check_functions(tpl) == []
+    for name, value in resolve_function(tpl)["Environment"]["Variables"].items():
+        assert isinstance(value, (dict, str)), name
+        if isinstance(value, str):
+            assert value == "typeoke", name
+        assert not is_sub_list(value), name
+
+
+def test_resolve_role_invokes_only_the_profile_and_the_model(tpl: Template) -> None:
+    statement = next(
+        s for s in statements(tpl["Resources"]["ResolveRole"]) if s["Sid"] == "InvokeModel"
+    )
+    assert statement["Action"] == "bedrock:InvokeModel"
+    resource = statement["Resource"]
+    assert resource[0] == {"Fn::GetAtt": ["ResolveInferenceProfile", "InferenceProfileArn"]}
+    assert [sub_text(r) for r in resource[1:]] == [
+        "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-micro-v1:0"
+    ]
+    assert len(resource) == 2
+    assert "ResolveInferenceProfile" in refs(tpl["Resources"]["ResolveRole"])
+
+
+def test_inference_profile(tpl: Template) -> None:
+    res = tpl["Resources"]["ResolveInferenceProfile"]
+    assert res["Type"] == "AWS::Bedrock::ApplicationInferenceProfile"
+    p = props(res)
+    assert sub_text(p["InferenceProfileName"]) == "bdrp-useast1-typeoke-resolve-${Env}"
+    assert p["ModelSource"] == {"CopyFrom": {"Ref": "InferenceProfileSourceArn"}}
+    tags_found = {t["Key"]: t["Value"] for t in p["Tags"]}
+    assert {k: v for k, v in tags_found.items() if k != "env-type"} == FIVE_TAGS
+    assert tags_found["env-type"] == {"Ref": "Env"}
+    assert len(p["Tags"]) == 5
+    source = tpl["Parameters"]["InferenceProfileSourceArn"]
+    assert source["Default"] == FOUNDATION_MODEL
+    pattern = source["AllowedPattern"]
+    assert re.search(pattern, FOUNDATION_MODEL)
+    # Only the model the role can invoke (review 3.6 M1): the system-profile fallback is out
+    # until the owner decides and the role and boundary change.
+    for bad in (
+        "arn:aws:bedrock:us-east-1:" + "1" * 12 + ":inference-profile/us.amazon.nova-micro-v1:0",
+        "arn:aws:bedrock:us-east-1::inference-profile/us.amazon.nova-micro-v1:0",
+        "arn:aws:bedrock:us-west-2::foundation-model/amazon.nova-micro-v1:0",
+        "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0",
+        "arn:aws:bedrock:us-east-1::foundation-model/*",
+        FOUNDATION_MODEL + "x",
+        " " + FOUNDATION_MODEL,
+    ):
+        assert not re.search(pattern, bad), bad
+    # The role invokes exactly the foundation model the pattern allows.
+    statement = next(
+        s for s in statements(tpl["Resources"]["ResolveRole"]) if s["Sid"] == "InvokeModel"
+    )
+    allowed = sub_text(statement["Resource"][1]).replace("${AWS::Partition}", "aws")
+    assert allowed.replace("${AWS::Region}", "us-east-1") == FOUNDATION_MODEL
+    description = " ".join(source["Description"].split())
+    assert "before the first successful deploy" in description  # review 3.6 M2
+    assert "owner decision" in description
+    assert "NOT VERIFIED" in description
+
+
+def test_output_mode_default_is_forced_tool_use(tpl: Template) -> None:
+    mode = tpl["Parameters"]["BedrockOutputMode"]
+    assert mode["Default"] == "tool"
+    assert mode["AllowedValues"] == ["tool", "any", "text"]
+
+
+def test_reserved_concurrency_is_absent_unless_a_value_is_set(tpl: Template) -> None:
+    concurrency = tpl["Parameters"]["ResolveReservedConcurrency"]
+    assert concurrency["Default"] == 0
+    assert tpl["Conditions"]["HasResolveReservedConcurrency"] == {
+        "Fn::Not": [{"Fn::Equals": [{"Ref": "ResolveReservedConcurrency"}, 0]}]
+    }
+    assert resolve_function(tpl)["ReservedConcurrentExecutions"] == {
+        "Fn::If": [
+            "HasResolveReservedConcurrency",
+            {"Ref": "ResolveReservedConcurrency"},
+            {"Ref": "AWS::NoValue"},
+        ]
+    }
+    assert "ResolveReservedConcurrency" not in overrides("dev")
+    # Prod has no value yet: the Rules refuse it (test_prod_needs_a_reserved_concurrency...).
+    assert "ResolveReservedConcurrency" not in overrides("prod")
+
+
+def test_resolve_route_integration_permission_and_throttling(tpl: Template) -> None:
+    route = props(tpl["Resources"]["ResolveRoute"])
+    assert route["RouteKey"] == "POST /v1/songs/resolve"
+    assert route["AuthorizationType"] == "JWT"
+    assert route["AuthorizerId"] == {"Ref": "JwtAuthorizer"}
+    assert route["Target"] == {"Fn::Sub": "integrations/${ResolveIntegration}"}
+    permission = props(tpl["Resources"]["ResolvePermission"])
+    assert permission["FunctionName"] == {"Ref": "ResolveFunction"}
+    assert sub_text(permission["SourceArn"]) == (
+        "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}"
+        ":${HttpApi}/$default/POST/v1/songs/resolve"
+    )
+    stage = tpl["Resources"]["HttpApiStage"]
+    assert props(stage)["RouteSettings"] == {
+        "POST /v1/songs/resolve": {
+            "ThrottlingRateLimit": {"Ref": "ResolveRateLimit"},
+            "ThrottlingBurstLimit": {"Ref": "ResolveBurstLimit"},
+        }
+    }
+    assert "ResolveRoute" in stage["DependsOn"]
+    assert tpl["Parameters"]["ResolveRateLimit"]["Default"] == 1
+    assert tpl["Parameters"]["ResolveBurstLimit"]["Default"] == 2
+    for env in ("dev", "prod"):  # set per environment in samconfig.toml (review 3.6 L3)
+        assert (overrides(env)["ResolveRateLimit"], overrides(env)["ResolveBurstLimit"]) == (
+            "1",
+            "2",
+        )
+
+
+def test_resolve_wiring_is_rejected_when_wrong(tpl: Template) -> None:
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["ResolvePermission"])["SourceArn"] = {
+        "Fn::Sub": PERMISSION_SUB[:-9] + "*/*/*"
+    }
+    assert check_permissions(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["ResolveIntegration"])["TimeoutInMillis"] = 25000
+    assert check_integrations(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["ResolveRoute"])["AuthorizationType"] = "NONE"
+    assert check_routes(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    resolve_function(wrong)["Environment"]["Variables"]["YOUTUBE_API_KEY"] = "x"
+    assert check_functions(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    statement = next(
+        s for s in statements(wrong["Resources"]["ResolveRole"]) if s["Sid"] == "InvokeModel"
+    )
+    statement["Resource"] = [
+        {
+            "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}"
+            ":application-inference-profile/*"
+        }
+    ]
+    assert check_roles(wrong) != []
+    assert check_temporary_wildcard("application-inference-profile")(wrong) != []
+
+
+def test_template_has_no_dependency_cycle(tpl: Template) -> None:
+    """Resources point to each other through refs and DependsOn; no path leads back."""
+    resource_ids = set(tpl["Resources"])
+    edges = {
+        rid: (refs(res) & resource_ids) | set(as_list(res.get("DependsOn", [])))
+        for rid, res in tpl["Resources"].items()
+    }
+    done: set[str] = set()
+
+    def visit(node: str, path: tuple[str, ...]) -> None:
+        assert node not in path, f"cycle: {' -> '.join((*path, node))}"
+        if node in done:
+            return
+        for target in sorted(edges[node]):
+            visit(target, (*path, node))
+        done.add(node)
+
+    for rid in sorted(edges):
+        visit(rid, ())
+    assert "ResolveRole" in edges["ResolveFunction"]
+    assert "ResolveInferenceProfile" in edges["ResolveRole"]
+    assert not edges["ResolveInferenceProfile"]
+
+
+# ---------------------------------------------------------------- packaging (task 3.6)
+
+FORBIDDEN_PARTS = {"tests", ".venv", "__pycache__", ".git", ".mypy_cache", ".pytest_cache"}
+
+
+def packaging_problems(artifact: Path) -> list[str]:
+    """Problems of a built artifact: only the two code packages, no test or environment content."""
+    problems: list[str] = []
+    top = {p.name for p in artifact.iterdir()}
+    if top != {"typeoke_core", "services"}:
+        problems.append(
+            f"artifact root must hold only typeoke_core and services, found {sorted(top)}"
+        )
+    for path in artifact.rglob("*"):
+        parts = set(path.relative_to(artifact).parts)
+        if parts & FORBIDDEN_PARTS:
+            problems.append(f"forbidden content: {path.relative_to(artifact).as_posix()}")
+        if path.suffix in (".pyc", ".toml", ".lock") or path.name.startswith("test_"):
+            problems.append(f"forbidden file: {path.relative_to(artifact).as_posix()}")
+    return problems
+
+
+def run_make(*arguments: str) -> subprocess.CompletedProcess[str]:
+    make = shutil.which("make")
+    if make is None:
+        pytest.fail("make is required to test the packaging step (the SAM build runs it)")
+    return subprocess.run(
+        [make, "-C", str(BACKEND), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def build_artifact(target: Path) -> subprocess.CompletedProcess[str]:
+    """The sources step of the build (the dependency install needs the network and is not run)."""
+    return run_make("package-sources", f"ARTIFACTS_DIR={target}")
+
+
+def test_build_targets_install_the_locked_dependencies_with_no_switch(tpl: Template) -> None:
+    """Each ``build-<function>`` target ends in the hash-verified install; no variable skips it."""
+    makefile = (BACKEND / "Makefile").read_text(encoding="utf-8")
+    assert "SKIP_DEPS" not in makefile
+    assert "--no-hashes" not in makefile
+    assert "--require-hashes" in makefile
+    for fid in resources(tpl, "AWS::Serverless::Function"):
+        variants: list[list[str]] = [[], ["SKIP_DEPS=1"]]
+        for variables in variants:
+            result = run_make("-n", f"build-{fid}", "ARTIFACTS_DIR=/x", *variables)
+            assert result.returncode == 0, (fid, result.stderr)
+            lines = result.stdout.splitlines()
+            assert any("cp -r typeoke_core services" in line for line in lines), fid
+            assert any("uv pip install" in line and "--require-hashes" in line for line in lines)
+            assert any("uv export --frozen --no-dev --no-emit-project" in line for line in lines)
+
+
+def test_every_function_is_packaged_from_the_backend_without_tests_or_venv(
+    tpl: Template, tmp_path: Path
+) -> None:
+    functions = resources(tpl, "AWS::Serverless::Function")
+    assert "ResolveFunction" in functions
+    for fid, fn in functions.items():
+        assert fn["Metadata"]["BuildMethod"] == "makefile", fid
+        assert props(fn)["CodeUri"] == "src/backend/", fid
+        artifact = tmp_path / fid
+        result = build_artifact(artifact)
+        assert result.returncode == 0, result.stderr
+        assert packaging_problems(artifact) == [], fid
+        handler = props(fn)["Handler"]
+        module, _, name = handler.rpartition(".")
+        source = (artifact / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8")
+        assert f"def {name}(" in source, fid
+        assert (artifact / "typeoke_core" / "limits.json").is_file()
+        assert (artifact / "typeoke_core" / "schemas").is_dir()
+
+
+def test_backend_tests_and_environment_exist_but_stay_out_of_the_artifact(tmp_path: Path) -> None:
+    """The source folder holds tests/ (and usually .venv/): the artifact must still not."""
+    assert (BACKEND / "tests").is_dir()
+    artifact = tmp_path / "resolve"
+    assert build_artifact(artifact).returncode == 0
+    assert not (artifact / "tests").exists()
+    assert not (artifact / ".venv").exists()
+    assert not list(artifact.rglob("test_*.py"))
+    assert not list(artifact.rglob("__pycache__"))
+
+
+def test_packaging_check_rejects_tests_and_environment(tmp_path: Path) -> None:
+    artifact = tmp_path / "bad"
+    for folder in ("typeoke_core", "services", "tests", ".venv/lib", "typeoke_core/__pycache__"):
+        (artifact / folder).mkdir(parents=True)
+    (artifact / "services" / "test_x.py").write_text("", encoding="utf-8")
+    problems = packaging_problems(artifact)
+    assert any("root" in p for p in problems)
+    assert any("tests" in p for p in problems)
+    assert any(".venv" in p for p in problems)
+    assert any("__pycache__" in p for p in problems)
+    assert any("test_x.py" in p for p in problems)

@@ -48,6 +48,7 @@ REQUEST_SCHEMAS = {
     "POST /v1/sessions/{sessionId}/finish": "finish",
     "POST /v1/me/vouchers": "voucher",
 }
+FUNCTION_COUNT = 5
 UNUSED_CODES = {"PLAN_REQUIRED"}
 COMMON = {
     "401": {"UNAUTHENTICATED"},
@@ -346,10 +347,16 @@ def template_route_keys() -> set[str]:
 
 
 def test_route_list_equals_the_template(doc: dict[str, Any]) -> None:
+    """Every route of the template is documented; with the five functions, all seven are."""
     keys = template_route_keys()
-    if not keys:
-        pytest.skip("template.yaml has no routes yet; task 3.6 adds them and this check applies")
-    assert keys == set(operations(doc))
+    assert keys, "template.yaml has no routes"
+    assert keys <= set(operations(doc)), sorted(keys - set(operations(doc)))
+    functions = TEMPLATE_PATH.read_text(encoding="utf-8").count("Type: AWS::Serverless::Function")
+    if functions == FUNCTION_COUNT:
+        assert keys == set(operations(doc))
+    else:
+        # Routes arrive with their functions (tasks 3.6, 4.3, 5.6): the resolve route is first.
+        assert "POST /v1/songs/resolve" in keys
 
 
 def test_error_codes_per_route_equal_the_table(doc: dict[str, Any]) -> None:

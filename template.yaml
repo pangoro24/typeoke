@@ -5,14 +5,16 @@ Transform:
 Description: >-
   Typeoke backend, one stack per environment (dev, prod) in us-east-1.
   Base layer: parameters, project KMS key, data table, function roles and log groups, Cognito user pool and app client, HTTP API with its stage, access log and JWT authorizer.
+  Resolve function with its Bedrock inference profile, integration, route and permission.
 
 # Design: docs/architecture.md ("Resource inventory", "IAM permissions per function",
 # "Key policy and dependency order"). Names follow <acronym>-useast1-typeoke-<descriptor>-<env>.
 # The five mandatory tags come from the stack tags of samconfig.toml and propagate.
-# Dependency order: roles -> key and alias -> table -> functions (later tasks); the user pool
-# and app client depend on nothing, the authorizer on the API, pool and client.
+# Dependency order: roles -> key and alias -> table -> functions; the user pool and app client
+# depend on nothing, the authorizer on the API, pool and client, the inference profile on nothing.
 # The roles never Ref or GetAtt the key, the table, the topic or the parameters: their
-# ARNs are built with !Sub from the fixed names, so there is no cycle.
+# ARNs are built with !Sub from the fixed names, so there is no cycle. The resolve role names
+# the inference profile with GetAtt (its ID is generated); the profile refers to no role.
 
 Parameters:
   Env:
@@ -75,6 +77,53 @@ Parameters:
     Type: String
     Description: Name (not ARN) of the owner role; it manages the SecureStrings and uses the project key.
     AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+  BedrockOutputMode:
+    Type: String
+    Description: >-
+      How the resolve function asks the model for the four fields: tool (forced tool use,
+      verified on Nova Micro, ADR 0009), or the fallbacks any and text.
+    AllowedValues: [tool, any, text]
+    Default: tool
+  InferenceProfileSourceArn:
+    Type: String
+    Description: >-
+      Source of the application inference profile (ModelSource CopyFrom): only the Nova Micro
+      foundation model of us-east-1, because the resolve role can invoke only that model.
+      Creating a profile from a foundation model is NOT VERIFIED (spec 003 preflight). The
+      fallback, the system profile us.amazon.nova-micro-v1:0, routes across US Regions and
+      leaves us-east-1: it needs an owner decision plus changes to the resolve role and the
+      permissions boundary (system profile and foundation models of the other Regions), so the
+      pattern does not accept it today. Change this value only before the first successful
+      deploy: it forces a new profile, a custom-named resource that CloudFormation cannot
+      replace, and the role and the function refer to its ARN (to change it later, delete and
+      recreate the stack or add a name suffix, a runbook step).
+    Default: arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0
+    AllowedPattern: '^arn:aws:bedrock:us-east-1::foundation-model/amazon\.nova-micro-v1:0$'
+  ResolveRateLimit:
+    Type: Number
+    Description: Throttling of POST /v1/songs/resolve, steady requests per second (1; prod value set from dev measurements before the prod deploy).
+    Default: 1
+    MinValue: 1
+    MaxValue: 10000
+  ResolveBurstLimit:
+    Type: Number
+    Description: Throttling of POST /v1/songs/resolve, burst requests (2; prod value set from dev measurements before the prod deploy).
+    Default: 2
+    MinValue: 1
+    MaxValue: 10000
+  ResolveReservedConcurrency:
+    Type: Number
+    Description: >-
+      Reserved concurrency of the resolve function; 0 means no reservation (dev, CONC-01: the
+      account limit does not allow it). Required before prod once the quota is raised.
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000
+  LrclibUserAgent:
+    Type: String
+    Description: User-Agent header sent to LRCLIB (application name, version and project link; no secret).
+    Default: Typeoke/0.1 (https://github.com/pangoro24/typeoke)
+    AllowedPattern: '^[ -~]{3,200}$'
 
 Rules:
   ProdSettings:
@@ -84,6 +133,10 @@ Rules:
         AssertDescription: Prod keeps the key and the table (StatefulRetainPolicy must be Retain).
       - Assert: !Equals [!Ref LogRetentionDays, "90"]
         AssertDescription: Prod keeps logs 90 days.
+      # CONC-01 prod blocker: refuses a prod deployment until the concurrency quota is raised
+      # and ResolveReservedConcurrency is set.
+      - Assert: !Not [!Equals [!Ref ResolveReservedConcurrency, 0]]
+        AssertDescription: Prod needs a reserved concurrency for the resolve function (CONC-01 blocker).
   DevSettings:
     RuleCondition: !Equals [!Ref Env, dev]
     Assertions:
@@ -92,6 +145,7 @@ Rules:
 
 Conditions:
   IsProd: !Equals [!Ref Env, prod]
+  HasResolveReservedConcurrency: !Not [!Equals [!Ref ResolveReservedConcurrency, 0]]
 
 Resources:
   # ---------------------------------------------------------------- function roles
@@ -126,14 +180,14 @@ Resources:
                 Condition:
                   ForAllValues:StringLike:
                     dynamodb:LeadingKeys: ["SONG#*", "USER#*"]
-              # The profile ID is generated when the profile is created (task 3.6), so the ARN
-              # cannot be built from a fixed name. Scoped to application inference profiles of
-              # this account and Region; task 3.6 narrows it with GetAtt of the profile.
+              # The profile ID is generated when the profile is created, so its ARN comes from
+              # GetAtt of the profile. The profile refers to no role, so there is no cycle.
+              # Invoking through a profile also needs the foundation model it copies.
               - Sid: InvokeModel
                 Effect: Allow
                 Action: bedrock:InvokeModel
                 Resource:
-                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:application-inference-profile/*
+                  - !GetAtt ResolveInferenceProfile.InferenceProfileArn
                   - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-micro-v1:0
               - Sid: Secrets
                 Effect: Allow
@@ -663,6 +717,9 @@ Resources:
   # RouteSettings; each key must equal its route key exactly (for example "POST /v1/songs/resolve").
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
+    # RouteSettings name routes that must exist first.
+    DependsOn:
+      - ResolveRoute
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
@@ -671,6 +728,10 @@ Resources:
         ThrottlingRateLimit: !Ref StageRateLimit
         ThrottlingBurstLimit: !Ref StageBurstLimit
         DetailedMetricsEnabled: false
+      RouteSettings:
+        POST /v1/songs/resolve:
+          ThrottlingRateLimit: !Ref ResolveRateLimit
+          ThrottlingBurstLimit: !Ref ResolveBurstLimit
       AccessLogSettings:
         DestinationArn: !GetAtt ApiAccessLogGroup.Arn
         Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLatency":"$context.responseLatency","integrationStatus":"$context.integrationStatus","integrationError":"$context.integrationErrorMessage","errorType":"$context.error.responseType"}'
@@ -688,6 +749,100 @@ Resources:
         Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
         Audience:
           - !Ref UserPoolClient
+
+  # ---------------------------------------------------------------- resolve function (task 3.6)
+  # Application inference profile: gives Bedrock spend its own tags (owner decision E1). Tags are
+  # explicit because the resource does not reliably take stack tags. Creating the profile from
+  # the foundation model is NOT VERIFIED (spec 003 preflight).
+  ResolveInferenceProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Properties:
+      InferenceProfileName: !Sub bdrp-useast1-typeoke-resolve-${Env}
+      Description: Nova Micro profile of the resolve function for cost attribution by tag
+      ModelSource:
+        CopyFrom: !Ref InferenceProfileSourceArn
+      Tags:
+        - Key: team-owner
+          Value: nube-segura
+        - Key: project-name
+          Value: typeoke
+        - Key: app-name
+          Value: typeoke-backend
+        - Key: repo-name
+          Value: typeoke
+        - Key: env-type
+          Value: !Ref Env
+
+  # Packaged by the makefile of src/backend (only typeoke_core/ and services/ plus the pinned
+  # dependencies; never tests or the virtual environment). No events: the route is explicit.
+  ResolveFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      checkov:
+        skip:
+          - id: CKV_AWS_173
+            comment: "The environment holds ids, names and parameter paths only, never a secret value (asserted by test_template.py); secrets are SSM SecureStrings read at run time; accepted 2026-12-07"
+          - id: CKV_AWS_117
+            comment: "No VPC by design: the function calls the public YouTube and LRCLIB APIs and a VPC would need NAT (cost, sustainability); the function has no private-network resources; accepted 2026-12-07"
+          - id: CKV_AWS_116
+            comment: "A dead letter queue applies to asynchronous invocation only; this function is invoked synchronously by the HTTP API; accepted 2026-12-07"
+    Properties:
+      FunctionName: !Sub fnc-useast1-typeoke-resolve-${Env}
+      Description: Resolves a YouTube URL to a song with a synced timeline.
+      CodeUri: src/backend/
+      Handler: services.resolve.handler.lambda_handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 25
+      Role: !GetAtt ResolveRole.Arn
+      ReservedConcurrentExecutions: !If
+        - HasResolveReservedConcurrency
+        - !Ref ResolveReservedConcurrency
+        - !Ref AWS::NoValue
+      Tracing: !If [IsProd, Active, PassThrough]
+      LoggingConfig:
+        LogFormat: JSON
+        LogGroup: !Ref ResolveLogGroup
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: typeoke
+          LOG_LEVEL: !Ref LogLevel
+          TABLE_NAME: !Ref DataTable
+          USER_POOL_ID: !Ref UserPool
+          APP_CLIENT_ID: !Ref UserPoolClient
+          BEDROCK_MODEL_ID: !GetAtt ResolveInferenceProfile.InferenceProfileArn
+          BEDROCK_OUTPUT_MODE: !Ref BedrockOutputMode
+          YOUTUBE_KEY_PARAM_NAME: !Sub /typeoke/${Env}/youtube/api-key
+          LRCLIB_KEY_PARAM_NAME: !Sub /typeoke/${Env}/lrclib/api-key
+          LRCLIB_USER_AGENT: !Ref LrclibUserAgent
+
+  ResolveIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ResolveFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 28000
+
+  ResolveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /v1/songs/resolve
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${ResolveIntegration}
+
+  ResolvePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ResolveFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/v1/songs/resolve
 
 Outputs:
   UserPoolId:

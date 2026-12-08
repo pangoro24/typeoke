@@ -2,8 +2,8 @@
 
 Modules are classified by file, so a new module is covered without editing this test:
 
-* integration modules (``db.py``, ``ssm.py``, ``youtube.py``, ``lrclib.py``, ``bedrock.py``,
-  ``cognito_admin.py``) are the only importers of a cloud SDK or an HTTP client;
+* integration modules (``db.py``, ``ssm.py``, ``youtube.py``, ``lrclib.py``, ``http_client.py``,
+  ``bedrock.py``, ``cognito_admin.py``) are the only importers of a cloud SDK or an HTTP client;
 * handler support modules (``api.py``, ``settings.py``) import no SDK and no HTTP client;
 * handlers (``services/<function>/handler.py``) import no SDK and no HTTP client directly
   (the Powertools toolkit is allowed there);
@@ -29,7 +29,15 @@ SERVICES_DIR = BACKEND_DIR / SERVICES_NAME
 
 CORE_MODULES = frozenset({"__init__.py", "config.py", "models.py", "scoring.py", "timeline.py"})
 INTEGRATION_MODULES = frozenset(
-    {"db.py", "ssm.py", "youtube.py", "lrclib.py", "bedrock.py", "cognito_admin.py"}
+    {
+        "db.py",
+        "ssm.py",
+        "youtube.py",
+        "lrclib.py",
+        "http_client.py",
+        "bedrock.py",
+        "cognito_admin.py",
+    }
 )
 SUPPORT_MODULES = frozenset({"api.py", "settings.py"})
 DATA_FILES = frozenset({"limits.json"})
