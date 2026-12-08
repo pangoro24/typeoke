@@ -6,6 +6,7 @@ Description: >-
   Typeoke backend, one stack per environment (dev, prod) in us-east-1.
   Base layer: parameters, project KMS key, data table, function roles and log groups, Cognito user pool and app client, HTTP API with its stage, access log and JWT authorizer.
   Resolve function with its Bedrock inference profile, integration, route and permission.
+  Voucher function with its integration, route and permission.
 
 # Design: docs/architecture.md ("Resource inventory", "IAM permissions per function",
 # "Key policy and dependency order"). Names follow <acronym>-useast1-typeoke-<descriptor>-<env>.
@@ -111,6 +112,26 @@ Parameters:
     Default: 2
     MinValue: 1
     MaxValue: 10000
+  VoucherRateLimit:
+    Type: Number
+    Description: Throttling of POST /v1/me/vouchers, steady requests per second (1; prod value reviewed before the prod deploy).
+    Default: 1
+    MinValue: 1
+    MaxValue: 10000
+  VoucherBurstLimit:
+    Type: Number
+    Description: Throttling of POST /v1/me/vouchers, burst requests (2; prod value reviewed before the prod deploy).
+    Default: 2
+    MinValue: 1
+    MaxValue: 10000
+  VoucherReservedConcurrency:
+    Type: Number
+    Description: >-
+      Reserved concurrency of the voucher function; 0 means no reservation (dev, CONC-01: the
+      account limit does not allow it). Required before prod once the quota is raised.
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000
   ResolveReservedConcurrency:
     Type: Number
     Description: >-
@@ -137,6 +158,11 @@ Rules:
       # and ResolveReservedConcurrency is set.
       - Assert: !Not [!Equals [!Ref ResolveReservedConcurrency, 0]]
         AssertDescription: Prod needs a reserved concurrency for the resolve function (CONC-01 blocker).
+      - Assert: !Not [!Equals [!Ref VoucherReservedConcurrency, 0]]
+        AssertDescription: Prod needs a reserved concurrency for the voucher function (CONC-01 blocker).
+      # Log-only is for the first deployment of the guard; prod always enforces.
+      - Assert: !Equals [!Ref GuardMode, enforce]
+        AssertDescription: Prod enforces the plan guard (GuardMode must be enforce).
   DevSettings:
     RuleCondition: !Equals [!Ref Env, dev]
     Assertions:
@@ -146,6 +172,7 @@ Rules:
 Conditions:
   IsProd: !Equals [!Ref Env, prod]
   HasResolveReservedConcurrency: !Not [!Equals [!Ref ResolveReservedConcurrency, 0]]
+  HasVoucherReservedConcurrency: !Not [!Equals [!Ref VoucherReservedConcurrency, 0]]
 
 Resources:
   # ---------------------------------------------------------------- function roles
@@ -720,6 +747,7 @@ Resources:
     # RouteSettings name routes that must exist first.
     DependsOn:
       - ResolveRoute
+      - VoucherRoute
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
@@ -732,6 +760,9 @@ Resources:
         POST /v1/songs/resolve:
           ThrottlingRateLimit: !Ref ResolveRateLimit
           ThrottlingBurstLimit: !Ref ResolveBurstLimit
+        POST /v1/me/vouchers:
+          ThrottlingRateLimit: !Ref VoucherRateLimit
+          ThrottlingBurstLimit: !Ref VoucherBurstLimit
       AccessLogSettings:
         DestinationArn: !GetAtt ApiAccessLogGroup.Arn
         Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLatency":"$context.responseLatency","integrationStatus":"$context.integrationStatus","integrationError":"$context.integrationErrorMessage","errorType":"$context.error.responseType"}'
@@ -843,6 +874,75 @@ Resources:
       FunctionName: !Ref ResolveFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/v1/songs/resolve
+
+  # ---------------------------------------------------------------- voucher function (task 4.3)
+  # The hash key is a SecureString created out of band (/typeoke/<env>/voucher/hash-key); only its
+  # name is passed. Same packaging and skips as the resolve function.
+  VoucherFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      checkov:
+        skip:
+          - id: CKV_AWS_173
+            comment: "The environment holds ids, names and parameter paths only, never a secret value (asserted by test_template.py); the hash key is an SSM SecureString read at run time; accepted 2026-12-08"
+          - id: CKV_AWS_117
+            comment: "No VPC by design: the function calls only AWS regional endpoints (DynamoDB, SSM) and a VPC would need endpoints or NAT (cost, sustainability); accepted 2026-12-08"
+          - id: CKV_AWS_116
+            comment: "A dead letter queue applies to asynchronous invocation only; this function is invoked synchronously by the HTTP API; accepted 2026-12-08"
+    Properties:
+      FunctionName: !Sub fnc-useast1-typeoke-voucher-${Env}
+      Description: Redeems a voucher code and changes the plan of the player.
+      CodeUri: src/backend/
+      Handler: services.voucher.handler.lambda_handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 6
+      Role: !GetAtt VoucherRole.Arn
+      ReservedConcurrentExecutions: !If
+        - HasVoucherReservedConcurrency
+        - !Ref VoucherReservedConcurrency
+        - !Ref AWS::NoValue
+      Tracing: !If [IsProd, Active, PassThrough]
+      LoggingConfig:
+        LogFormat: JSON
+        LogGroup: !Ref VoucherLogGroup
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: typeoke
+          LOG_LEVEL: !Ref LogLevel
+          TABLE_NAME: !Ref DataTable
+          USER_POOL_ID: !Ref UserPool
+          APP_CLIENT_ID: !Ref UserPoolClient
+          VOUCHER_KEY_PARAM_NAME: !Sub /typeoke/${Env}/voucher/hash-key
+          GUARD_MODE: !Ref GuardMode
+
+  VoucherIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt VoucherFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 8000
+
+  VoucherRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /v1/me/vouchers
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${VoucherIntegration}
+
+  VoucherPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref VoucherFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/v1/me/vouchers
 
 Outputs:
   UserPoolId:

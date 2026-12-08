@@ -64,6 +64,26 @@ Notes:
 - The helper scripts in `scripts/` are checked by `ruff` (explicit `../../scripts`
   argument), `mypy` (the `files` setting in `pyproject.toml`) and coverage.
 
+### Voucher issuing
+
+`scripts/issue_voucher.py` issues one voucher with your own AWS credentials (from the
+environment; the Region is fixed to `us-east-1`). It reads the SecureString
+`/typeoke/<env>/voucher/hash-key`, stores only the keyed hash of the code in the table
+`tb-useast1-typeoke-data-<env>` and prints the code once; no file is written:
+
+```bash
+uv --directory src/backend run python ../../scripts/issue_voucher.py --env dev --plan pro --days 30 [--redeem-within-days 30]
+```
+
+Run it as the owner role of that environment (same account). The role needs
+`ssm:GetParameter` on that one parameter and `dynamodb:PutItem` on the data table limited to
+`VOUCHER#*` keys; `kms:Decrypt` comes from the key policy. Any other identity exits with 4.
+
+Options: `--env` (`dev` or `prod`), `--plan` (`pro` or `max`), `--days` (1-366, the plan days
+granted) and `--redeem-within-days` (1-365, default 30, the redemption deadline). Exit codes:
+2 invalid arguments, 3 hash key parameter missing, 4 access denied or no usable credentials,
+5 write failure, 6 parameter read failure.
+
 ### Fixture songs
 
 `scripts/generate_fixture.py` generates the line ends and word times of a fixture song with

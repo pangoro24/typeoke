@@ -8,9 +8,11 @@
 
 ARTIFACTS_DIR ?=
 
-.PHONY: package package-sources build-ResolveFunction
+.PHONY: package package-sources build-ResolveFunction build-VoucherFunction
 
 build-ResolveFunction: package
+
+build-VoucherFunction: package
 
 package: package-sources
 	uv export --frozen --no-dev --no-emit-project --format requirements-txt \
