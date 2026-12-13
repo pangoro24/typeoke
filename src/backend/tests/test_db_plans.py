@@ -1,8 +1,6 @@
 """Plan, day counters and voucher storage (criteria 5.3, 6.5, 6.6, 7.4, 7.6, 7.9, A15)."""
 
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from threading import Barrier
 from typing import Any
 
 import pytest
@@ -123,25 +121,37 @@ def test_a_voucher_redeems_only_once(table_name: str, moto_client: Any) -> None:
     assert voucher is not None and voucher["usedBy"] == SUB
 
 
-def test_two_concurrent_redemptions_of_one_voucher_let_exactly_one_win(
-    table_name: str, moto_client: Any
+class RedeemingFirst:
+    """A client that completes a rival redemption right before the first transaction."""
+
+    def __init__(self, real: Any, rival: str) -> None:
+        self.real, self.rival, self.done = real, rival, False
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.real, name)
+
+    def transact_write_items(self, **request: Any) -> Any:
+        if not self.done:
+            self.done = True
+            assert db.redeem_voucher(self.rival, HMAC, grant(), NOW, None) is OK
+        return self.real.transact_write_items(**request)
+
+
+def test_a_redemption_that_loses_the_race_to_a_rival_is_voucher_invalid(
+    table_name: str, moto_client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The rival redemption lands between the loser's decision and its transaction. Not
+    # thread-based: moto's transact_write_items is not thread-safe (it copies the table and
+    # restores it with no lock), so real threads would test moto. The condition is what is proved.
     put_voucher(moto_client, NOW + timedelta(days=3))
-    # moto proves the condition expression (the loser sees usedBy), not DynamoDB atomicity.
-    start = Barrier(2, timeout=10)
-
-    def redeem(sub: str) -> db.RedeemOutcome:
-        start.wait()
-        return db.redeem_voucher(sub, HMAC, grant(), NOW, None)
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(redeem, [SUB, OTHER]))
-    assert sorted(r.value for r in results) == ["redeemed", "voucher-invalid"]
-    winner = SUB if results[0] is OK else OTHER
+    monkeypatch.setattr(db, "CLIENT", RedeemingFirst(db.CLIENT, OTHER))
+    assert db.redeem_voucher(SUB, HMAC, grant(), NOW, None) is INVALID
     voucher = db.get_voucher(HMAC)
-    assert voucher is not None and voucher["usedBy"] == winner
-    loser = OTHER if winner == SUB else SUB
-    assert db.get_plan(loser) is None
+    assert voucher is not None and voucher["usedBy"] == OTHER
+    assert db.get_plan(SUB) is None
+    assert db.get_plan(OTHER) is not None
+    assert not raw_item(table_name, f"USER#{SUB}", f"VOUCHER#{HMAC}")
+    assert raw_item(table_name, f"USER#{OTHER}", f"VOUCHER#{HMAC}")
 
 
 def test_a_redemption_after_the_deadline_is_invalid_though_the_item_is_present(

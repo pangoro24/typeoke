@@ -32,6 +32,8 @@ If the player jumps in the video (seeks), the game continues but a persistent no
 
 When the song ends, the side panel becomes a summary with score, rank, accuracy, hit rate, best combo and the options used, and the lyrics area becomes a line-by-line breakdown (points and line bonus per line). The player stays visible. "Play again" cues the same video from the start with a new empty play; "Back to songs" returns to the list. In a development build only, "Export recording" downloads the play as a golden-vector JSON file; a release build has no export.
 
+The play history lists finished, abandoned and expired plays; a play still open is not listed, so a page of history may hold fewer than 20 entries.
+
 ### When the video cannot play
 
 The game screen shows one reason and "No play was recorded": invalid video id, video not found or private, video not embeddable, playback error, or "the player could not be loaded" when the official player is not ready 10 seconds after the screen opens (no network, or blocked).

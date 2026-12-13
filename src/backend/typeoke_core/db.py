@@ -10,7 +10,8 @@ request instead of letting it through.
 import gzip
 import json
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -22,9 +23,16 @@ from boto3.dynamodb.types import TypeDeserializer
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from typeoke_core import settings
+from typeoke_core import call_budget, sessions, settings
 from typeoke_core.lyrics import ResolvedSong, SongSummary
-from typeoke_core.models import Timeline, timeline_from_json, timeline_to_json
+from typeoke_core.models import (
+    PlaySettings,
+    Timeline,
+    parse_play_settings,
+    play_settings_to_json,
+    timeline_from_json,
+    timeline_to_json,
+)
 from typeoke_core.plans import RedeemGrant
 
 REGION = "us-east-1"
@@ -34,6 +42,10 @@ VOUCHER_HMAC_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 SEGMENT_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 DELETED_SORT_KEY = "DELETED"
+TOMBSTONE_TTL_SECONDS = 3600
+BATCH_DELETE_LIMIT = 25
+BATCH_ATTEMPTS = 6
+VOUCHER_LINK_PREFIX = "VOUCHER#"
 DAY_ITEM_TTL_SECONDS = 2 * 24 * 3600
 CONDITION_FAILED = "ConditionalCheckFailedException"
 CONDITION_FAILED_REASON = "ConditionalCheckFailed"
@@ -42,9 +54,9 @@ CLIENT = boto3.client(
     "dynamodb",
     region_name=REGION,
     config=Config(
-        connect_timeout=2,
-        read_timeout=3,
-        retries={"max_attempts": 2, "mode": "standard"},
+        connect_timeout=call_budget.CONNECT_TIMEOUT_SECONDS,
+        read_timeout=call_budget.READ_TIMEOUT_SECONDS,
+        retries={"total_max_attempts": call_budget.TOTAL_ATTEMPTS, "mode": "standard"},
     ),
 )
 
@@ -280,6 +292,29 @@ def _counter_today(sub: str, now: datetime, field: str) -> int:
         raise StorageError("table read failed") from error
 
 
+def _increment_update(sub: str, now: datetime, field: str, limit: int | None) -> dict[str, Any]:
+    """The update (without table name) that adds one to a counter of the ``DAY#`` item.
+
+    With a ``limit`` the update is conditioned on the counter being below it.
+    The item expires 2 days after ``now``.
+    """
+    values: dict[str, Any] = {
+        ":zero": {"N": "0"},
+        ":one": {"N": "1"},
+        ":expires": {"N": str(_epoch(now) + DAY_ITEM_TTL_SECONDS)},
+    }
+    update: dict[str, Any] = {
+        "Key": _today(sub, now).as_item(),
+        "UpdateExpression": f"SET {field} = if_not_exists({field}, :zero) + :one, "
+        "expiresAt = :expires",
+        "ExpressionAttributeValues": values,
+    }
+    if limit is not None:
+        values[":limit"] = {"N": str(limit)}
+        update["ConditionExpression"] = f"attribute_not_exists({field}) OR {field} < :limit"
+    return update
+
+
 def _count_today(sub: str, now: datetime, field: str, limit: int | None) -> bool:
     """Add one to a counter of the ``DAY#`` item (atomic) while it is below ``limit``.
 
@@ -289,23 +324,9 @@ def _count_today(sub: str, now: datetime, field: str, limit: int | None) -> bool
     """
     if limit is not None and limit <= 0:
         return False
-    values: dict[str, Any] = {
-        ":zero": {"N": "0"},
-        ":one": {"N": "1"},
-        ":expires": {"N": str(_epoch(now) + DAY_ITEM_TTL_SECONDS)},
-    }
-    request: dict[str, Any] = {}
-    if limit is not None:
-        values[":limit"] = {"N": str(limit)}
-        request["ConditionExpression"] = f"attribute_not_exists({field}) OR {field} < :limit"
     try:
         CLIENT.update_item(
-            TableName=settings.table_name(),
-            Key=_today(sub, now).as_item(),
-            UpdateExpression=f"SET {field} = if_not_exists({field}, :zero) + :one, "
-            "expiresAt = :expires",
-            ExpressionAttributeValues=values,
-            **request,
+            TableName=settings.table_name(), **_increment_update(sub, now, field, limit)
         )
     except ClientError as error:
         if _is_condition_failure(error):
@@ -511,13 +532,593 @@ def redeem_voucher(
     return RedeemOutcome.REDEEMED
 
 
-def _cancelled_outcome(error: ClientError) -> RedeemOutcome | None:
-    """Map a cancelled transaction to its failed condition; ``None`` for a conflict or other."""
+def _cancellation_codes(error: ClientError) -> list[str | None] | None:
+    """The per-item reason codes of a cancelled transaction, in item order; ``None`` otherwise."""
     if error.response.get("Error", {}).get("Code") != "TransactionCanceledException":
         return None
-    codes = [reason.get("Code") for reason in error.response.get("CancellationReasons", [])]
+    return [reason.get("Code") for reason in error.response.get("CancellationReasons", [])]
+
+
+def _cancelled_outcome(error: ClientError) -> RedeemOutcome | None:
+    """Map a cancelled transaction to its failed condition; ``None`` for a conflict or other."""
+    codes = _cancellation_codes(error)
+    if codes is None:
+        return None
     if codes[:1] == [CONDITION_FAILED_REASON]:
         return RedeemOutcome.VOUCHER_INVALID
     if codes[1:2] == [CONDITION_FAILED_REASON]:
         return RedeemOutcome.PLAN_CHANGED
     return None
+
+
+# ------------------------------------------------------------ sessions, plays and history
+
+PAGE_SIZE = 20
+START_ATTEMPTS = 3
+MAX_LOG_BYTES = 390_000
+PLAY_PREFIX = "PLAY#"
+STATUS_ACCEPTED = "accepted"
+STATUS_REJECTED = "rejected"
+STATUS_ABANDONED = "abandoned"
+# Fixed names of the two refusal points of ``start_session`` (they go to the log).
+START_READ_STEP = "start_session_read"
+START_WRITE_STEP = "start_session_write"
+# A cancelled start whose day condition held but another item changed under it: read again.
+RETRYABLE_REASONS = (CONDITION_FAILED_REASON, "TransactionConflict")
+_SESSION_SHAPE: dict[str, type] = {
+    "deadline": int,
+    "expiresAt": int,
+    "finished": bool,
+    "playSortKey": str,
+    "videoId": str,
+    "title": str,
+    "artist": str,
+    "startedAt": int,
+}
+
+
+class StartOutcome(Enum):
+    """Result of ``start_session``; only ``STARTED`` wrote anything."""
+
+    STARTED = "started"
+    DAILY_LIMIT = "daily-limit"
+
+
+class FinishOutcome(Enum):
+    """Result of ``finish_session``; ``NOT_OPEN`` means nothing was written."""
+
+    RECORDED = "recorded"
+    NOT_OPEN = "not-open"
+
+
+@dataclass(frozen=True, slots=True)
+class PlayPage:
+    """One page of the history: plain ``PLAY#`` items and the sort key to continue after."""
+
+    items: tuple[dict[str, object], ...]
+    next_after: str | None
+
+
+def _number(value: int) -> dict[str, str]:
+    return {"N": str(value)}
+
+
+def _text(value: str) -> dict[str, str]:
+    return {"S": value}
+
+
+def _settings_attribute(play_settings: PlaySettings) -> dict[str, Any]:
+    return {
+        "M": {name: {"BOOL": flag} for name, flag in play_settings_to_json(play_settings).items()}
+    }
+
+
+def _update_set(
+    values: Mapping[str, Any], condition: str | None = None, extra: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """``SET`` every attribute of ``values`` (names go through placeholders: ``status``,
+    ``date`` and ``total`` are reserved words); ``condition`` may use ``extra`` values."""
+    update: dict[str, Any] = {
+        "UpdateExpression": "SET " + ", ".join(f"#{name} = :{name}" for name in values),
+        "ExpressionAttributeNames": {f"#{name}": name for name in values},
+        "ExpressionAttributeValues": {f":{name}": value for name, value in values.items()},
+    }
+    if condition is not None:
+        update["ConditionExpression"] = condition
+        update["ExpressionAttributeValues"].update(extra or {})
+    return update
+
+
+def _transact(items: Any) -> list[str | None] | None:
+    """Run a transaction: ``None`` when it committed, else the per-item reason codes.
+
+    Any failure that is not a cancellation raises ``StorageError``.
+    """
+    try:
+        CLIENT.transact_write_items(TransactItems=items)
+    except ClientError as error:
+        codes = _cancellation_codes(error)
+        if codes is None:
+            raise StorageError("table write failed") from error
+        return codes
+    except BotoCoreError as error:
+        raise StorageError("table write failed") from error
+    return None
+
+
+def _open_play(
+    sub: str, seen: Mapping[str, object] | None, now: datetime, budget_deadline: float
+) -> tuple[str, str] | None:
+    """``(session id, play sort key)`` of the unfinished, unexpired play ``CURRENT`` points to."""
+    if seen is None:
+        return None
+    session_id, sort_key = seen.get("sessionId"), seen.get("playSortKey")
+    if not isinstance(session_id, str) or not isinstance(sort_key, str):
+        return None
+    try:
+        sessions.encode_token(sort_key)
+        session_key(sub, session_id)
+        call_budget.require_call_budget(budget_deadline, START_READ_STEP)
+        play = _read_plain(Key(_sub(sub), sort_key))
+        if play is None or sessions.history_status(play, now) != sessions.STATUS_STARTED:
+            return None
+    except ValueError:
+        return None
+    return session_id, sort_key
+
+
+def _current_condition(seen: Mapping[str, object] | None) -> dict[str, Any]:
+    """The condition that ``CURRENT`` is still the one the start was decided from."""
+    if seen is None:
+        return {"ConditionExpression": "attribute_not_exists(PK)"}
+    session_id = seen.get("sessionId")
+    if isinstance(session_id, str):
+        return {
+            "ConditionExpression": "sessionId = :seen",
+            "ExpressionAttributeValues": {":seen": _text(session_id)},
+        }
+    # A malformed pointer is replaced as long as it still exists.
+    return {"ConditionExpression": "attribute_exists(PK)"}
+
+
+def _abandon_items(sub: str, previous: tuple[str, str]) -> list[dict[str, Any]]:
+    """Close the earlier play as abandoned and its session as finished (8.11)."""
+    session_id, sort_key = previous
+    return [
+        {
+            "Update": {
+                "TableName": settings.table_name(),
+                "Key": Key(_sub(sub), sort_key).as_item(),
+                **_update_set(
+                    {"status": _text(STATUS_ABANDONED)},
+                    "#status = :started",
+                    {":started": _text(sessions.STATUS_STARTED)},
+                ),
+            }
+        },
+        {
+            "Update": {
+                "TableName": settings.table_name(),
+                "Key": session_key(sub, session_id).as_item(),
+                **_update_set({"finished": {"BOOL": True}}, "attribute_exists(PK)"),
+            }
+        },
+    ]
+
+
+def start_session(
+    sub: str,
+    session_id: str,
+    song: CachedSong,
+    play_settings: PlaySettings,
+    started_at: datetime,
+    play_deadline: datetime,
+    allowance: int,
+    *,
+    budget_deadline: float,
+) -> StartOutcome:
+    """Count one play and open a session in one transaction (6.1, 6.2, 6.4, 6.8, 8.1, 8.11).
+
+    The transaction writes the ``DAY#`` counter (conditioned on ``plays < allowance``),
+    ``CURRENT``, ``SESSION#<id>`` (timeline snapshot, settings, ``deadline``, ``expiresAt`` =
+    ``play_deadline`` + 1 day, the ``PLAY#`` sort key) and the ``PLAY#`` item with status
+    ``started`` and the same ``play_deadline`` (G1). When ``CURRENT`` points to an unfinished,
+    unexpired play it becomes ``abandoned`` and its session ``finished`` in the same transaction.
+    A day counter at ``allowance`` (or an allowance of zero or less) answers ``DAILY_LIMIT`` and
+    writes nothing. A start that lost a race on ``CURRENT`` or on the previous play reads again,
+    up to ``START_ATTEMPTS`` times, then raises ``StorageError``; so do all other failures. No
+    read or write starts unless the time left to ``budget_deadline`` (a ``call_budget.now``
+    value) covers its worst case; otherwise ``call_budget.BudgetExhausted`` is raised (its step
+    is ``START_READ_STEP`` or ``START_WRITE_STEP``) and nothing more is written (the
+    transaction is all or nothing).
+    """
+    if allowance <= 0:
+        return StartOutcome.DAILY_LIMIT
+    sort_key = sessions.play_sort_key(started_at, session_id)
+    expires = sessions.session_ttl(play_deadline, settings.limits())
+    timeline = json.dumps(timeline_to_json(song.timeline), separators=(",", ":"))
+    summary = song.summary
+    shared: dict[str, Any] = {
+        "deadline": _number(sessions.epoch(play_deadline)),
+        "startedAt": _number(sessions.epoch(started_at)),
+        "videoId": _text(summary.video_id),
+        "title": _text(summary.title),
+        "artist": _text(summary.artist),
+        "settings": _settings_attribute(play_settings),
+    }
+    session_item = {
+        **session_key(sub, session_id).as_item(),
+        **shared,
+        "timeline": {"B": gzip.compress(timeline.encode("utf-8"), mtime=0)},
+        "playSortKey": _text(sort_key),
+        "expiresAt": _number(expires),
+        "finished": {"BOOL": False},
+    }
+    play_item = {
+        **Key(_sub(sub), sort_key).as_item(),
+        **shared,
+        "status": _text(sessions.STATUS_STARTED),
+    }
+    current_item = {
+        **current_key(sub).as_item(),
+        "sessionId": _text(session_id),
+        "playSortKey": _text(sort_key),
+        "deadline": shared["deadline"],
+        "expiresAt": _number(expires),
+    }
+    table = settings.table_name()
+    for _ in range(START_ATTEMPTS):
+        call_budget.require_call_budget(budget_deadline, START_READ_STEP)
+        seen = _read_plain(current_key(sub))
+        previous = _open_play(sub, seen, started_at, budget_deadline)
+        items: list[dict[str, Any]] = [
+            {
+                "Update": {
+                    "TableName": table,
+                    **_increment_update(sub, started_at, "plays", allowance),
+                }
+            },
+            {"Put": {"TableName": table, "Item": current_item, **_current_condition(seen)}},
+            {
+                "Put": {
+                    "TableName": table,
+                    "Item": session_item,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            },
+            {
+                "Put": {
+                    "TableName": table,
+                    "Item": play_item,
+                    "ConditionExpression": "attribute_not_exists(PK)",
+                }
+            },
+        ]
+        if previous is not None:
+            items += _abandon_items(sub, previous)
+        call_budget.require_call_budget(budget_deadline, START_WRITE_STEP)
+        codes = _transact(items)
+        if codes is None:
+            return StartOutcome.STARTED
+        if codes[:1] == [CONDITION_FAILED_REASON]:
+            return StartOutcome.DAILY_LIMIT
+        if not any(code in RETRYABLE_REASONS for code in codes):
+            raise StorageError("table write failed")
+    raise StorageError("table write failed")
+
+
+def get_session(sub: str, session_id: str) -> dict[str, object] | None:
+    """The ``SESSION#`` item as plain values, or ``None`` when there is none.
+
+    The item is returned whatever its ``expiresAt``: the caller decides with
+    ``sessions.finish_state`` (404, 410 or 409). ``timeline`` is a ``Timeline`` and ``settings``
+    a ``PlaySettings``; ``deadline``, ``expiresAt``, ``startedAt`` are epoch seconds, ``finished``
+    a bool, plus ``playSortKey``, ``videoId``, ``title`` and ``artist``. An item that does not
+    have this shape raises ``StorageError``.
+    """
+    try:
+        response = CLIENT.get_item(
+            TableName=settings.table_name(),
+            Key=session_key(sub, session_id).as_item(),
+            ConsistentRead=True,
+        )
+    except (ClientError, BotoCoreError) as error:
+        raise StorageError("table read failed") from error
+    raw = response.get("Item")
+    if raw is None:
+        return None
+    try:
+        item = _plain({name: value for name, value in raw.items() if name != "timeline"})
+        for name, expected in _SESSION_SHAPE.items():
+            if type(item.get(name)) is not expected:
+                raise ValueError("unexpected session attribute")
+        parsed = parse_play_settings(item.get("settings"))
+        if not isinstance(parsed, PlaySettings):
+            raise ValueError("unexpected session settings")
+        item["settings"] = parsed
+        item["timeline"] = _timeline_from_blob(raw)
+    except (KeyError, TypeError, ValueError, OSError, EOFError, ArithmeticError) as error:
+        raise StorageError("stored session is not valid") from error
+    return item
+
+
+def put_log(sub: str, session_id: str, events: object, now: datetime) -> None:
+    """Store the submitted event log (gzip JSON, ``event_log_retention_seconds``), idempotent.
+
+    A plain ``PutItem`` on ``LOG#<sessionId>`` before the finish transaction (SDR 3.5), so a
+    repeated finish overwrites the same item. ``events`` must be JSON data. A compressed log
+    over ``MAX_LOG_BYTES`` (the item limit is 400 KB, key and names included) raises
+    ``ValueError`` before any write: it is a client-size error, not a storage failure.
+    """
+    body = json.dumps(events, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    blob = gzip.compress(body, mtime=0)
+    if len(blob) > MAX_LOG_BYTES:
+        raise ValueError("event log is too large")
+    item: dict[str, Any] = {
+        **log_key(sub, session_id).as_item(),
+        "log": {"B": blob},
+        "expiresAt": _number(sessions.epoch(now) + settings.limits().event_log_retention_seconds),
+    }
+    try:
+        CLIENT.put_item(TableName=settings.table_name(), Item=item)
+    except (ClientError, BotoCoreError) as error:
+        raise StorageError("table write failed") from error
+
+
+def _result_attributes(result: sessions.ResultSummary | sessions.PlayRejection) -> dict[str, Any]:
+    if isinstance(result, sessions.PlayRejection):
+        attributes: dict[str, Any] = {
+            "status": _text(STATUS_REJECTED),
+            "reason": _text(result.reason),
+        }
+        if result.event_index is not None:
+            attributes["eventIndex"] = _number(result.event_index)
+        return attributes
+    return {
+        "status": _text(STATUS_ACCEPTED),
+        "score": _number(result.score),
+        "rank": _text(result.rank),
+        "accuracyBp": _number(result.accuracy_bp),
+        "hitRateBp": _number(result.hit_rate_bp),
+        "maxCombo": _number(result.max_combo),
+        "settings": _settings_attribute(result.settings),
+        "seeked": {"BOOL": result.seeked},
+        "title": _text(result.title),
+        "artist": _text(result.artist),
+        "date": _number(sessions.epoch(result.date)),
+    }
+
+
+def finish_session(
+    sub: str,
+    session_id: str,
+    play_sort_key: str,
+    result: sessions.ResultSummary | sessions.PlayRejection,
+) -> FinishOutcome:
+    """Record the outcome of a play in one transaction (8.5, 8.7, 8.10, 9.3).
+
+    The ``PLAY#`` item (``play_sort_key`` is the ``playSortKey`` of the session) becomes
+    ``accepted`` with the summary or ``rejected`` with the reason, only while its status is
+    ``started``; the session is marked finished while it exists and is open; and the score is
+    added to ``TOTAL`` only for an accepted play. When a condition fails (the play was already
+    finished or abandoned) nothing is written: ``NOT_OPEN``, and the stored result is unchanged.
+    Any other failure raises ``StorageError``.
+    """
+    sessions.encode_token(play_sort_key)
+    table = settings.table_name()
+    items: list[dict[str, Any]] = [
+        {
+            "Update": {
+                "TableName": table,
+                "Key": Key(_sub(sub), play_sort_key).as_item(),
+                **_update_set(
+                    _result_attributes(result),
+                    "#status = :started",
+                    {":started": _text(sessions.STATUS_STARTED)},
+                ),
+            }
+        },
+        {
+            "Update": {
+                "TableName": table,
+                "Key": session_key(sub, session_id).as_item(),
+                **_update_set(
+                    {"finished": {"BOOL": True}},
+                    "attribute_exists(PK) AND #finished = :open",
+                    {":open": {"BOOL": False}},
+                ),
+            }
+        },
+    ]
+    if isinstance(result, sessions.ResultSummary):
+        items.append(
+            {
+                "Update": {
+                    "TableName": table,
+                    "Key": total_key(sub).as_item(),
+                    "UpdateExpression": "ADD #total :score",
+                    "ExpressionAttributeNames": {"#total": "total"},
+                    "ExpressionAttributeValues": {":score": _number(result.score)},
+                }
+            }
+        )
+    codes = _transact(items)
+    if codes is None:
+        return FinishOutcome.RECORDED
+    if CONDITION_FAILED_REASON in codes:
+        return FinishOutcome.NOT_OPEN
+    raise StorageError("table write failed")
+
+
+def list_plays(sub: str, after: str | None = None) -> PlayPage:
+    """One page of ``PLAY#`` items, newest first, ``PAGE_SIZE`` per page (9.1).
+
+    ``after`` is the sort key a continuation token holds (``sessions.decode_token``); the key
+    is always built as ``USER#<sub>`` plus that sort key, so a token cannot reach another
+    player. Anything that is not a play sort key raises ``ValueError``. The items are plain
+    values with ``PK`` and ``SK``; ``next_after`` is the sort key of the last item of the page
+    when more follow, else ``None``.
+    """
+    pk = _sub(sub)
+    request: dict[str, Any] = {
+        "TableName": settings.table_name(),
+        "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
+        "ExpressionAttributeValues": {":pk": _text(pk), ":prefix": _text(PLAY_PREFIX)},
+        "ScanIndexForward": False,
+        "Limit": PAGE_SIZE + 1,
+        "ConsistentRead": True,
+    }
+    if after is not None:
+        sessions.encode_token(after)
+        request["ExclusiveStartKey"] = Key(pk, after).as_item()
+    try:
+        response = CLIENT.query(**request)
+        found = [_plain(item) for item in response["Items"]]
+    except (ClientError, BotoCoreError, KeyError, TypeError, ValueError, ArithmeticError) as error:
+        raise StorageError("table read failed") from error
+    page = found[:PAGE_SIZE]
+    more = len(found) > PAGE_SIZE
+    return PlayPage(tuple(page), str(page[-1]["SK"]) if more else None)
+
+
+def get_total(sub: str) -> int:
+    """The lifetime total of accepted scores; 0 when the player has none (9.2, 9.3)."""
+    item = _read_plain(total_key(sub))
+    if item is None:
+        return 0
+    total = item.get("total")
+    if type(total) is not int:
+        raise StorageError("stored total is not valid")
+    return total
+
+
+# --------------------------------------------------------------------------- deletion
+
+
+@dataclass(frozen=True, slots=True)
+class UserItems:
+    """One page of the sort keys of a player's items, without the tombstone.
+
+    ``voucher_links`` holds the HMAC of every ``VOUCHER#<hmac>`` link whose voucher can be
+    addressed; ``removable`` holds every other sort key.
+    """
+
+    removable: tuple[str, ...]
+    voucher_links: tuple[str, ...]
+
+
+def put_tombstone(sub: str, now: datetime) -> None:
+    """Write the ``DELETED`` tombstone with a one-hour ``expiresAt``; idempotent (10.4)."""
+    item = {
+        **deleted_key(sub).as_item(),
+        "expiresAt": _number(_epoch(now) + TOMBSTONE_TTL_SECONDS),
+    }
+    try:
+        CLIENT.put_item(TableName=settings.table_name(), Item=item)
+    except (ClientError, BotoCoreError) as error:
+        raise StorageError("table write failed") from error
+
+
+def _split_user_items(sort_keys: Sequence[str]) -> UserItems:
+    removable: list[str] = []
+    links: list[str] = []
+    for sort_key in sort_keys:
+        if sort_key == DELETED_SORT_KEY:
+            continue
+        suffix = sort_key.removeprefix(VOUCHER_LINK_PREFIX)
+        if sort_key.startswith(VOUCHER_LINK_PREFIX) and VOUCHER_HMAC_PATTERN.fullmatch(suffix):
+            links.append(suffix)
+        else:
+            removable.append(sort_key)
+    return UserItems(tuple(removable), tuple(links))
+
+
+def iter_user_items(sub: str, deadline: float) -> Iterator[UserItems]:
+    """The sort keys of every ``USER#<sub>`` item except the tombstone, one Query page at a time.
+
+    Keys only (no attributes), strongly consistent. The caller may delete a page before asking
+    for the next one. No Query starts unless the time left to ``deadline`` (a
+    ``call_budget.now`` value) covers its worst case; otherwise ``BudgetExhausted`` is raised.
+    """
+    request: dict[str, Any] = {
+        "TableName": settings.table_name(),
+        "KeyConditionExpression": "PK = :pk",
+        "ExpressionAttributeValues": {":pk": _text(_sub(sub))},
+        "ProjectionExpression": "SK",
+        "ConsistentRead": True,
+    }
+    while True:
+        call_budget.require_call_budget(deadline)
+        try:
+            response = CLIENT.query(**request)
+            sort_keys = [str(item["SK"]["S"]) for item in response["Items"]]
+        except (ClientError, BotoCoreError, KeyError, TypeError) as error:
+            raise StorageError("table read failed") from error
+        yield _split_user_items(sort_keys)
+        last = response.get("LastEvaluatedKey")
+        if last is None:
+            return
+        request["ExclusiveStartKey"] = last
+
+
+def delete_user_items(sub: str, sort_keys: Sequence[str], deadline: float) -> None:
+    """Delete ``USER#<sub>`` items in batches of 25; idempotent, never the tombstone.
+
+    Unprocessed items are retried with a short backoff, at most ``BATCH_ATTEMPTS`` times. No
+    call starts unless the time left to ``deadline`` (a ``call_budget.now`` value) covers its
+    worst case; what cannot be deleted in time raises ``BudgetExhausted`` (or ``StorageError``
+    when a call fails) so the caller reports an incomplete deletion.
+    """
+    pk = _sub(sub)
+    if DELETED_SORT_KEY in sort_keys:
+        raise ValueError("the tombstone is never deleted here")
+    table = settings.table_name()
+    for start in range(0, len(sort_keys), BATCH_DELETE_LIMIT):
+        pending: list[Any] = [
+            {"DeleteRequest": {"Key": Key(pk, sort_key).as_item()}}
+            for sort_key in sort_keys[start : start + BATCH_DELETE_LIMIT]
+        ]
+        for attempt in range(BATCH_ATTEMPTS):
+            call_budget.require_call_budget(deadline)
+            try:
+                response = CLIENT.batch_write_item(RequestItems={table: pending})
+            except (ClientError, BotoCoreError) as error:
+                raise StorageError("table write failed") from error
+            pending = response.get("UnprocessedItems", {}).get(table, [])
+            if not pending:
+                break
+            time.sleep(min(0.05 * 2**attempt, 0.5))
+        else:
+            raise StorageError("table write did not finish")
+
+
+def detach_voucher(voucher_hmac: str) -> bool:
+    """Remove ``usedBy`` from an issued voucher; ``False`` when the voucher no longer exists.
+
+    The condition ``attribute_exists(PK)`` makes the update never create an item. ``usedAt``
+    stays, so the voucher stays used (10.2).
+    """
+    try:
+        CLIENT.update_item(
+            TableName=settings.table_name(),
+            Key=voucher_key(voucher_hmac).as_item(),
+            UpdateExpression="REMOVE usedBy",
+            ConditionExpression="attribute_exists(PK)",
+        )
+    except ClientError as error:
+        if _is_condition_failure(error):
+            return False
+        raise StorageError("table write failed") from error
+    except BotoCoreError as error:
+        raise StorageError("table write failed") from error
+    return True
+
+
+def delete_voucher_link(sub: str, voucher_hmac: str) -> None:
+    """Delete the ``USER#<sub>`` / ``VOUCHER#<hmac>`` link; idempotent."""
+    try:
+        CLIENT.delete_item(
+            TableName=settings.table_name(), Key=user_voucher_key(sub, voucher_hmac).as_item()
+        )
+    except (ClientError, BotoCoreError) as error:
+        raise StorageError("table write failed") from error

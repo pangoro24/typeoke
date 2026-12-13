@@ -145,7 +145,7 @@ paths:
                   - {$ref: "#/components/schemas/ErrorRateLimited"}
         "500": {$ref: "#/components/responses/InternalError"}
         "503":
-          description: The plan could not be read; the request is denied (fails closed).
+          description: The plan could not be read, or the request could not be completed in time; the request is denied (fails closed) and nothing is counted.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorPlanUnavailable"}

@@ -124,6 +124,18 @@ Parameters:
     Default: 2
     MinValue: 1
     MaxValue: 10000
+  DeleteRateLimit:
+    Type: Number
+    Description: Throttling of DELETE /v1/me, steady requests per second (1; prod value reviewed before the prod deploy).
+    Default: 1
+    MinValue: 1
+    MaxValue: 10000
+  DeleteBurstLimit:
+    Type: Number
+    Description: Throttling of DELETE /v1/me, burst requests (2; prod value reviewed before the prod deploy).
+    Default: 2
+    MinValue: 1
+    MaxValue: 10000
   VoucherReservedConcurrency:
     Type: Number
     Description: >-
@@ -136,6 +148,30 @@ Parameters:
     Type: Number
     Description: >-
       Reserved concurrency of the resolve function; 0 means no reservation (dev, CONC-01: the
+      account limit does not allow it). Required before prod once the quota is raised.
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000
+  SessionReservedConcurrency:
+    Type: Number
+    Description: >-
+      Reserved concurrency of the session function; 0 means no reservation (dev, CONC-01: the
+      account limit does not allow it). Required before prod once the quota is raised.
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000
+  AccountReservedConcurrency:
+    Type: Number
+    Description: >-
+      Reserved concurrency of the account function; 0 means no reservation (dev, CONC-01: the
+      account limit does not allow it). Required before prod once the quota is raised.
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000
+  DeleteReservedConcurrency:
+    Type: Number
+    Description: >-
+      Reserved concurrency of the delete function; 0 means no reservation (dev, CONC-01: the
       account limit does not allow it). Required before prod once the quota is raised.
     Default: 0
     MinValue: 0
@@ -160,6 +196,12 @@ Rules:
         AssertDescription: Prod needs a reserved concurrency for the resolve function (CONC-01 blocker).
       - Assert: !Not [!Equals [!Ref VoucherReservedConcurrency, 0]]
         AssertDescription: Prod needs a reserved concurrency for the voucher function (CONC-01 blocker).
+      - Assert: !Not [!Equals [!Ref SessionReservedConcurrency, 0]]
+        AssertDescription: Prod needs a reserved concurrency for the session function (CONC-01 blocker).
+      - Assert: !Not [!Equals [!Ref AccountReservedConcurrency, 0]]
+        AssertDescription: Prod needs a reserved concurrency for the account function (CONC-01 blocker).
+      - Assert: !Not [!Equals [!Ref DeleteReservedConcurrency, 0]]
+        AssertDescription: Prod needs a reserved concurrency for the delete function (CONC-01 blocker).
       # Log-only is for the first deployment of the guard; prod always enforces.
       - Assert: !Equals [!Ref GuardMode, enforce]
         AssertDescription: Prod enforces the plan guard (GuardMode must be enforce).
@@ -173,6 +215,9 @@ Conditions:
   IsProd: !Equals [!Ref Env, prod]
   HasResolveReservedConcurrency: !Not [!Equals [!Ref ResolveReservedConcurrency, 0]]
   HasVoucherReservedConcurrency: !Not [!Equals [!Ref VoucherReservedConcurrency, 0]]
+  HasSessionReservedConcurrency: !Not [!Equals [!Ref SessionReservedConcurrency, 0]]
+  HasAccountReservedConcurrency: !Not [!Equals [!Ref AccountReservedConcurrency, 0]]
+  HasDeleteReservedConcurrency: !Not [!Equals [!Ref DeleteReservedConcurrency, 0]]
 
 Resources:
   # ---------------------------------------------------------------- function roles
@@ -253,18 +298,23 @@ Resources:
                 Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/fnc-useast1-typeoke-session-${Env}:*
-              - Sid: Table
+              - Sid: TableRead
                 Effect: Allow
-                Action:
-                  - dynamodb:GetItem
-                  - dynamodb:Query
-                  - dynamodb:PutItem
-                  - dynamodb:UpdateItem
-                  - dynamodb:ConditionCheckItem
+                Action: [dynamodb:GetItem]
                 Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
                 Condition:
                   ForAllValues:StringLike:
                     dynamodb:LeadingKeys: ["USER#*", "SONG#*"]
+              # The song cache is shared by all players: this role never writes SONG# items.
+              - Sid: TableWrite
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/tb-useast1-typeoke-data-${Env}
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys: ["USER#*"]
               - !If
                 - IsProd
                 - Sid: Tracing
@@ -748,6 +798,7 @@ Resources:
     DependsOn:
       - ResolveRoute
       - VoucherRoute
+      - DeleteAccountRoute
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
@@ -763,6 +814,9 @@ Resources:
         POST /v1/me/vouchers:
           ThrottlingRateLimit: !Ref VoucherRateLimit
           ThrottlingBurstLimit: !Ref VoucherBurstLimit
+        DELETE /v1/me:
+          ThrottlingRateLimit: !Ref DeleteRateLimit
+          ThrottlingBurstLimit: !Ref DeleteBurstLimit
       AccessLogSettings:
         DestinationArn: !GetAtt ApiAccessLogGroup.Arn
         Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLatency":"$context.responseLatency","integrationStatus":"$context.integrationStatus","integrationError":"$context.integrationErrorMessage","errorType":"$context.error.responseType"}'
@@ -898,7 +952,7 @@ Resources:
       Runtime: python3.14
       Architectures: [arm64]
       MemorySize: 256
-      Timeout: 6
+      Timeout: 15
       Role: !GetAtt VoucherRole.Arn
       ReservedConcurrentExecutions: !If
         - HasVoucherReservedConcurrency
@@ -925,7 +979,7 @@ Resources:
       IntegrationType: AWS_PROXY
       IntegrationUri: !GetAtt VoucherFunction.Arn
       PayloadFormatVersion: "2.0"
-      TimeoutInMillis: 8000
+      TimeoutInMillis: 18000
 
   VoucherRoute:
     Type: AWS::ApiGatewayV2::Route
@@ -943,6 +997,241 @@ Resources:
       FunctionName: !Ref VoucherFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/v1/me/vouchers
+
+  # ---------------------------------------------------------------- session function (task 5.6)
+  # One function, two routes (routeKey dispatch). Same packaging and skips as the other functions.
+  SessionFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      checkov:
+        skip:
+          - id: CKV_AWS_173
+            comment: "The environment holds ids, names and parameter paths only, never a secret value (asserted by test_template.py); accepted 2026-12-12"
+          - id: CKV_AWS_117
+            comment: "No VPC by design: the function calls only AWS regional endpoints (DynamoDB) and a VPC would need endpoints; a VPC would need endpoints or NAT (cost, sustainability); accepted 2026-12-12"
+          - id: CKV_AWS_116
+            comment: "A dead letter queue applies to asynchronous invocation only; this function is invoked synchronously by the HTTP API; accepted 2026-12-12"
+    Properties:
+      FunctionName: !Sub fnc-useast1-typeoke-session-${Env}
+      Description: Starts and finishes server-side game sessions.
+      CodeUri: src/backend/
+      Handler: services.session.handler.lambda_handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 1024
+      Timeout: 25
+      Role: !GetAtt SessionRole.Arn
+      ReservedConcurrentExecutions: !If
+        - HasSessionReservedConcurrency
+        - !Ref SessionReservedConcurrency
+        - !Ref AWS::NoValue
+      Tracing: !If [IsProd, Active, PassThrough]
+      LoggingConfig:
+        LogFormat: JSON
+        LogGroup: !Ref SessionLogGroup
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: typeoke
+          LOG_LEVEL: !Ref LogLevel
+          TABLE_NAME: !Ref DataTable
+          USER_POOL_ID: !Ref UserPool
+          APP_CLIENT_ID: !Ref UserPoolClient
+          GUARD_MODE: !Ref GuardMode
+          MAX_PLAN_DAILY_SESSIONS: !Ref MaxPlanDailySessions
+
+  SessionIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt SessionFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 28000
+
+  SessionStartRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /v1/sessions
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${SessionIntegration}
+
+  SessionStartPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SessionFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/v1/sessions
+
+  SessionFinishRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /v1/sessions/{sessionId}/finish
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${SessionIntegration}
+
+  SessionFinishPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SessionFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/POST/v1/sessions/*/finish
+
+  # ---------------------------------------------------------------- account function (task 5.6)
+  # One read-only function, two routes (routeKey dispatch).
+  AccountFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      checkov:
+        skip:
+          - id: CKV_AWS_173
+            comment: "The environment holds ids, names and parameter paths only, never a secret value (asserted by test_template.py); accepted 2026-12-12"
+          - id: CKV_AWS_117
+            comment: "No VPC by design: the function calls only AWS regional endpoints (DynamoDB); a VPC would need endpoints or NAT (cost, sustainability); accepted 2026-12-12"
+          - id: CKV_AWS_116
+            comment: "A dead letter queue applies to asynchronous invocation only; this function is invoked synchronously by the HTTP API; accepted 2026-12-12"
+    Properties:
+      FunctionName: !Sub fnc-useast1-typeoke-account-${Env}
+      Description: Shows the plan, the allowances and the play history of the player.
+      CodeUri: src/backend/
+      Handler: services.account.handler.lambda_handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 15
+      Role: !GetAtt AccountRole.Arn
+      ReservedConcurrentExecutions: !If
+        - HasAccountReservedConcurrency
+        - !Ref AccountReservedConcurrency
+        - !Ref AWS::NoValue
+      Tracing: !If [IsProd, Active, PassThrough]
+      LoggingConfig:
+        LogFormat: JSON
+        LogGroup: !Ref AccountLogGroup
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: typeoke
+          LOG_LEVEL: !Ref LogLevel
+          TABLE_NAME: !Ref DataTable
+          USER_POOL_ID: !Ref UserPool
+          APP_CLIENT_ID: !Ref UserPoolClient
+          MAX_PLAN_DAILY_SESSIONS: !Ref MaxPlanDailySessions
+
+  AccountIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt AccountFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 18000
+
+  AccountMeRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: GET /v1/me
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${AccountIntegration}
+
+  AccountMePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AccountFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/GET/v1/me
+
+  AccountPlaysRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: GET /v1/me/plays
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${AccountIntegration}
+
+  AccountPlaysPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AccountFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/GET/v1/me/plays
+
+  # ---------------------------------------------------------------- delete function (task 5.6)
+  # The function budget is 15 s of calls inside an 18 s timeout (DELETE-DEADLINE-01).
+  DeleteFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      checkov:
+        skip:
+          - id: CKV_AWS_173
+            comment: "The environment holds ids, names and parameter paths only, never a secret value (asserted by test_template.py); accepted 2026-12-12"
+          - id: CKV_AWS_117
+            comment: "No VPC by design: the function calls only AWS regional endpoints (DynamoDB, Cognito); a VPC would need endpoints or NAT (cost, sustainability); accepted 2026-12-12"
+          - id: CKV_AWS_116
+            comment: "A dead letter queue applies to asynchronous invocation only; this function is invoked synchronously by the HTTP API; accepted 2026-12-12"
+    Properties:
+      FunctionName: !Sub fnc-useast1-typeoke-delete-${Env}
+      Description: Deletes the account of the player and its data.
+      CodeUri: src/backend/
+      Handler: services.delete.handler.lambda_handler
+      Runtime: python3.14
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 18
+      Role: !GetAtt DeleteRole.Arn
+      ReservedConcurrentExecutions: !If
+        - HasDeleteReservedConcurrency
+        - !Ref DeleteReservedConcurrency
+        - !Ref AWS::NoValue
+      Tracing: !If [IsProd, Active, PassThrough]
+      LoggingConfig:
+        LogFormat: JSON
+        LogGroup: !Ref DeleteLogGroup
+      Environment:
+        Variables:
+          POWERTOOLS_SERVICE_NAME: typeoke
+          LOG_LEVEL: !Ref LogLevel
+          TABLE_NAME: !Ref DataTable
+          USER_POOL_ID: !Ref UserPool
+          APP_CLIENT_ID: !Ref UserPoolClient
+
+  DeleteIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt DeleteFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 20000
+
+  DeleteAccountRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: DELETE /v1/me
+      AuthorizationType: JWT
+      AuthorizerId: !Ref JwtAuthorizer
+      Target: !Sub integrations/${DeleteIntegration}
+
+  DeleteAccountPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref DeleteFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/DELETE/v1/me
 
 Outputs:
   UserPoolId:

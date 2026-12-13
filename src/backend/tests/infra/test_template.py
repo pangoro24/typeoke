@@ -768,13 +768,17 @@ def with_good_api(tpl: Template) -> Template:
     """The real template plus one correct function, integration, route and permission."""
     out = copy.deepcopy(tpl)
     res = out["Resources"]
+    # The real session routes are replaced by the synthetic finish route below.
+    for real in ("SessionStartRoute", "SessionStartPermission", "SessionFinishRoute"):
+        res.pop(real)
+    res.pop("SessionFinishPermission")
     res["SessionFunction"] = {
         "Type": "AWS::Serverless::Function",
         "Properties": {
             "FunctionName": {"Fn::Sub": "fnc-useast1-typeoke-session-${Env}"},
             "Runtime": "python3.14",
             "Architectures": ["arm64"],
-            "Timeout": 10,
+            "Timeout": 25,
             "Role": {"Fn::GetAtt": ["SessionRole", "Arn"]},
             "Environment": {
                 "Variables": {
@@ -796,7 +800,7 @@ def with_good_api(tpl: Template) -> Template:
         "Properties": {
             "IntegrationType": "AWS_PROXY",
             "PayloadFormatVersion": "2.0",
-            "TimeoutInMillis": 12000,
+            "TimeoutInMillis": 28000,
             "IntegrationUri": {"Fn::GetAtt": ["SessionFunction", "Arn"]},
         },
     }
@@ -853,7 +857,7 @@ BAD_RESOURCES = [
     ("routes", set_props("FinishRoute", AuthorizationType="NONE")),
     ("routes", set_props("FinishRoute", AuthorizerId={"Ref": "OtherAuthorizer"})),
     ("routes", lambda r: r["FinishRoute"]["Properties"].pop("AuthorizerId") and None),
-    ("integrations", set_props("SessionIntegration", TimeoutInMillis=10000)),
+    ("integrations", set_props("SessionIntegration", TimeoutInMillis=25000)),
     ("integrations", set_props("SessionIntegration", TimeoutInMillis=31000)),
     ("functions", set_props("SessionFunction", Role={"Fn::GetAtt": ["ResolveRole", "Arn"]})),
     (
@@ -1389,7 +1393,7 @@ def test_samconfig_agrees_with_template(tpl: Template, env: str) -> None:
     full |= {name: "" for name in EXTERNAL[env] if name not in full}
     # CONC-01: prod stays blocked by the Rules until samconfig sets a reserved concurrency.
     blocked = env == "prod" and "ResolveReservedConcurrency" not in values
-    expected = [f"ProdSettings: {CONC_01_MESSAGE}", f"ProdSettings: {CONC_01_VOUCHER_MESSAGE}"]
+    expected = [f"ProdSettings: {m}" for m in CONC_01_MESSAGES]
     assert evaluate_rules(tpl, full) == (expected if blocked else [])
 
 
@@ -1397,6 +1401,14 @@ CONC_01_MESSAGE = "Prod needs a reserved concurrency for the resolve function (C
 CONC_01_VOUCHER_MESSAGE = (
     "Prod needs a reserved concurrency for the voucher function (CONC-01 blocker)."
 )
+CONC_01_MESSAGES = [
+    CONC_01_MESSAGE,
+    CONC_01_VOUCHER_MESSAGE,
+    *(
+        f"Prod needs a reserved concurrency for the {name} function (CONC-01 blocker)."
+        for name in ("session", "account", "delete")
+    ),
+]
 GUARD_MESSAGE = "Prod enforces the plan guard (GuardMode must be enforce)."
 
 
@@ -1404,14 +1416,11 @@ def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> No
     prod = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
     prod |= overrides("prod") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
     prod |= {"OwnerRoleName": "", "CorsAllowedOrigins": ""}
-    assert evaluate_rules(tpl, prod) == [
-        f"ProdSettings: {CONC_01_MESSAGE}",
-        f"ProdSettings: {CONC_01_VOUCHER_MESSAGE}",
-    ]
-    prod["ResolveReservedConcurrency"] = "10"
-    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {CONC_01_VOUCHER_MESSAGE}"]
-    prod["VoucherReservedConcurrency"] = "10"
-    assert evaluate_rules(tpl, prod) == []
+    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in CONC_01_MESSAGES]
+    for count, name in enumerate(("Resolve", "Voucher", "Session", "Account", "Delete"), start=1):
+        prod[f"{name}ReservedConcurrency"] = "10"
+        remaining = CONC_01_MESSAGES[count:]
+        assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in remaining]
     prod["GuardMode"] = "log-only"
     assert evaluate_rules(tpl, prod) == [f"ProdSettings: {GUARD_MESSAGE}"]
     dev = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
@@ -1419,6 +1428,8 @@ def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> No
     dev |= {"OwnerRoleName": ""}
     assert dev["ResolveReservedConcurrency"] == "0"
     assert dev["VoucherReservedConcurrency"] == "0"
+    for name in ("Session", "Account", "Delete"):
+        assert dev[f"{name}ReservedConcurrency"] == "0"
     assert evaluate_rules(tpl, dev) == []
     dev["GuardMode"] = "log-only"  # log-only stays possible outside prod
     assert evaluate_rules(tpl, dev) == []
@@ -1712,7 +1723,7 @@ def test_voucher_function_settings(tpl: Template) -> None:
     assert sub_text(p["FunctionName"]) == "fnc-useast1-typeoke-voucher-${Env}"
     assert p["Handler"] == "services.voucher.handler.lambda_handler"
     assert (p["Runtime"], p["Architectures"]) == ("python3.14", ["arm64"])
-    assert (p["MemorySize"], p["Timeout"]) == (256, 6)
+    assert (p["MemorySize"], p["Timeout"]) == (256, 15)
     assert p["Role"] == {"Fn::GetAtt": ["VoucherRole", "Arn"]}
     assert "Events" not in p
     assert p["LoggingConfig"] == {"LogFormat": "JSON", "LogGroup": {"Ref": "VoucherLogGroup"}}
@@ -1720,7 +1731,7 @@ def test_voucher_function_settings(tpl: Template) -> None:
     assert fn["Metadata"]["BuildMethod"] == "makefile"
     assert p["CodeUri"] == "src/backend/"
     integration = props(tpl["Resources"]["VoucherIntegration"])
-    assert integration["TimeoutInMillis"] == 8000 == (p["Timeout"] + 2) * 1000
+    assert integration["TimeoutInMillis"] == 18000 == (p["Timeout"] + 3) * 1000
     assert integration["IntegrationUri"] == {"Fn::GetAtt": ["VoucherFunction", "Arn"]}
     assert (integration["IntegrationType"], integration["PayloadFormatVersion"]) == (
         "AWS_PROXY",
@@ -1829,7 +1840,7 @@ def test_voucher_wiring_is_rejected_when_wrong(tpl: Template) -> None:
     }
     assert check_permissions(wrong) != []
     wrong = copy.deepcopy(tpl)
-    props(wrong["Resources"]["VoucherIntegration"])["TimeoutInMillis"] = 6000
+    props(wrong["Resources"]["VoucherIntegration"])["TimeoutInMillis"] = 15000
     assert check_integrations(wrong) != []
     wrong = copy.deepcopy(tpl)
     props(wrong["Resources"]["VoucherRoute"])["AuthorizationType"] = "NONE"
@@ -1965,3 +1976,240 @@ def test_packaging_check_rejects_tests_and_environment(tmp_path: Path) -> None:
     assert any(".venv" in p for p in problems)
     assert any("__pycache__" in p for p in problems)
     assert any("test_x.py" in p for p in problems)
+
+
+# ------------------------------------------------ session, account, delete (task 5.6)
+
+SESSION_ENV = {
+    "POWERTOOLS_SERVICE_NAME",
+    "LOG_LEVEL",
+    "TABLE_NAME",
+    "USER_POOL_ID",
+    "APP_CLIENT_ID",
+    "GUARD_MODE",
+    "MAX_PLAN_DAILY_SESSIONS",
+}
+ACCOUNT_ENV = SESSION_ENV - {"GUARD_MODE"}
+DELETE_ENV = ACCOUNT_ENV - {"MAX_PLAN_DAILY_SESSIONS"}
+TABLE_ARN_SUB = (
+    "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}"
+    ":table/tb-useast1-typeoke-data-${Env}"
+)
+# function id -> (memory, timeout, handler module, environment, routes)
+NEW_FUNCTIONS: dict[str, tuple[int, int, str, set[str], dict[str, str]]] = {
+    "Session": (
+        1024,
+        25,
+        "services.session.handler",
+        SESSION_ENV,
+        {
+            "SessionStartRoute": "POST /v1/sessions",
+            "SessionFinishRoute": "POST /v1/sessions/{sessionId}/finish",
+        },
+    ),
+    "Account": (
+        256,
+        15,
+        "services.account.handler",
+        ACCOUNT_ENV,
+        {"AccountMeRoute": "GET /v1/me", "AccountPlaysRoute": "GET /v1/me/plays"},
+    ),
+    "Delete": (
+        256,
+        18,
+        "services.delete.handler",
+        DELETE_ENV,
+        {"DeleteAccountRoute": "DELETE /v1/me"},
+    ),
+}
+
+
+@pytest.mark.parametrize("fid", sorted(NEW_FUNCTIONS))
+def test_new_function_settings_environment_and_routes(tpl: Template, fid: str) -> None:
+    memory, timeout, module, env, routes = NEW_FUNCTIONS[fid]
+    p = props(tpl["Resources"][f"{fid}Function"])
+    name = fid.lower()
+    assert sub_text(p["FunctionName"]) == f"fnc-useast1-typeoke-{name}-${{Env}}"
+    assert p["Handler"] == f"{module}.lambda_handler"
+    assert (p["MemorySize"], p["Timeout"]) == (memory, timeout)
+    assert p["Role"] == {"Fn::GetAtt": [f"{fid}Role", "Arn"]}
+    assert "Events" not in p
+    assert p["LoggingConfig"] == {"LogFormat": "JSON", "LogGroup": {"Ref": f"{fid}LogGroup"}}
+    assert p["Tracing"] == {"Fn::If": ["IsProd", "Active", "PassThrough"]}
+    variables = p["Environment"]["Variables"]
+    assert set(variables) == env
+    assert variables["TABLE_NAME"] == {"Ref": "DataTable"}
+    assert variables["USER_POOL_ID"] == {"Ref": "UserPool"}
+    assert variables["APP_CLIENT_ID"] == {"Ref": "UserPoolClient"}
+    if "GUARD_MODE" in env:
+        assert variables["GUARD_MODE"] == {"Ref": "GuardMode"}
+    if "MAX_PLAN_DAILY_SESSIONS" in env:
+        assert variables["MAX_PLAN_DAILY_SESSIONS"] == {"Ref": "MaxPlanDailySessions"}
+    integration = props(tpl["Resources"][f"{fid}Integration"])
+    assert integration["TimeoutInMillis"] in ((timeout + 2) * 1000, (timeout + 3) * 1000)
+    assert integration["IntegrationUri"] == {"Fn::GetAtt": [f"{fid}Function", "Arn"]}
+    for rid, key in routes.items():
+        route = props(tpl["Resources"][rid])
+        assert route["RouteKey"] == key
+        assert route["AuthorizationType"] == "JWT"
+        assert route["AuthorizerId"] == {"Ref": "JwtAuthorizer"}
+        assert route["Target"] == {"Fn::Sub": f"integrations/${{{fid}Integration}}"}
+        permission = props(tpl["Resources"][rid.replace("Route", "Permission")])
+        assert permission["FunctionName"] == {"Ref": f"{fid}Function"}
+        method, path = key.split(" ", 1)
+        signature = method + re.sub(r"\{[A-Za-z]+\}", "*", path)
+        assert sub_text(permission["SourceArn"]) == (
+            "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}"
+            f":${{HttpApi}}/$default/{signature}"
+        )
+    assert check_functions(tpl) == []
+
+
+def test_new_function_environments_match_the_settings_code(
+    tpl: Template, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typeoke_core import settings
+
+    loaders = {
+        "Session": settings.session_settings,
+        "Account": settings.account_settings,
+        "Delete": settings.common_settings,
+    }
+    for fid, loader in loaders.items():
+        variables = props(tpl["Resources"][f"{fid}Function"])["Environment"]["Variables"]
+        for name in variables:
+            monkeypatch.setenv(name, "enforce" if name == "GUARD_MODE" else "5")
+        loader()
+        for name in sorted(set(variables) - POWERTOOLS_ONLY):
+            monkeypatch.delenv(name)
+            with pytest.raises(settings.ConfigurationError, match=name):
+                loader()
+            monkeypatch.setenv(name, "enforce" if name == "GUARD_MODE" else "5")
+
+
+def test_seven_routes_seven_permissions_five_functions(tpl: Template) -> None:
+    keys = sorted(route_key(r) for r in resources(tpl, "AWS::ApiGatewayV2::Route").values())
+    assert keys == sorted(
+        [
+            "POST /v1/songs/resolve",
+            "POST /v1/sessions",
+            "POST /v1/sessions/{sessionId}/finish",
+            "GET /v1/me",
+            "GET /v1/me/plays",
+            "POST /v1/me/vouchers",
+            "DELETE /v1/me",
+        ]
+    )
+    assert len(resources(tpl, "AWS::Lambda::Permission")) == 7
+    assert len(resources(tpl, "AWS::ApiGatewayV2::Integration")) == 5
+    for checker in (check_integrations, check_routes, check_permissions, check_stage_and_cors):
+        assert checker(tpl) == []
+    # "*" appears in a permission only in place of {sessionId}.
+    stars = [
+        sub_text(props(p)["SourceArn"])
+        for p in resources(tpl, "AWS::Lambda::Permission").values()
+        if "*" in sub_text(props(p)["SourceArn"])
+    ]
+    assert [s.rsplit("$default/", 1)[1] for s in stars] == ["POST/v1/sessions/*/finish"]
+
+
+def test_timeout_rule_holds_for_all_five_functions(tpl: Template) -> None:
+    """Integration = function timeout + 2 to 3 s, never above 30 s (FN-TIMEOUT-01)."""
+    functions = resources(tpl, "AWS::Serverless::Function")
+    assert len(functions) == 5
+    expected = {"Resolve": (25, 28000), "Session": (25, 28000), "Account": (15, 18000)}
+    expected |= {"Voucher": (15, 18000), "Delete": (18, 20000)}
+    for fid, (timeout, integration_ms) in expected.items():
+        assert props(functions[f"{fid}Function"])["Timeout"] == timeout, fid
+        assert props(tpl["Resources"][f"{fid}Integration"])["TimeoutInMillis"] == integration_ms
+    assert check_integrations(tpl) == []
+
+
+def test_session_role_reads_song_items_but_writes_only_user_items(tpl: Template) -> None:
+    role = tpl["Resources"]["SessionRole"]
+    by_sid = {s["Sid"]: s for s in statements(role)}
+    assert set(by_sid) == {"Logs", "TableRead", "TableWrite", "Tracing"}
+    read, write = by_sid["TableRead"], by_sid["TableWrite"]
+    assert as_list(read["Action"]) == ["dynamodb:GetItem"]
+    assert set(write["Action"]) == {"dynamodb:PutItem", "dynamodb:UpdateItem"}
+    for statement in (read, write):
+        assert sub_text(statement["Resource"]) == TABLE_ARN_SUB
+    assert read["Condition"] == {
+        "ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["USER#*", "SONG#*"]}
+    }
+    assert write["Condition"] == {"ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["USER#*"]}}
+
+
+def test_account_role_is_read_only(tpl: Template) -> None:
+    role = tpl["Resources"]["AccountRole"]
+    by_sid = {s["Sid"]: s for s in statements(role)}
+    assert set(by_sid) == {"Logs", "Table", "Tracing"}
+    assert set(by_sid["Table"]["Action"]) == {"dynamodb:GetItem", "dynamodb:Query"}
+    assert by_sid["Table"]["Condition"] == {
+        "ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["USER#*"]}
+    }
+    for statement in statements(role):
+        assert not any("cloudwatch" in a for a in as_list(statement["Action"]))
+
+
+def test_delete_role_is_unchanged_by_the_wiring(tpl: Template) -> None:
+    by_sid = {s["Sid"]: s for s in statements(tpl["Resources"]["DeleteRole"])}
+    assert set(by_sid) == {"Logs", "TableUser", "TableVoucherUsedBy", "Cognito", "Tracing"}
+    assert set(by_sid["TableUser"]["Action"]) == {
+        "dynamodb:PutItem",
+        "dynamodb:Query",
+        "dynamodb:DeleteItem",
+        "dynamodb:BatchWriteItem",
+    }
+    voucher = by_sid["TableVoucherUsedBy"]
+    assert voucher["Action"] == "dynamodb:UpdateItem"
+    assert voucher["Condition"]["ForAllValues:StringEquals"] == {
+        "dynamodb:Attributes": ["usedBy", "PK", "SK"]
+    }
+    assert set(by_sid["Cognito"]["Action"]) == {
+        "cognito-idp:AdminUserGlobalSignOut",
+        "cognito-idp:AdminDeleteUser",
+    }
+    assert by_sid["Cognito"]["Resource"] == {"Fn::GetAtt": ["UserPool", "Arn"]}
+
+
+def test_delete_route_is_throttled_one_per_second_burst_two(tpl: Template) -> None:
+    stage = tpl["Resources"]["HttpApiStage"]
+    assert props(stage)["RouteSettings"]["DELETE /v1/me"] == {
+        "ThrottlingRateLimit": {"Ref": "DeleteRateLimit"},
+        "ThrottlingBurstLimit": {"Ref": "DeleteBurstLimit"},
+    }
+    assert "DeleteAccountRoute" in stage["DependsOn"]
+    assert tpl["Parameters"]["DeleteRateLimit"]["Default"] == 1
+    assert tpl["Parameters"]["DeleteBurstLimit"]["Default"] == 2
+
+
+def test_new_wiring_is_rejected_when_wrong(tpl: Template) -> None:
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["SessionFinishPermission"])["SourceArn"] = {
+        "Fn::Sub": PERMISSION_SUB[:-9] + "*/*/*"
+    }
+    assert check_permissions(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["DeleteIntegration"])["TimeoutInMillis"] = 18000
+    assert check_integrations(wrong) != []
+    wrong = copy.deepcopy(tpl)
+    props(wrong["Resources"]["AccountPlaysRoute"])["AuthorizationType"] = "NONE"
+    assert check_routes(wrong) != []
+
+
+@pytest.mark.parametrize("fid", ["Session", "Account", "Delete"])
+def test_new_functions_follow_the_reserved_concurrency_pattern(tpl: Template, fid: str) -> None:
+    assert tpl["Parameters"][f"{fid}ReservedConcurrency"]["Default"] == 0
+    assert tpl["Conditions"][f"Has{fid}ReservedConcurrency"] == {
+        "Fn::Not": [{"Fn::Equals": [{"Ref": f"{fid}ReservedConcurrency"}, 0]}]
+    }
+    assert props(tpl["Resources"][f"{fid}Function"])["ReservedConcurrentExecutions"] == {
+        "Fn::If": [
+            f"Has{fid}ReservedConcurrency",
+            {"Ref": f"{fid}ReservedConcurrency"},
+            {"Ref": "AWS::NoValue"},
+        ]
+    }
+    assert f"{fid}ReservedConcurrency" not in overrides("dev")
+    assert "CKV_AWS_115" not in str(tpl["Resources"][f"{fid}Function"]["Metadata"])
