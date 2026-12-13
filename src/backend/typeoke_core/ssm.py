@@ -14,9 +14,15 @@ from aws_lambda_powertools.utilities.parameters.exceptions import GetParameterEr
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
+from typeoke_core import call_budget
+
 CACHE_SECONDS = 300
-# One try, bounded: two reads must fit in the 14 s request deadline with time left for YouTube.
-CLIENT_CONFIG = Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 1})
+# One try, bounded: two reads must fit in the request deadline with time left for YouTube.
+CLIENT_CONFIG = Config(
+    connect_timeout=call_budget.CONNECT_TIMEOUT_SECONDS,
+    read_timeout=call_budget.READ_TIMEOUT_SECONDS,
+    retries={"total_max_attempts": 1},
+)
 METRIC_NAME = "SecretReadError"
 NOT_FOUND_CODE = "ParameterNotFound"
 

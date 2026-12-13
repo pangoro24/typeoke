@@ -9,34 +9,22 @@ failed attempt (A22). Any storage failure answers ``PLAN_UNAVAILABLE`` (5.3), in
 write of the failure counter, so the limit cannot be skipped by making that write fail.
 """
 
-from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Any
 
 from aws_lambda_powertools import Metrics
 from aws_lambda_powertools.metrics import MetricUnit
 
-from typeoke_core import api, db, plans, settings, ssm
+from typeoke_core import api, call_budget, db, plans, settings, ssm
 
 logger = api.logger
 metrics = Metrics(namespace="Typeoke", service="typeoke")
 
 MAX_REDEEM_ATTEMPTS = 2
-# The function times out at 6 s and the table and parameter clients wait up to 5 s per call, so
-# a call is not started with less than this left: the answer is PLAN_UNAVAILABLE, not a 502.
-MIN_REMAINING_MS = 1500
-
-
-class LambdaContext(Protocol):
-    """The part of the Lambda context this handler reads."""
-
-    def get_remaining_time_in_millis(self) -> int: ...
-
-
-def _ensure_time(remaining: Callable[[], int]) -> None:
-    """Refuse to start an external call when too little of the time budget is left (M1)."""
-    if remaining() < MIN_REMAINING_MS:
-        logger.warning("voucher_time_budget_low")
-        raise api.ApiError("PLAN_UNAVAILABLE")
+# Internal deadline of one request (FN-TIMEOUT-01): the function times out at 15 s and the
+# gateway at 18 s. No table or parameter call starts with less than its worst case left; the
+# answer is then PLAN_UNAVAILABLE (503, retryable), never a gateway timeout.
+DEADLINE_SECONDS = 14.0
+UNAVAILABLE = "PLAN_UNAVAILABLE"
 
 
 def _emit_failure() -> None:
@@ -48,8 +36,9 @@ def _audit(request: api.Request, outcome: str) -> None:
     logger.info("voucher_redeemed", outcome=outcome, at=request.now.isoformat())
 
 
-def _invalid(request: api.Request) -> api.ApiError:
+def _invalid(request: api.Request, deadline: float) -> api.ApiError:
     """Count the failed attempt (7.6) and build the one answer of every invalid code (7.5)."""
+    api.within_budget(deadline, "record_failure", UNAVAILABLE)
     db.record_voucher_failure(request.sub, request.now)
     _emit_failure()
     _audit(request, "invalid")
@@ -69,23 +58,23 @@ def _redeem(
     voucher_hash: str,
     voucher: dict[str, object] | None,
     confirm: bool,
-    remaining: Callable[[], int],
+    deadline: float,
 ) -> api.Reply:
     for attempt in range(MAX_REDEEM_ATTEMPTS):
-        _ensure_time(remaining)
+        api.within_budget(deadline, "plan", UNAVAILABLE)
         seen = db.get_plan(request.sub)
         decision = plans.redeem_decision(voucher, seen, confirm, request.now)
         if isinstance(decision, plans.RedeemInvalid):
-            raise _invalid(request)
+            raise _invalid(request, deadline)
         if isinstance(decision, plans.RedeemConfirmationRequired):
             _audit(request, "confirmation_required")
             raise api.ApiError(decision.code, **decision.fields())
-        _ensure_time(remaining)
+        api.within_budget(deadline, "redeem", UNAVAILABLE)
         outcome = db.redeem_voucher(request.sub, voucher_hash, decision, request.now, seen)
         if outcome is db.RedeemOutcome.REDEEMED:
             return _redeemed(request, seen, decision)
         if outcome is db.RedeemOutcome.VOUCHER_INVALID:
-            raise _invalid(request)
+            raise _invalid(request, deadline)
         if attempt + 1 < MAX_REDEEM_ATTEMPTS:
             logger.info("redeem_retry", attempt=attempt + 1)
     raise api.ApiError("PLAN_UNAVAILABLE")
@@ -108,15 +97,13 @@ def _redeemed(
     return api.Reply({"plan": grant.plan, "expiresAt": expires_at})
 
 
-def redeem(
-    request: api.Request, config: settings.VoucherSettings, remaining: Callable[[], int]
-) -> api.Reply:
+def redeem(request: api.Request, config: settings.VoucherSettings, deadline: float) -> api.Reply:
     """The logic of the route; storage failures are ``PLAN_UNAVAILABLE`` (5.3)."""
     if request.body is None:
         raise api.ApiError("VALIDATION_ERROR")
     try:
         code = str(request.body["code"])
-        return _guarded(request, config, code, request.body.get("confirmSwitch"), remaining)
+        return _guarded(request, config, code, request.body.get("confirmSwitch"), deadline)
     except db.StorageError:
         logger.error("voucher_storage_failed")
         raise api.ApiError("PLAN_UNAVAILABLE") from None
@@ -127,29 +114,31 @@ def _guarded(
     config: settings.VoucherSettings,
     code: str,
     confirm: object,
-    remaining: Callable[[], int],
+    deadline: float,
 ) -> api.Reply:
     # Read-then-act on purpose (accepted): parallel requests may pass the read at 4 failures and
     # add one or two extra guesses above the limit; the route throttle bounds that.
     limit = settings.limits().voucher_failed_attempts_per_day
+    api.within_budget(deadline, "failures_today", UNAVAILABLE)
     if db.voucher_failures_today(request.sub, request.now) >= limit:
         _audit(request, "attempts_exceeded")
         raise api.ApiError("VOUCHER_ATTEMPTS")
-    _ensure_time(remaining)
+    api.within_budget(deadline, "secret", UNAVAILABLE)
     key = ssm.get_required_secret(config.voucher_key_param_name).encode("utf-8")
     voucher_hash = _code_hash(code, key)
     if voucher_hash is None:
-        raise _invalid(request)
-    _ensure_time(remaining)
+        raise _invalid(request, deadline)
+    api.within_budget(deadline, "voucher", UNAVAILABLE)
     voucher = db.get_voucher(voucher_hash)
-    return _redeem(request, voucher_hash, voucher, confirm is True, remaining)
+    return _redeem(request, voucher_hash, voucher, confirm is True, deadline)
 
 
-def lambda_handler(event: dict[str, Any], context: LambdaContext) -> dict[str, Any]:
+def lambda_handler(event: dict[str, Any], context: object) -> dict[str, Any]:
     """The Lambda entrypoint."""
+    deadline = call_budget.now() + DEADLINE_SECONDS
 
     def logic(request: api.Request, config: settings.VoucherSettings) -> api.Reply:
-        return redeem(request, config, context.get_remaining_time_in_millis)
+        return redeem(request, config, deadline)
 
     return api.handle(
         event,

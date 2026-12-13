@@ -25,7 +25,7 @@ from typing import Any, cast
 from aws_lambda_powertools import Logger
 from aws_lambda_powertools.utilities.validation import SchemaValidationError, validate
 
-from typeoke_core import settings
+from typeoke_core import call_budget, settings
 from typeoke_core.models import decode_json
 
 logger = Logger()
@@ -103,6 +103,24 @@ class ApiError(Exception):
             raise ValueError("unknown rejection reason")
         self.code = code
         self.extra = dict(extra)
+
+
+def budget_refusal(step: str, code: str) -> ApiError:
+    """The controlled answer when the time left does not cover one more call (FN-TIMEOUT-01).
+
+    ``code`` is a retryable code the route already declares; ``step`` is a fixed name of the
+    call that was not started (never personal data).
+    """
+    logger.warning("call_budget_exhausted", step=step)
+    return ApiError(code)
+
+
+def within_budget(deadline: float, step: str, code: str) -> None:
+    """Return when a call started now is sure to end by ``deadline``; else raise ``code``."""
+    try:
+        call_budget.require_call_budget(deadline)
+    except call_budget.BudgetExhausted:
+        raise budget_refusal(step, code) from None
 
 
 def _expected_extra(code: str) -> frozenset[str]:

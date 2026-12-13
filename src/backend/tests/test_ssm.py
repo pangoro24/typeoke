@@ -12,7 +12,7 @@ from aws_lambda_powertools.utilities.parameters.exceptions import GetParameterEr
 from botocore.exceptions import ClientError
 from moto import mock_aws
 
-from typeoke_core import ssm
+from typeoke_core import call_budget, ssm
 
 SECRET = "fake-secret-value-0123"
 NAME = "/typeoke/test/youtube/api-key"
@@ -145,3 +145,10 @@ def test_the_client_has_explicit_timeouts_and_one_try(store: Any) -> None:
     config = DEFAULT_PROVIDERS["ssm"].client.meta.config
     assert (config.connect_timeout, config.read_timeout) == (2, 3)
     assert config.retries["total_max_attempts"] == 1
+
+
+def test_aws_retry_01_the_parameter_client_fits_the_shared_worst_case_of_a_call() -> None:
+    config: Any = ssm.CLIENT_CONFIG
+    attempts = config.retries["total_max_attempts"]
+    worst = attempts * (config.connect_timeout + config.read_timeout)
+    assert worst <= call_budget.CALL_WORST_CASE_SECONDS

@@ -5,16 +5,19 @@ One test or group per acceptance criterion 7.4 to 7.9, plus 5.3, 3.2, 12.2 and 1
 
 import io
 import json
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 
 from services.voucher import handler
+from tests import budget_clock
 from tests.test_api import CLIENT_ID, SUB, make_event
 from tests.test_db_plans import put_voucher
-from typeoke_core import db, plans, settings, ssm
+from typeoke_core import call_budget, db, plans, settings, ssm
+
+FUNCTION_TIMEOUT_SECONDS = 15  # template.yaml, voucher function
 
 KEY = "fake-voucher-key-0123456789"
 CODE = "ABCD-EFGH-JKMN-PQRS"
@@ -31,19 +34,6 @@ class Spy:
         self.voucher_reads = 0
         self.plan_reads = 0
         self.transactions = 0
-
-
-class Context:
-    """A fake Lambda context: the remaining time of each check, the last value repeating."""
-
-    def __init__(self, remaining: Sequence[int]) -> None:
-        self.remaining = list(remaining)
-        self.checks = 0
-
-    def get_remaining_time_in_millis(self) -> int:
-        value = self.remaining[min(self.checks, len(self.remaining) - 1)]
-        self.checks += 1
-        return value
 
 
 @pytest.fixture(name="spy")
@@ -89,19 +79,13 @@ def spy_fixture(
     yield spy
 
 
-AMPLE_MS = 6000
-LOW_MS = handler.MIN_REMAINING_MS - 1
-
-
 def call(
     body: object | None = None,
     sub: str = SUB,
-    context: Context | None = None,
     **extra: Any,
 ) -> tuple[int, dict[str, Any]]:
     payload = {"code": CODE} if body is None else body
-    fake = Context([AMPLE_MS]) if context is None else context
-    result = handler.lambda_handler(make_event(payload, sub=sub, **extra), fake)
+    result = handler.lambda_handler(make_event(payload, sub=sub, **extra), object())
     return result["statusCode"], json.loads(result["body"])
 
 
@@ -497,23 +481,40 @@ def test_12_2_a_redemption_writes_the_voucher_and_plan_audit_lines(
 
 @pytest.mark.parametrize(
     ("step", "reads"),
-    [(0, (0, 0, 0, 0)), (1, (1, 0, 0, 0)), (2, (1, 1, 0, 0)), (3, (1, 1, 1, 0))],
-    ids=["before-secret", "before-voucher", "before-plan", "before-transaction"],
+    [
+        (0, (0, 0, 0, 0)),
+        (1, (0, 0, 0, 0)),
+        (2, (1, 0, 0, 0)),
+        (3, (1, 1, 0, 0)),
+        (4, (1, 1, 1, 0)),
+    ],
+    ids=["before-failures", "before-secret", "before-voucher", "before-plan", "before-transaction"],
 )
-def test_5_3_too_little_time_left_answers_plan_unavailable_before_each_call(
+def test_5_3_and_fn_timeout_01_no_call_starts_when_the_budget_is_below_the_worst_case(
     spy: Spy,
     moto_client: Any,
     fixed_now: datetime,
+    monkeypatch: pytest.MonkeyPatch,
     step: int,
     reads: tuple[int, int, int, int],
 ) -> None:
     issue(moto_client, fixed_now)
-    context = Context([AMPLE_MS] * step + [LOW_MS])
-    status, body = call(context=context)
+    budget_clock.install(step, monkeypatch)
+    status, body = call()
     assert (status, body["code"]) == (503, "PLAN_UNAVAILABLE")
     assert (spy.secret_reads, spy.voucher_reads, spy.plan_reads, spy.transactions) == reads
     assert stored_plan() is None
     assert "usedBy" not in db.get_voucher(HASH)  # type: ignore[operator]
+
+
+def test_fn_timeout_01_the_budget_is_checked_before_the_failure_counter_write(
+    spy: Spy, moto_client: Any, fixed_now: datetime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An unknown code is counted after the failures, secret, voucher and plan reads.
+    budget_clock.install(4, monkeypatch)
+    status, body = call({"code": "WXYZ-WXYZ-WXYZ-WXYZ"})
+    assert (status, body["code"]) == (503, "PLAN_UNAVAILABLE")
+    assert db.voucher_failures_today(SUB, fixed_now) == 0
 
 
 def test_5_3_too_little_time_left_before_the_retry_stops_after_one_transaction(
@@ -526,18 +527,24 @@ def test_5_3_too_little_time_left_before_the_retry_stops_after_one_transaction(
         moto_client,
         lambda n: set_plan(moto_client, "pro", fixed_now + timedelta(days=9)),
     )
-    status, body = call(context=Context([AMPLE_MS] * 4 + [LOW_MS]))
+    budget_clock.install(5, monkeypatch)
+    status, body = call()
     assert (status, body["code"]) == (503, "PLAN_UNAVAILABLE")
     assert (spy.plan_reads, spy.transactions) == (1, 1)
 
 
-def test_5_3_a_normal_budget_makes_four_checks_and_none_after_the_transaction(
-    spy: Spy, moto_client: Any, fixed_now: datetime
+def test_5_3_a_normal_budget_makes_five_checks_and_none_after_the_transaction(
+    spy: Spy, moto_client: Any, fixed_now: datetime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     issue(moto_client, fixed_now)
-    context = Context([handler.MIN_REMAINING_MS])
-    assert call(context=context)[0] == 200
-    assert context.checks == 4
+    clock = budget_clock.install(None, monkeypatch)
+    assert call()[0] == 200
+    assert clock.checks == 5
+
+
+def test_fn_timeout_01_the_deadline_leaves_room_for_the_worst_case_of_a_call() -> None:
+    assert handler.DEADLINE_SECONDS < FUNCTION_TIMEOUT_SECONDS
+    assert handler.DEADLINE_SECONDS - call_budget.CALL_WORST_CASE_SECONDS >= 3
 
 
 def test_12_2_a_retry_is_logged_only_when_one_follows(

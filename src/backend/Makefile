@@ -8,11 +8,18 @@
 
 ARTIFACTS_DIR ?=
 
-.PHONY: package package-sources build-ResolveFunction build-VoucherFunction
+.PHONY: package package-sources build-ResolveFunction build-VoucherFunction \
+  build-SessionFunction build-AccountFunction build-DeleteFunction
 
 build-ResolveFunction: package
 
 build-VoucherFunction: package
+
+build-SessionFunction: package
+
+build-AccountFunction: package
+
+build-DeleteFunction: package
 
 package: package-sources
 	uv export --frozen --no-dev --no-emit-project --format requirements-txt \
