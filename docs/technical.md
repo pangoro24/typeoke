@@ -80,6 +80,64 @@ Run the same commands as the CI before pushing, on the same operating system as 
 
 CIPARITY-01 applies to the baseline spec only: Dart analysis, tests and the web build are not run locally on Linux.
 
+## Runbook
+
+Operating notes for the backend stack (`template.yaml`). `<env>` is `dev` or `prod`; names follow `<acronym>-useast1-typeoke-...-<env>`. Nothing here holds a real value: account ids, e-mail addresses and secrets are never written in this repository.
+
+### Alarms and budget
+
+All five alarms publish ALARM and OK to the alert topic (`TreatMissingData` `notBreaching`). Missing data is quiet, so a silent stack does not alarm. Every alarm description points here.
+
+| Alarm or budget | Fires when | First check | Action |
+|---|---|---|---|
+| `alrm-useast1-typeoke-bedrock-input-<env>` | Bedrock input tokens of the resolve profile above `BedrockInputTokensPerDay` in one day | Resolve function logs and the `RESOLVE_LIMIT` answers: a burst of new videos, or a retry loop | The token parameters are alarm thresholds only; they limit nothing, and raising or lowering them only changes when the alarm fires. The real levers are the per-player daily resolve counter (`RESOLVE_LIMIT`), the resolve stage throttling (`ResolveRateLimit`, `ResolveBurstLimit`) and `ResolveReservedConcurrency`; tighten them by a reviewed deployment, and fix the caller in a loop. A real, wanted burst: raise the threshold by a reviewed deployment |
+| `alrm-useast1-typeoke-bedrock-output-<env>` | Bedrock output tokens of the resolve profile above `BedrockOutputTokensPerDay` in one day | Same as above; also a model answering far longer than expected (malformed output retries) | Same as above (same levers). The metric dimension of the inference profile is confirmed in spec 003 verification; if the metric is empty there, the alarm never fires |
+| `alrm-useast1-typeoke-api-5xx-<env>` | 5 or more 5xx responses from the HTTP API in 5 minutes | Lambda errors alarm and the function logs by request id; Bedrock or SSM access errors | Fix or roll back the last deployment (redeploy the previous commit). If an upstream (YouTube, lyrics service, Bedrock) is down, wait: resolve answers `UPSTREAM_UNAVAILABLE` and does not cache it |
+| `alrm-useast1-typeoke-lambda-errors-<env>` | One or more errors or throttles in 5 minutes, summed over the five functions | Which function: the log group `/aws/lambda/fnc-useast1-typeoke-<name>-<env>`; `AccessDeniedException` on KMS or SSM points to the key policy (see below) | A permission error: fix the key policy or role in the template, never a wildcard. A throttle: check the reserved concurrency (CONC-01) and the stage throttling values |
+| `alrm-useast1-typeoke-ddb-throttle-<env>` | One or more read or write throttle events on the data table in 5 minutes | Table metrics and the hot key (a single user or voucher) | The table is on demand with a ceiling: if the ceiling is the cause, raise it by a reviewed deployment; if one key is hot, look for a client loop |
+| Budget `bdg-useast1-typeoke-monthly-<env>` | Actual cost above 80 % and above 100 % of `BudgetAmount` (e-mail straight from AWS Budgets, not through the topic) | Cost Explorer by service (the budget filter lists the project services) | 80 %: find the driver (Bedrock is first) and decide before the month ends. 100 %: tighten the resolve levers named in the Bedrock rows (daily resolve counter, `ResolveRateLimit` and `ResolveBurstLimit`, `ResolveReservedConcurrency`) by a reviewed deployment. The budget only notifies; it stops nothing, and `GuardMode` does not act on resolve spend |
+
+Checks outside the alarms:
+
+- **Alert e-mail subscription (review N1).** The SNS subscription stays `PendingConfirmation` until the owner clicks the confirmation link in the message. It must be `Confirmed` for dev and for prod at the spec 003 verification; an unconfirmed subscription receives no alarm.
+- **Backup jobs (review F2, prod).** No alarm covers failed AWS Backup jobs. Once a month, open AWS Backup, Jobs, in prod and check that the daily jobs of the last 35 days are `Completed` and that the newest recovery point is under 36 hours old (the plan runs once a day at 05:00 UTC with the default 8-hour start window, so the worst gap between two points is about 32 hours; the 36 hours depends on that window). The 35-day job scan is the real control: up to a month can pass before a failure is seen (accepted trade-off, review F2). A failed or missing job is handled as an incident: find the reason in the job message, fix it and start an on-demand backup.
+- **First prod restore test (review F1).** After the first prod deployment, restore the table from a recovery point to a new table, encrypted with the project key, and read an item. If it ends with `AccessDenied` on the key, add a separate key-policy statement for the backup role only, with `kms:DescribeKey` and `kms:CreateGrant` under `kms:GrantIsForAWSResource` `true` and `kms:CallerAccount`, and no `kms:ViaService` (AWS Backup calls the key directly, not through DynamoDB; the `kms:ViaService` condition is what refuses it). The backup role's `Encrypt`, `Decrypt` and `GenerateDataKey*` actions stay in the existing DynamoDB statements; do not widen those. Before the test, confirm that the boundary policy allows the backup role (review F3), or the restore fails for a different reason. Delete the restored table afterwards.
+
+### Creating the three SecureStrings
+
+The three parameters are created by the owner out of band, never by the template: `/typeoke/<env>/youtube/api-key`, `/typeoke/<env>/lrclib/api-key` and `/typeoke/<env>/voucher/hash-key`. They are standard-tier, encrypted with the project key, so create them after the stack exists (the key must exist) with the owner role. Put each value in a temporary file outside the repository and pass it with `file://`, so the value never reaches the shell history or the process list:
+
+```bash
+aws ssm put-parameter --name /typeoke/<env>/youtube/api-key --type SecureString \
+  --key-id alias/kms-useast1-typeoke-data-<env> --value file://<path-to-temp-file> --region us-east-1
+```
+
+Repeat for the other two names. Add `--overwrite` to replace an existing value (also needed after a key change). Write the file without a trailing newline (for example `printf %s "$VALUE" > <path-to-temp-file>`), or the newline becomes part of the secret. Delete the temporary file afterwards. The hash key is random and at least 32 bytes; it is generated locally and never printed. Changing it makes every unredeemed voucher unknown.
+
+### Dev teardown and re-creation
+
+Deleting the dev stack (`StatefulRetainPolicy` `Delete`) removes the table and schedules the key for deletion after the 7-day window. The three SecureStrings were created out of band, so they stay and become unreadable once the key is gone. After the stack is created again (a new key behind the same alias name), either put the three values again with the command above and `--overwrite`, or delete the three parameters. A new dev hash key invalidates every unredeemed dev voucher; issue new ones. Within the 7 days the deletion can still be cancelled (`kms:CancelKeyDeletion` by the deploy role, then `kms:EnableKey`, because the key stays `Disabled` after the cancel). In practice the stack that owned the alias is gone, so cancel only for a key someone needs back. Prod keeps the table and the key (`Retain`, 30-day window): do not delete the prod stack without a separate decision.
+
+### First create fails with "invalid principal"
+
+The key policy names the five function roles, the owner role and the deploy role by ARN, and KMS rejects a principal it cannot see yet. The key has `DependsOn` on the five function roles, and the owner and deploy roles must exist before the first deployment. IAM propagation can still make the first create fail with an "invalid principal" error on the key.
+
+1. Retry the same deployment once. A stack left in `ROLLBACK_COMPLETE` must be deleted first (owner action, confirm that it holds nothing): `aws cloudformation delete-stack --stack-name stk-useast1-typeoke-<env>`.
+2. If it fails again, use the fallback (L4): in the four data-plane statements that name roles (`DataPlaneDynamoDb`, `DataPlaneDynamoDbGrants`, `DataPlaneSsmFunctions`, `DataPlaneSsmOwner`; `CloudWatchAlarms` uses a service principal and stays), set `Principal` to the account root and add the condition `ArnLike` `aws:PrincipalArn` with the same role ARNs; drop the `DependsOn` on the roles. The root principal needs no existence check, but then the permission must also come from IAM, so add to each role, and in prod to the backup role as well (its managed policies carry no KMS access to this key), keeping the 2a/2b split:
+   - 2a, DynamoDB: the table actions already on the role, plus `kms:Encrypt`, `kms:Decrypt`, `kms:ReEncrypt*`, `kms:GenerateDataKey*`, `kms:DescribeKey` and `kms:CreateGrant` (with `kms:GrantIsForAWSResource` `true` on `kms:CreateGrant`), on `arn:aws:kms:us-east-1:<account-id>:key/*`, with `kms:ViaService` `dynamodb.us-east-1.amazonaws.com` and `ForAnyValue:StringEquals` `kms:ResourceAliases` = `alias/kms-useast1-typeoke-data-<env>`;
+   - 2b, SSM (resolve and voucher functions only, and the owner role with the three actions of the key policy): `kms:Decrypt` on the same resource, with `kms:ViaService` `ssm.us-east-1.amazonaws.com` and the same `ForAnyValue:StringEquals` alias condition.
+   `kms:ResourceAliases` is multi-valued, so the set operator is required. Update `tests/infra/test_template.py` with the change and run it before deploying. The administration statement keeps the deploy role and the account root.
+
+### Switching `GuardMode` from `log-only` to `enforce` (A18)
+
+`GuardMode` is a template parameter that the session start handler applies (the voucher function receives `GUARD_MODE` but does not apply it; resolve does not read it). It is the plan guard of session start only, not a resolve or Bedrock spend control. In prod it is always `enforce` (a template rule refuses a prod deployment otherwise). The `samconfig.toml` dev entry already sets `enforce`; `log-only` is an optional first-run setting that someone must choose on purpose (change the dev entry to `GuardMode=log-only` before the first dev deployment). In `log-only` a plan-guard denial is allowed and flagged (log event `guard_denied` and metric `GuardDenied`), so real traffic can be checked against the plan rules.
+
+1. In dev, read the logs of a representative period and list every `guard_denied`: each one is either a wrong rule or an expected denial.
+2. Fix the wrong rules first (plan table, allowances) and deploy.
+3. Set `GuardMode=enforce` back in the `samconfig.toml` dev entry and deploy through the pipeline (never `sam deploy --guided` with real values).
+4. Check that a free user is refused after the daily allowance and that a voucher user is not; watch the lambda errors and 5xx alarms for the next hour.
+5. Roll back by deploying the previous value only if valid users are refused; record the reason.
+
 ## Known limits
 
 - Firefox was not run for the viability check or the final measurements; the stack gate result was NOT PASS on Chrome (frame rate, resume reaction, seek detection) and was accepted by the owner (ADR 0001, deviation VIAB-01). Frame rate, key-to-paint and hidden-tab measurements stay as recorded from automated runs 1 to 6: the owner decided on 2026-12-04 that the manual run will not be done (MEASURE-MANUAL-03), so 1.3 and 1.5 are "not reliable" and 1.9 is a provisional PASS. The local branch `measure/5-12` (also on origin) holds the unmerged measurement build; deleting it needs the owner's authorization. Known limit as of 2026-12-04.

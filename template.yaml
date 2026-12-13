@@ -7,6 +7,7 @@ Description: >-
   Base layer: parameters, project KMS key, data table, function roles and log groups, Cognito user pool and app client, HTTP API with its stage, access log and JWT authorizer.
   Resolve function with its Bedrock inference profile, integration, route and permission.
   Voucher function with its integration, route and permission.
+  Session, account and delete functions with their routes. Alert topic, monthly budget and alarms.
 
 # Design: docs/architecture.md ("Resource inventory", "IAM permissions per function",
 # "Key policy and dependency order"). Names follow <acronym>-useast1-typeoke-<descriptor>-<env>.
@@ -54,12 +55,12 @@ Parameters:
     MaxValue: 10000
   StageRateLimit:
     Type: Number
-    Description: Default stage throttling, steady requests per second (dev 5; prod value reviewed before the prod deploy).
+    Description: Default throttling of each route without its own setting, steady requests per second (1; applies per route, not to the stage as a whole; prod value reviewed before the prod deploy).
     MinValue: 1
     MaxValue: 10000
   StageBurstLimit:
     Type: Number
-    Description: Default stage throttling, burst requests (dev 10; prod value reviewed before the prod deploy).
+    Description: Default throttling of each route without its own setting, burst requests (2; applies per route, not to the stage as a whole; prod value reviewed before the prod deploy).
     MinValue: 1
     MaxValue: 10000
   StatefulRetainPolicy:
@@ -136,6 +137,18 @@ Parameters:
     Default: 2
     MinValue: 1
     MaxValue: 10000
+  PlayRouteRateLimit:
+    Type: Number
+    Description: Throttling of POST /v1/sessions, POST /v1/sessions/{sessionId}/finish, GET /v1/me and GET /v1/me/plays (each route on its own), steady requests per second (1; prod value reviewed before the prod deploy).
+    Default: 1
+    MinValue: 1
+    MaxValue: 10000
+  PlayRouteBurstLimit:
+    Type: Number
+    Description: Throttling of POST /v1/sessions, POST /v1/sessions/{sessionId}/finish, GET /v1/me and GET /v1/me/plays (each route on its own), burst requests (3; prod value reviewed before the prod deploy).
+    Default: 3
+    MinValue: 1
+    MaxValue: 10000
   VoucherReservedConcurrency:
     Type: Number
     Description: >-
@@ -181,6 +194,47 @@ Parameters:
     Description: User-Agent header sent to LRCLIB (application name, version and project link; no secret).
     Default: Typeoke/0.1 (https://github.com/pangoro24/typeoke)
     AllowedPattern: '^[ -~]{3,200}$'
+  AlertEmail:
+    Type: String
+    Description: >-
+      Address that receives the alarm and budget e-mails. No default and never stored in the
+      repository: the deployment passes it from a GitHub environment secret (spec 003).
+    NoEcho: true
+    AllowedPattern: '^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$'
+    ConstraintDescription: Must be an e-mail address.
+  BudgetAmount:
+    Type: Number
+    Description: Monthly budget in USD (dev 10; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 100000
+  BedrockInputTokensPerDay:
+    Type: Number
+    Description: Alarm threshold, Bedrock input tokens per day (dev 100000; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 1000000000
+  BedrockOutputTokensPerDay:
+    Type: Number
+    Description: Alarm threshold, Bedrock output tokens per day (dev 20000; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 1000000000
+  TableMaxReadRequestUnits:
+    Type: Number
+    Description: On-demand ceiling of the data table, read request units per second (dev 200; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 40000
+  TableMaxWriteRequestUnits:
+    Type: Number
+    Description: On-demand ceiling of the data table, write request units per second (dev 1000; prod value reviewed before the prod deploy).
+    MinValue: 1
+    MaxValue: 40000
+  ProdCostLimitsReviewed:
+    Type: String
+    Description: >-
+      Prod deploy blocker 10: the owner sets yes only after reviewing the prod values of BudgetAmount,
+      the two Bedrock token thresholds, the throttling values and the table ceilings. The template Rules
+      refuse a prod deployment while it is no. Not used outside the Rules.
+    AllowedValues: ["no", "yes"]
+    Default: "no"
 
 Rules:
   ProdSettings:
@@ -202,6 +256,11 @@ Rules:
         AssertDescription: Prod needs a reserved concurrency for the account function (CONC-01 blocker).
       - Assert: !Not [!Equals [!Ref DeleteReservedConcurrency, 0]]
         AssertDescription: Prod needs a reserved concurrency for the delete function (CONC-01 blocker).
+      # Prod deploy blocker 10 (E3): the prod cost limits start as the dev values and the owner
+      # reviews them (budget, Bedrock token thresholds, throttling, table ceilings). A reviewed
+      # value of any size passes: the assertion only needs the written confirmation.
+      - Assert: !Equals [!Ref ProdCostLimitsReviewed, "yes"]
+        AssertDescription: Prod cost limits (BudgetAmount, Bedrock token thresholds, throttling, table ceilings) must be reviewed first (blocker 10).
       # Log-only is for the first deployment of the guard; prod always enforces.
       - Assert: !Equals [!Ref GuardMode, enforce]
         AssertDescription: Prod enforces the plan guard (GuardMode must be enforce).
@@ -527,8 +586,9 @@ Resources:
   # Principals are built by !Sub from fixed role names. KMS rejects a principal that does not
   # exist yet, so the key depends on the five roles; the deploy and owner roles must exist
   # before the first deployment. If a first create fails with "invalid principal" (IAM
-  # propagation), retry once. The prod backup role joins statement DataPlaneDynamoDb through
-  # Fn::If IsProd and GetAtt in task 6.2.
+  # propagation), retry once. The prod backup role joins the two DynamoDB statements through
+  # Fn::If IsProd and GetAtt (one direction: BackupRole never refers to the key, so there is
+  # no cycle, and in dev the principal is removed with the role).
   DataKey:
     Type: AWS::KMS::Key
     DeletionPolicy: !Ref StatefulRetainPolicy
@@ -587,6 +647,7 @@ Resources:
                 - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-voucher-${Env}
                 - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-delete-${Env}
                 - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${OwnerRoleName}
+                - !If [IsProd, !GetAtt BackupRole.Arn, !Ref AWS::NoValue]
             Action:
               - kms:Encrypt
               - kms:Decrypt
@@ -608,6 +669,7 @@ Resources:
                 - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-voucher-${Env}
                 - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/iamr-useast1-typeoke-delete-${Env}
                 - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${OwnerRoleName}
+                - !If [IsProd, !GetAtt BackupRole.Arn, !Ref AWS::NoValue]
             Action: kms:CreateGrant
             Resource: "*"
             Condition:
@@ -679,8 +741,8 @@ Resources:
           KeyType: RANGE
       BillingMode: PAY_PER_REQUEST
       OnDemandThroughput:
-        MaxReadRequestUnits: 200
-        MaxWriteRequestUnits: 1000
+        MaxReadRequestUnits: !Ref TableMaxReadRequestUnits
+        MaxWriteRequestUnits: !Ref TableMaxWriteRequestUnits
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
         RecoveryPeriodInDays: 35
@@ -790,8 +852,11 @@ Resources:
         MaxAge: 600
 
   # Tags of the API and the stage come from stack tag propagation (check in the first changeset).
-  # Route throttling (resolve, vouchers, DELETE /v1/me: dev 1/2) is added with those routes in
-  # RouteSettings; each key must equal its route key exactly (for example "POST /v1/songs/resolve").
+  # HTTP API throttling applies per route; there is no aggregate limit for the stage (THROTTLE-01).
+  # DefaultRouteSettings is the limit of each route without its own entry (1/2); RouteSettings
+  # overrides it: the four play and account routes 1/3, resolve, vouchers and DELETE /v1/me 1/2.
+  # Seven routes at 1 request per second each: about 7 requests per second in total.
+  # Each RouteSettings key must equal its route key exactly (for example "POST /v1/songs/resolve").
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     # RouteSettings name routes that must exist first.
@@ -799,6 +864,10 @@ Resources:
       - ResolveRoute
       - VoucherRoute
       - DeleteAccountRoute
+      - SessionStartRoute
+      - SessionFinishRoute
+      - AccountMeRoute
+      - AccountPlaysRoute
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
@@ -817,6 +886,18 @@ Resources:
         DELETE /v1/me:
           ThrottlingRateLimit: !Ref DeleteRateLimit
           ThrottlingBurstLimit: !Ref DeleteBurstLimit
+        POST /v1/sessions:
+          ThrottlingRateLimit: !Ref PlayRouteRateLimit
+          ThrottlingBurstLimit: !Ref PlayRouteBurstLimit
+        POST /v1/sessions/{sessionId}/finish:
+          ThrottlingRateLimit: !Ref PlayRouteRateLimit
+          ThrottlingBurstLimit: !Ref PlayRouteBurstLimit
+        GET /v1/me:
+          ThrottlingRateLimit: !Ref PlayRouteRateLimit
+          ThrottlingBurstLimit: !Ref PlayRouteBurstLimit
+        GET /v1/me/plays:
+          ThrottlingRateLimit: !Ref PlayRouteRateLimit
+          ThrottlingBurstLimit: !Ref PlayRouteBurstLimit
       AccessLogSettings:
         DestinationArn: !GetAtt ApiAccessLogGroup.Arn
         Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLatency":"$context.responseLatency","integrationStatus":"$context.integrationStatus","integrationError":"$context.integrationErrorMessage","errorType":"$context.error.responseType"}'
@@ -1232,6 +1313,430 @@ Resources:
       FunctionName: !Ref DeleteFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/DELETE/v1/me
+
+  # ---------------------------------------------------------------- prod-only backup (task 6.2)
+  # AWS Backup of the table, daily, 35 days (DDB-10). Nothing here exists in dev. BackupRole
+  # refers to no stateful resource; the key policy names it by GetAtt under IsProd (one direction).
+  BackupRole:
+    Type: AWS::IAM::Role
+    Condition: IsProd
+    Properties:
+      RoleName: !Sub iamr-useast1-typeoke-backup-${Env}
+      Description: AWS Backup service role for the data table backup and restore.
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BoundaryPolicyName}
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: backup.amazonaws.com
+            Action: sts:AssumeRole
+
+  BackupVault:
+    Type: AWS::Backup::BackupVault
+    Condition: IsProd
+    DeletionPolicy: !Ref StatefulRetainPolicy
+    UpdateReplacePolicy: !Ref StatefulRetainPolicy
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_166
+            comment: "Design (docs/architecture.md, Backup vault): default aws/backup key; the source table is already encrypted with the project CMK"
+    Properties:
+      BackupVaultName: !Sub bkv-useast1-typeoke-data-${Env}
+      BackupVaultTags:
+        team-owner: nube-segura
+        project-name: typeoke
+        app-name: typeoke-backend
+        repo-name: typeoke
+        env-type: !Ref Env
+
+  BackupPlan:
+    Type: AWS::Backup::BackupPlan
+    Condition: IsProd
+    Properties:
+      BackupPlan:
+        BackupPlanName: !Sub bkp-useast1-typeoke-data-${Env}
+        BackupPlanRule:
+          - RuleName: daily-35-days
+            TargetBackupVault: !Ref BackupVault
+            ScheduleExpression: cron(0 5 * * ? *)
+            Lifecycle:
+              DeleteAfterDays: 35
+      BackupPlanTags:
+        team-owner: nube-segura
+        project-name: typeoke
+        app-name: typeoke-backend
+        repo-name: typeoke
+        env-type: !Ref Env
+
+  BackupSelection:
+    Type: AWS::Backup::BackupSelection
+    Condition: IsProd
+    Properties:
+      BackupPlanId: !Ref BackupPlan
+      BackupSelection:
+        SelectionName: !Sub bkp-useast1-typeoke-data-${Env}
+        IamRoleArn: !GetAtt BackupRole.Arn
+        Resources:
+          - !GetAtt DataTable.Arn
+
+  # ---------------------------------------------------------------- alert topic (task 6.1)
+  # The topic is encrypted with the project CMK (aws/sns cannot be used by CloudWatch); the key
+  # policy statement CloudWatchAlarms lets CloudWatch generate data keys and decrypt. Roles never
+  # refer to the topic, so there is no cycle. The e-mail address comes only from AlertEmail.
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub sns-useast1-typeoke-alerts-${Env}
+      DisplayName: !Sub Typeoke alerts ${Env}
+      KmsMasterKeyId: !GetAtt DataKey.Arn
+
+  AlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlertTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal:
+              AWS: "*"
+            Action: [sns:Publish, sns:Subscribe]
+            Resource: !Ref AlertTopic
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          - Sid: AllowCloudWatchAlarms
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:alrm-useast1-typeoke-*-${Env}
+
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ---------------------------------------------------------------- monthly budget (task 6.1)
+  # Filtered by service until the project-name cost allocation tag is active (D3, G11); in the
+  # shared dev account it also counts other workloads of those services. The service names are
+  # NOT VERIFIED against Cost Explorer (spec 003 preflight; AWS Backup and AWS X-Ray are the
+  # prod-only names and are checked there too). Notifications go to the e-mail
+  # address directly (no SNS), so the budget needs no key access.
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      ResourceTags:
+        - Key: team-owner
+          Value: nube-segura
+        - Key: project-name
+          Value: typeoke
+        - Key: app-name
+          Value: typeoke-backend
+        - Key: repo-name
+          Value: typeoke
+        - Key: env-type
+          Value: !Ref Env
+      Budget:
+        BudgetName: !Sub bdg-useast1-typeoke-monthly-${Env}
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref BudgetAmount
+          Unit: USD
+        FilterExpression:
+          Dimensions:
+            Key: SERVICE
+            Values: !If
+              - IsProd
+              - - Amazon Bedrock
+                - AWS Lambda
+                - Amazon API Gateway
+                - Amazon DynamoDB
+                - AWS Key Management Service
+                - AmazonCloudWatch
+                - Amazon Simple Notification Service
+                - Amazon Cognito
+                - AWS Backup
+                - AWS X-Ray
+              - - Amazon Bedrock
+                - AWS Lambda
+                - Amazon API Gateway
+                - Amazon DynamoDB
+                - AWS Key Management Service
+                - AmazonCloudWatch
+                - Amazon Simple Notification Service
+                - Amazon Cognito
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+  # ---------------------------------------------------------------- alarms (task 6.1)
+  # Every alarm: TreatMissingData notBreaching, ALARM and OK actions to the alert topic.
+  # Bedrock token metrics: the ModelId dimension of an application inference profile is NOT
+  # VERIFIED (spec 003 preflight); if the metric appears under another dimension, change it there.
+  BedrockInputTokensAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub alrm-useast1-typeoke-bedrock-input-${Env}
+      AlarmDescription: "Bedrock input tokens per day of the resolve profile above the daily limit. Runbook: docs/technical.md, Runbook."
+      Namespace: AWS/Bedrock
+      MetricName: InputTokenCount
+      Dimensions:
+        - Name: ModelId
+          Value: !GetAtt ResolveInferenceProfile.InferenceProfileId
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: !Ref BedrockInputTokensPerDay
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+
+  BedrockOutputTokensAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub alrm-useast1-typeoke-bedrock-output-${Env}
+      AlarmDescription: "Bedrock output tokens per day of the resolve profile above the daily limit. Runbook: docs/technical.md, Runbook."
+      Namespace: AWS/Bedrock
+      MetricName: OutputTokenCount
+      Dimensions:
+        - Name: ModelId
+          Value: !GetAtt ResolveInferenceProfile.InferenceProfileId
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: !Ref BedrockOutputTokensPerDay
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+
+  ApiServerErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub alrm-useast1-typeoke-api-5xx-${Env}
+      AlarmDescription: "Server errors (5xx) returned by the HTTP API. Runbook: docs/technical.md, Runbook."
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApi
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+
+  # Metric math over ten metrics: errors and throttles of the five functions, summed.
+  LambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub alrm-useast1-typeoke-lambda-errors-${Env}
+      AlarmDescription: "Errors and throttles of the five functions (resolve, session, account, voucher, delete). Runbook: docs/technical.md, Runbook."
+      Metrics:
+        - Id: total
+          Expression: SUM(METRICS())
+          Label: Errors and throttles of the five functions
+          ReturnData: true
+        - Id: eresolve
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref ResolveFunction
+            Period: 300
+            Stat: Sum
+        - Id: esession
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref SessionFunction
+            Period: 300
+            Stat: Sum
+        - Id: eaccount
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref AccountFunction
+            Period: 300
+            Stat: Sum
+        - Id: evoucher
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref VoucherFunction
+            Period: 300
+            Stat: Sum
+        - Id: edelete
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref DeleteFunction
+            Period: 300
+            Stat: Sum
+        - Id: tresolve
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Throttles
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref ResolveFunction
+            Period: 300
+            Stat: Sum
+        - Id: tsession
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Throttles
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref SessionFunction
+            Period: 300
+            Stat: Sum
+        - Id: taccount
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Throttles
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref AccountFunction
+            Period: 300
+            Stat: Sum
+        - Id: tvoucher
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Throttles
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref VoucherFunction
+            Period: 300
+            Stat: Sum
+        - Id: tdelete
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Throttles
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref DeleteFunction
+            Period: 300
+            Stat: Sum
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
+
+  DynamoDbThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub alrm-useast1-typeoke-ddb-throttle-${Env}
+      AlarmDescription: "Read and write throttle events of the data table. Runbook: docs/technical.md, Runbook."
+      Metrics:
+        - Id: total
+          Expression: SUM(METRICS())
+          Label: Read and write throttle events
+          ReturnData: true
+        - Id: readthrottle
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/DynamoDB
+              MetricName: ReadThrottleEvents
+              Dimensions:
+                - Name: TableName
+                  Value: !Ref DataTable
+            Period: 300
+            Stat: Sum
+        - Id: writethrottle
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/DynamoDB
+              MetricName: WriteThrottleEvents
+              Dimensions:
+                - Name: TableName
+                  Value: !Ref DataTable
+            Period: 300
+            Stat: Sum
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertTopic
+      OKActions:
+        - !Ref AlertTopic
 
 Outputs:
   UserPoolId:

@@ -15,6 +15,7 @@ fails if a type is absent without being listed in ``PENDING_TYPES`` with the tas
 """
 
 import copy
+import fnmatch
 import json
 import os
 import re
@@ -1340,8 +1341,14 @@ def tags(env: str) -> dict[str, str]:
 
 # Parameters without a default that the deployment supplies and samconfig does not hold.
 EXTERNAL = {
-    "dev": {"BoundaryPolicyName", "DeployRoleName", "OwnerRoleName"},
-    "prod": {"BoundaryPolicyName", "DeployRoleName", "OwnerRoleName", "CorsAllowedOrigins"},
+    "dev": {"BoundaryPolicyName", "DeployRoleName", "OwnerRoleName", "AlertEmail"},
+    "prod": {
+        "BoundaryPolicyName",
+        "DeployRoleName",
+        "OwnerRoleName",
+        "CorsAllowedOrigins",
+        "AlertEmail",
+    },
 }
 
 
@@ -1393,8 +1400,11 @@ def test_samconfig_agrees_with_template(tpl: Template, env: str) -> None:
     full |= {name: "" for name in EXTERNAL[env] if name not in full}
     # CONC-01: prod stays blocked by the Rules until samconfig sets a reserved concurrency.
     blocked = env == "prod" and "ResolveReservedConcurrency" not in values
-    expected = [f"ProdSettings: {m}" for m in CONC_01_MESSAGES]
-    assert evaluate_rules(tpl, full) == (expected if blocked else [])
+    expected = [f"ProdSettings: {m}" for m in CONC_01_MESSAGES] if blocked else []
+    # Blocker 10: prod stays refused until the owner writes ProdCostLimitsReviewed=yes.
+    if env == "prod" and full["ProdCostLimitsReviewed"] != "yes":
+        expected.append(f"ProdSettings: {COST_REVIEW_MESSAGE}")
+    assert evaluate_rules(tpl, full) == expected
 
 
 CONC_01_MESSAGE = "Prod needs a reserved concurrency for the resolve function (CONC-01 blocker)."
@@ -1409,6 +1419,10 @@ CONC_01_MESSAGES = [
         for name in ("session", "account", "delete")
     ),
 ]
+COST_REVIEW_MESSAGE = (
+    "Prod cost limits (BudgetAmount, Bedrock token thresholds, throttling, table ceilings) "
+    "must be reviewed first (blocker 10)."
+)
 GUARD_MESSAGE = "Prod enforces the plan guard (GuardMode must be enforce)."
 
 
@@ -1416,11 +1430,17 @@ def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> No
     prod = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
     prod |= overrides("prod") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
     prod |= {"OwnerRoleName": "", "CorsAllowedOrigins": ""}
-    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in CONC_01_MESSAGES]
+    cost = [COST_REVIEW_MESSAGE]
+    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in CONC_01_MESSAGES + cost]
     for count, name in enumerate(("Resolve", "Voucher", "Session", "Account", "Delete"), start=1):
         prod[f"{name}ReservedConcurrency"] = "10"
-        remaining = CONC_01_MESSAGES[count:]
+        remaining = CONC_01_MESSAGES[count:] + cost
         assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in remaining]
+    # Blocker 10 accepts any reviewed value once the owner confirms it.
+    prod["BudgetAmount"] = "250"
+    assert evaluate_rules(tpl, prod) == [f"ProdSettings: {COST_REVIEW_MESSAGE}"]
+    prod["ProdCostLimitsReviewed"] = "yes"
+    assert evaluate_rules(tpl, prod) == []
     prod["GuardMode"] = "log-only"
     assert evaluate_rules(tpl, prod) == [f"ProdSettings: {GUARD_MESSAGE}"]
     dev = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
@@ -2184,6 +2204,87 @@ def test_delete_route_is_throttled_one_per_second_burst_two(tpl: Template) -> No
     assert tpl["Parameters"]["DeleteBurstLimit"]["Default"] == 2
 
 
+PLAY_ROUTE_KEYS = (
+    "POST /v1/sessions",
+    "POST /v1/sessions/{sessionId}/finish",
+    "GET /v1/me",
+    "GET /v1/me/plays",
+)
+
+
+def effective_route_limits(tpl: Template, env: str) -> dict[str, tuple[int, int]]:
+    """Rate and burst of every route of the API for one environment (THROTTLE-01).
+
+    HTTP API throttling is per route: a route without its own RouteSettings entry gets the
+    DefaultRouteSettings values; there is no aggregate limit for the stage.
+    """
+    values = {
+        name: definition["Default"]
+        for name, definition in tpl["Parameters"].items()
+        if "Default" in definition
+    }
+    values.update({k: int(v) if v.isdigit() else v for k, v in overrides(env).items()})
+
+    def resolve(node: Any) -> int:
+        return int(values[node["Ref"]]) if isinstance(node, dict) else int(node)
+
+    stage = props(tpl["Resources"]["HttpApiStage"])
+    default = stage["DefaultRouteSettings"]
+    settings = stage.get("RouteSettings", {})
+    limits: dict[str, tuple[int, int]] = {}
+    for route in resources(tpl, "AWS::ApiGatewayV2::Route").values():
+        entry = settings.get(route_key(route), default)
+        limits[route_key(route)] = (
+            resolve(entry["ThrottlingRateLimit"]),
+            resolve(entry["ThrottlingBurstLimit"]),
+        )
+    return limits
+
+
+def test_every_route_has_an_explicit_or_default_limit(tpl: Template) -> None:
+    stage = props(tpl["Resources"]["HttpApiStage"])
+    assert {"ThrottlingRateLimit", "ThrottlingBurstLimit"} <= set(stage["DefaultRouteSettings"])
+    routes = {route_key(r) for r in resources(tpl, "AWS::ApiGatewayV2::Route").values()}
+    assert routes
+    assert set(stage["RouteSettings"]) <= routes
+    for env in ("dev", "prod"):
+        limits = effective_route_limits(tpl, env)
+        assert set(limits) == routes
+        assert all(rate >= 1 and burst >= rate for rate, burst in limits.values()), env
+
+
+def test_play_and_account_routes_have_their_own_override(tpl: Template) -> None:
+    settings = props(tpl["Resources"]["HttpApiStage"])["RouteSettings"]
+    for key in PLAY_ROUTE_KEYS:
+        assert settings[key] == {
+            "ThrottlingRateLimit": {"Ref": "PlayRouteRateLimit"},
+            "ThrottlingBurstLimit": {"Ref": "PlayRouteBurstLimit"},
+        }, key
+    stage = tpl["Resources"]["HttpApiStage"]
+    for route in ("SessionStartRoute", "SessionFinishRoute", "AccountMeRoute", "AccountPlaysRoute"):
+        assert route in stage["DependsOn"]
+
+
+def test_route_throttling_values_per_environment_and_aggregate(tpl: Template) -> None:
+    for env in ("dev", "prod"):
+        values = overrides(env)
+        assert (values["StageRateLimit"], values["StageBurstLimit"]) == ("1", "2"), env
+        assert (values["PlayRouteRateLimit"], values["PlayRouteBurstLimit"]) == ("1", "3"), env
+        limits = effective_route_limits(tpl, env)
+        for key in PLAY_ROUTE_KEYS:
+            assert limits[key] == (1, 3), (env, key)
+        for key in ("POST /v1/songs/resolve", "POST /v1/me/vouchers", "DELETE /v1/me"):
+            assert limits[key] == (1, 2), (env, key)
+    # Aggregate of the steady rates of all routes (dev): seven routes, about 7 requests/s.
+    assert sum(rate for rate, _ in effective_route_limits(tpl, "dev").values()) <= 7
+
+
+def test_stage_text_does_not_claim_an_aggregate_limit(tpl: Template) -> None:
+    for name in ("StageRateLimit", "StageBurstLimit"):
+        description = tpl["Parameters"][name]["Description"]
+        assert "per route" in description and "not to the stage as a whole" in description
+
+
 def test_new_wiring_is_rejected_when_wrong(tpl: Template) -> None:
     wrong = copy.deepcopy(tpl)
     props(wrong["Resources"]["SessionFinishPermission"])["SourceArn"] = {
@@ -2213,3 +2314,452 @@ def test_new_functions_follow_the_reserved_concurrency_pattern(tpl: Template, fi
     }
     assert f"{fid}ReservedConcurrency" not in overrides("dev")
     assert "CKV_AWS_115" not in str(tpl["Resources"][f"{fid}Function"]["Metadata"])
+
+
+# ---------------------------------------------------------------- alerts (task 6.1)
+
+ALARM_NAMES = {
+    "BedrockInputTokensAlarm": "bedrock-input",
+    "BedrockOutputTokensAlarm": "bedrock-output",
+    "ApiServerErrorAlarm": "api-5xx",
+    "LambdaErrorsAlarm": "lambda-errors",
+    "DynamoDbThrottleAlarm": "ddb-throttle",
+}
+EMAIL_LITERAL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}")
+TOPIC = {"Ref": "AlertTopic"}
+ALARM_CONDITION = {
+    "StringEquals": {"aws:SourceAccount": {"Ref": "AWS::AccountId"}},
+    "ArnLike": {
+        "aws:SourceArn": {
+            "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}"
+            ":alarm:alrm-useast1-typeoke-*-${Env}"
+        }
+    },
+}
+
+
+def check_alerts(tpl: Template) -> list[str]:
+    """Alarms, topic, topic policy, subscription and budget of task 6.1; returns problems."""
+    problems: list[str] = []
+    alarms = resources(tpl, "AWS::CloudWatch::Alarm")
+    if set(alarms) != set(ALARM_NAMES):
+        problems.append(f"alarms must be {sorted(ALARM_NAMES)}, found {sorted(alarms)}")
+    for aid, alarm in alarms.items():
+        p = props(alarm)
+        if p.get("TreatMissingData") != "notBreaching":
+            problems.append(f"{aid}: TreatMissingData must be notBreaching")
+        for field in ("AlarmActions", "OKActions"):
+            if p.get(field) != [TOPIC]:
+                problems.append(f"{aid}: {field} must be only the alert topic")
+        expected = f"alrm-useast1-typeoke-{ALARM_NAMES.get(aid, '?')}-${{Env}}"
+        if p.get("AlarmName") != {"Fn::Sub": expected}:
+            problems.append(f"{aid}: AlarmName must be {expected}")
+    topic = tpl["Resources"].get("AlertTopic", {})
+    topic_props = props(topic)
+    if topic_props.get("KmsMasterKeyId") != {"Fn::GetAtt": ["DataKey", "Arn"]}:
+        problems.append("AlertTopic: KmsMasterKeyId must be the project CMK")
+    if topic_props.get("TopicName") != {"Fn::Sub": "sns-useast1-typeoke-alerts-${Env}"}:
+        problems.append("AlertTopic: wrong name")
+    policy = props(tpl["Resources"].get("AlertTopicPolicy", {}))
+    if policy.get("Topics") != [TOPIC]:
+        problems.append("AlertTopicPolicy: must attach to the alert topic only")
+    deny = allow = 0
+    for st in policy.get("PolicyDocument", {}).get("Statement", []):
+        principal = st.get("Principal")
+        if st["Effect"] == "Deny":
+            insecure = st.get("Condition") == {"Bool": {"aws:SecureTransport": "false"}}
+            deny += 1 if insecure and principal == {"AWS": "*"} else 0
+        elif principal == {"Service": "cloudwatch.amazonaws.com"}:
+            if st.get("Action") == "sns:Publish" and st.get("Condition") == ALARM_CONDITION:
+                allow += 1
+            if st.get("Resource") != TOPIC:
+                problems.append("AlertTopicPolicy: Allow must name the topic")
+        else:
+            problems.append(f"AlertTopicPolicy: unexpected Allow {st.get('Sid')}")
+    if (deny, allow) != (1, 1):
+        problems.append(
+            f"AlertTopicPolicy: need one TLS deny and one CloudWatch allow {deny, allow}"
+        )
+    if '"*"' in json.dumps(
+        [s for s in policy.get("PolicyDocument", {}).get("Statement", []) if s["Effect"] == "Allow"]
+    ):
+        problems.append("AlertTopicPolicy: an Allow uses *")
+    sub = props(tpl["Resources"].get("AlertSubscription", {}))
+    expected_sub = {"TopicArn": TOPIC, "Protocol": "email", "Endpoint": {"Ref": "AlertEmail"}}
+    if sub != expected_sub:
+        problems.append("AlertSubscription: must be an e-mail subscription to AlertEmail")
+    return problems
+
+
+def test_alerts_are_correct_in_the_real_template(tpl: Template) -> None:
+    assert check_alerts(tpl) == []
+
+
+def test_five_alarms_with_both_actions_on_the_topic(tpl: Template) -> None:
+    alarms = resources(tpl, "AWS::CloudWatch::Alarm")
+    assert len(alarms) == 5
+    for alarm in alarms.values():
+        p = props(alarm)
+        assert p["AlarmActions"] == [TOPIC]
+        assert p["OKActions"] == [TOPIC]
+        assert p["TreatMissingData"] == "notBreaching"
+
+
+def test_every_alarm_description_points_to_the_runbook(tpl: Template) -> None:
+    for alarm in resources(tpl, "AWS::CloudWatch::Alarm").values():
+        assert "Runbook: docs/technical.md, Runbook" in props(alarm)["AlarmDescription"]
+
+
+def test_every_alarm_and_the_budget_appear_in_the_runbook_table(tpl: Template) -> None:
+    text = (ROOT / "docs" / "technical.md").read_text(encoding="utf-8")
+    runbook = text.split("\n## Runbook\n", 1)[1].split("\n## ", 1)[0]
+    names = [
+        sub_text(props(alarm)["AlarmName"]).replace("${Env}", "<env>")
+        for alarm in resources(tpl, "AWS::CloudWatch::Alarm").values()
+    ]
+    budget = next(iter(resources(tpl, "AWS::Budgets::Budget").values()))
+    names.append(sub_text(props(budget)["Budget"]["BudgetName"]).replace("${Env}", "<env>"))
+    assert len(names) == 6
+    for name in names:
+        assert f"`{name}`" in runbook, name
+
+
+def test_alarm_metrics_cover_the_five_functions_table_api_and_profile(tpl: Template) -> None:
+    alarms = {k: props(v) for k, v in resources(tpl, "AWS::CloudWatch::Alarm").items()}
+    lam = alarms["LambdaErrorsAlarm"]["Metrics"]
+    queries = [m for m in lam if "MetricStat" in m]
+    assert len(queries) == 10
+    assert next(m for m in lam if "Expression" in m)["Expression"] == "SUM(METRICS())"
+    assert [m["Id"] for m in lam if m.get("ReturnData") is True] == ["total"]
+    seen = {
+        (
+            m["MetricStat"]["Metric"]["MetricName"],
+            m["MetricStat"]["Metric"]["Dimensions"][0]["Value"]["Ref"],
+        )
+        for m in queries
+    }
+    expected = {
+        (metric, f"{name}Function")
+        for metric in ("Errors", "Throttles")
+        for name in ("Resolve", "Session", "Account", "Voucher", "Delete")
+    }
+    assert seen == expected
+    ddb = {
+        m["MetricStat"]["Metric"]["MetricName"]
+        for m in alarms["DynamoDbThrottleAlarm"]["Metrics"]
+        if "MetricStat" in m
+    }
+    assert ddb == {"ReadThrottleEvents", "WriteThrottleEvents"}
+    api = alarms["ApiServerErrorAlarm"]
+    assert api["MetricName"] == "5xx"
+    assert api["Dimensions"] == [{"Name": "ApiId", "Value": {"Ref": "HttpApi"}}]
+    for alarm_id, parameter in (
+        ("BedrockInputTokensAlarm", "BedrockInputTokensPerDay"),
+        ("BedrockOutputTokensAlarm", "BedrockOutputTokensPerDay"),
+    ):
+        assert alarms[alarm_id]["Threshold"] == {"Ref": parameter}
+        assert alarms[alarm_id]["Period"] == 86400
+        assert alarms[alarm_id]["Namespace"] == "AWS/Bedrock"
+
+
+def test_alert_topic_is_encrypted_with_the_cmk_and_tls_only(tpl: Template) -> None:
+    topic = props(tpl["Resources"]["AlertTopic"])
+    assert topic["KmsMasterKeyId"] == {"Fn::GetAtt": ["DataKey", "Arn"]}
+    statements_ = props(tpl["Resources"]["AlertTopicPolicy"])["PolicyDocument"]["Statement"]
+    denies = [s for s in statements_ if s["Effect"] == "Deny"]
+    assert len(denies) == 1
+    assert denies[0]["Condition"] == {"Bool": {"aws:SecureTransport": "false"}}
+    allows = [s for s in statements_ if s["Effect"] == "Allow"]
+    assert [s["Principal"] for s in allows] == [{"Service": "cloudwatch.amazonaws.com"}]
+    assert allows[0]["Condition"] == ALARM_CONDITION
+    assert '"*"' not in json.dumps(allows)
+    # The key policy lets CloudWatch use the key for the topic, bounded by the account.
+    key_statements = props(tpl["Resources"]["DataKey"])["KeyPolicy"]["Statement"]
+    cloudwatch = [
+        s for s in key_statements if s["Principal"] == {"Service": "cloudwatch.amazonaws.com"}
+    ]
+    assert len(cloudwatch) == 1
+    assert sorted(cloudwatch[0]["Action"]) == ["kms:Decrypt", "kms:GenerateDataKey*"]
+    assert check_key(tpl) == []
+    # The roles never refer to the topic (no cycle through the key).
+    assert not any("AlertTopic" in refs(tpl["Resources"][r]) for r in FUNCTION_ROLE_IDS)
+
+
+def test_alert_email_is_a_noecho_parameter_without_default_and_no_literal_exists(
+    tpl: Template,
+) -> None:
+    parameter = tpl["Parameters"]["AlertEmail"]
+    assert parameter["NoEcho"] is True
+    assert "Default" not in parameter
+    pattern = re.compile(parameter["AllowedPattern"])
+    assert pattern.search("name" + "@" + "mail.test")
+    assert not pattern.search("not-an-email")
+    assert not pattern.search("a@b")
+    assert "AlertEmail" not in overrides("dev")
+    assert "AlertEmail" not in overrides("prod")
+    for path in (TEMPLATE_PATH, SAMCONFIG_PATH):
+        assert EMAIL_LITERAL.findall(path.read_text(encoding="utf-8")) == [], path.name
+    only_alerts = {rid for rid, res in tpl["Resources"].items() if "AlertEmail" in refs(res)}
+    assert only_alerts == {"AlertSubscription", "MonthlyBudget"}
+
+
+def test_budget_notifies_at_80_and_100_percent_of_actual_cost(tpl: Template) -> None:
+    budget = props(tpl["Resources"]["MonthlyBudget"])
+    data = budget["Budget"]
+    assert data["BudgetName"] == {"Fn::Sub": "bdg-useast1-typeoke-monthly-${Env}"}
+    assert data["BudgetType"] == "COST"
+    assert data["TimeUnit"] == "MONTHLY"
+    assert data["BudgetLimit"] == {"Amount": {"Ref": "BudgetAmount"}, "Unit": "USD"}
+    notifications = budget["NotificationsWithSubscribers"]
+    assert [n["Notification"]["Threshold"] for n in notifications] == [80, 100]
+    for n in notifications:
+        assert n["Notification"]["NotificationType"] == "ACTUAL"
+        assert n["Notification"]["ThresholdType"] == "PERCENTAGE"
+        assert n["Subscribers"] == [{"SubscriptionType": "EMAIL", "Address": {"Ref": "AlertEmail"}}]
+    dimension = data["FilterExpression"]["Dimensions"]
+    assert dimension["Key"] == "SERVICE"
+    for env, count in (("dev", 8), ("prod", 10)):
+        values = render(tpl, env)["Resources"]["MonthlyBudget"]["Properties"]["Budget"][
+            "FilterExpression"
+        ]["Dimensions"]["Values"]
+        assert len(values) == count, env
+        assert "Amazon Bedrock" in values
+        assert ({"AWS Backup", "AWS X-Ray"} <= set(values)) is (env == "prod")
+    resource_tags = {t["Key"]: t["Value"] for t in budget["ResourceTags"]}
+    assert set(resource_tags) == set(tags("dev"))
+    assert resource_tags["project-name"] == "typeoke"
+    assert resource_tags["env-type"] == {"Ref": "Env"}
+
+
+@pytest.mark.parametrize("env", ["dev", "prod"])
+def test_cost_values_are_set_per_environment_in_samconfig(tpl: Template, env: str) -> None:
+    values = overrides(env)
+    assert values["BudgetAmount"] == "10"
+    assert values["BedrockInputTokensPerDay"] == "100000"
+    assert values["BedrockOutputTokensPerDay"] == "20000"
+    for name in ("BudgetAmount", "BedrockInputTokensPerDay", "BedrockOutputTokensPerDay"):
+        assert "Default" not in tpl["Parameters"][name]
+    for name in ("TableMaxReadRequestUnits", "TableMaxWriteRequestUnits"):
+        assert "Default" not in tpl["Parameters"][name]
+        assert name in values
+    assert values["TableMaxReadRequestUnits"] == "200"
+    assert values["TableMaxWriteRequestUnits"] == "1000"
+
+
+def test_bad_alerts_are_rejected(tpl: Template) -> None:
+    def broken(edit: Callable[[Template], None]) -> Template:
+        bad = copy.deepcopy(tpl)
+        edit(bad)
+        return bad
+
+    def drop_ok_action(t: Template) -> None:
+        del props(t["Resources"]["ApiServerErrorAlarm"])["OKActions"]
+
+    def missing_data(t: Template) -> None:
+        props(t["Resources"]["LambdaErrorsAlarm"])["TreatMissingData"] = "missing"
+
+    def no_cmk(t: Template) -> None:
+        del props(t["Resources"]["AlertTopic"])["KmsMasterKeyId"]
+
+    def no_tls_deny(t: Template) -> None:
+        props(t["Resources"]["AlertTopicPolicy"])["PolicyDocument"]["Statement"].pop(0)
+
+    def star_allow(t: Template) -> None:
+        st = props(t["Resources"]["AlertTopicPolicy"])["PolicyDocument"]["Statement"][1]
+        st["Principal"] = {"AWS": "*"}
+
+    def literal_endpoint(t: Template) -> None:
+        props(t["Resources"]["AlertSubscription"])["Endpoint"] = "x"
+
+    def fewer_alarms(t: Template) -> None:
+        del t["Resources"]["DynamoDbThrottleAlarm"]
+
+    for edit in (
+        drop_ok_action,
+        missing_data,
+        no_cmk,
+        no_tls_deny,
+        star_allow,
+        literal_endpoint,
+        fewer_alarms,
+    ):
+        assert check_alerts(broken(edit)) != [], edit.__name__
+
+
+# ---------------------------------------------------------------- prod-only controls (task 6.2)
+
+
+def render(tpl: Template, env: str) -> Template:
+    """The template as CloudFormation resolves it for ``env``: IsProd conditions evaluated.
+
+    Resources whose ``Condition`` is false are dropped, ``Fn::If`` on IsProd picks its branch and
+    ``AWS::NoValue`` entries vanish.
+    """
+    is_prod = env == "prod"
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, dict):
+            if set(node) == {"Fn::If"}:
+                name, yes, no = node["Fn::If"]
+                if name != "IsProd":  # the Has*ReservedConcurrency conditions stay as written
+                    return {"Fn::If": [name, walk(yes), walk(no)]}
+                return walk(yes if is_prod else no)
+            return {k: walk(v) for k, v in node.items()}
+        if isinstance(node, list):
+            kept = [walk(item) for item in node]
+            return [i for i in kept if i != {"Ref": "AWS::NoValue"}]
+        return node
+
+    out = copy.deepcopy(tpl)
+    out["Resources"] = {}
+    for rid, res in tpl["Resources"].items():
+        condition = res.get("Condition")
+        assert condition in (None, "IsProd"), f"{rid}: unexpected condition {condition}"
+        if condition == "IsProd" and not is_prod:
+            continue
+        kept = {k: v for k, v in res.items() if k != "Condition"}
+        out["Resources"][rid] = walk(kept)
+    return out
+
+
+PROD_ONLY_IDS = {"BackupRole", "BackupVault", "BackupPlan", "BackupSelection"}
+
+
+def dangling(rendered: Template) -> set[str]:
+    """Logical ids used by a rendered template that it does not define."""
+    defined = set(rendered["Resources"])
+    used: set[str] = set()
+    for res in rendered["Resources"].values():
+        used |= refs(res) | set(as_list(res.get("DependsOn", [])))
+    pseudo_or_param = set(rendered["Parameters"]) | {n for n in used if n.startswith("AWS::")}
+    return used - defined - pseudo_or_param
+
+
+def key_principals(rendered: Template) -> set[str]:
+    found: set[str] = set()
+    for st in props(rendered["Resources"]["DataKey"])["KeyPolicy"]["Statement"]:
+        principal = st["Principal"].get("AWS", [])
+        found.update(json.dumps(p) for p in as_list(principal))
+    return found
+
+
+def test_dev_has_no_prod_only_resource_and_prod_has_all(tpl: Template) -> None:
+    dev = render(tpl, "dev")
+    prod = render(tpl, "prod")
+    assert not PROD_ONLY_IDS & set(dev["Resources"])
+    assert not [r for r in dev["Resources"].values() if r["Type"].startswith("AWS::Backup::")]
+    assert set(prod["Resources"]) >= PROD_ONLY_IDS
+    assert {r["Type"] for rid, r in prod["Resources"].items() if rid in PROD_ONLY_IDS} == {
+        "AWS::IAM::Role",
+        "AWS::Backup::BackupVault",
+        "AWS::Backup::BackupPlan",
+        "AWS::Backup::BackupSelection",
+    }
+    # Only these four are conditional; every other resource exists in both environments.
+    assert set(prod["Resources"]) - set(dev["Resources"]) == PROD_ONLY_IDS
+    assert dangling(dev) == set()
+    assert dangling(prod) == set()
+
+
+def test_backup_resources_follow_the_design(tpl: Template) -> None:
+    prod = render(tpl, "prod")["Resources"]
+    vault = props(prod["BackupVault"])
+    assert vault["BackupVaultName"] == {"Fn::Sub": "bkv-useast1-typeoke-data-${Env}"}
+    assert set(vault["BackupVaultTags"]) == set(tags("prod"))
+    plan = props(prod["BackupPlan"])["BackupPlan"]
+    assert plan["BackupPlanName"] == {"Fn::Sub": "bkp-useast1-typeoke-data-${Env}"}
+    (rule,) = plan["BackupPlanRule"]
+    assert rule["Lifecycle"] == {"DeleteAfterDays": 35}
+    assert rule["TargetBackupVault"] == {"Ref": "BackupVault"}
+    assert rule["ScheduleExpression"].startswith("cron(")
+    assert set(props(prod["BackupPlan"])["BackupPlanTags"]) == set(tags("prod"))
+    selection = props(prod["BackupSelection"])
+    assert selection["BackupPlanId"] == {"Ref": "BackupPlan"}
+    assert selection["BackupSelection"]["IamRoleArn"] == {"Fn::GetAtt": ["BackupRole", "Arn"]}
+    assert selection["BackupSelection"]["Resources"] == [{"Fn::GetAtt": ["DataTable", "Arn"]}]
+    role = props(prod["BackupRole"])
+    assert role["RoleName"] == {"Fn::Sub": "iamr-useast1-typeoke-backup-${Env}"}
+    for rid in ("BackupVault", "BackupPlan", "BackupSelection", "BackupRole"):
+        assert tpl["Resources"][rid]["Condition"] == "IsProd"
+    for rid in ("BackupVault",):
+        for field in ("DeletionPolicy", "UpdateReplacePolicy"):
+            assert tpl["Resources"][rid][field] == {"Ref": "StatefulRetainPolicy"}
+    assert check_roles(render(tpl, "prod")) == []
+
+
+def test_key_policy_has_the_backup_role_only_in_prod_and_one_way(tpl: Template) -> None:
+    backup = json.dumps({"Fn::GetAtt": ["BackupRole", "Arn"]})
+    assert backup not in key_principals(render(tpl, "dev"))
+    prod_key = props(render(tpl, "prod")["Resources"]["DataKey"])["KeyPolicy"]["Statement"]
+    with_backup = [
+        st["Sid"]
+        for st in prod_key
+        if backup in {json.dumps(p) for p in as_list(st["Principal"].get("AWS", []))}
+    ]
+    assert with_backup == ["DataPlaneDynamoDb", "DataPlaneDynamoDbGrants"]
+    # One direction only: the role refers to no stateful resource and the key depends on it
+    # through GetAtt in the policy, never through DependsOn (which would apply in dev too).
+    assert not refs(tpl["Resources"]["BackupRole"]) & {"DataKey", "DataTable", "AlertTopic"}
+    assert "BackupRole" not in tpl["Resources"]["DataKey"].get("DependsOn", [])
+    for env in ("dev", "prod"):
+        assert check_key(render(tpl, env)) == []
+
+
+def test_tracing_and_xray_actions_exist_only_in_prod(tpl: Template) -> None:
+    dev = render(tpl, "dev")
+    prod = render(tpl, "prod")
+    assert "xray" not in json.dumps(dev["Resources"]).lower()
+    for fid, fn in resources(dev, "AWS::Serverless::Function").items():
+        assert props(fn)["Tracing"] == "PassThrough", fid
+    functions = resources(prod, "AWS::Serverless::Function")
+    assert len(functions) == 5
+    for fid, fn in functions.items():
+        assert props(fn)["Tracing"] == "Active", fid
+    for rid in FUNCTION_ROLE_IDS:
+        sts = statements(prod["Resources"][rid])
+        (tracing,) = [st for st in sts if st.get("Sid") == "Tracing"]
+        assert tracing["Action"] == ["xray:PutTraceSegments", "xray:PutTelemetryRecords"]
+        assert not [st for st in statements(dev["Resources"][rid]) if st.get("Sid") == "Tracing"]
+
+
+def test_table_protection_and_contributor_insights_only_in_prod(tpl: Template) -> None:
+    for env, expected in (("dev", False), ("prod", True)):
+        table = props(render(tpl, env)["Resources"]["DataTable"])
+        assert table["DeletionProtectionEnabled"] is expected, env
+        assert table["ContributorInsightsSpecification"] == {"Enabled": expected}, env
+        assert table["OnDemandThroughput"] == {
+            "MaxReadRequestUnits": {"Ref": "TableMaxReadRequestUnits"},
+            "MaxWriteRequestUnits": {"Ref": "TableMaxWriteRequestUnits"},
+        }
+
+
+def test_prod_cost_review_blocker_is_documented_in_samconfig(tpl: Template) -> None:
+    parameter = tpl["Parameters"]["ProdCostLimitsReviewed"]
+    assert parameter["AllowedValues"] == ["no", "yes"]
+    assert parameter["Default"] == "no"
+    assert "ProdCostLimitsReviewed" not in overrides("dev")
+    assert overrides("prod")["ProdCostLimitsReviewed"] == "no"
+    text = SAMCONFIG_PATH.read_text(encoding="utf-8")
+    assert "blocker 10" in text
+    assert "ProdCostLimitsReviewed=no" in text
+
+
+def test_alert_topic_allow_is_scoped_by_alarm_arn(tpl: Template) -> None:
+    allow = next(
+        s
+        for s in props(tpl["Resources"]["AlertTopicPolicy"])["PolicyDocument"]["Statement"]
+        if s["Effect"] == "Allow"
+    )
+    pattern = sub_text(allow["Condition"]["ArnLike"]["aws:SourceArn"])
+    assert pattern == (
+        "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}"
+        ":alarm:alrm-useast1-typeoke-*-${Env}"
+    )
+    # Every alarm name of the template matches the pattern (nothing is locked out).
+    for alarm in resources(tpl, "AWS::CloudWatch::Alarm").values():
+        name = sub_text(props(alarm)["AlarmName"]).replace("${Env}", "dev")
+        assert fnmatch.fnmatchcase(name, "alrm-useast1-typeoke-*-dev"), name
+    # No reference to an alarm: the policy cannot create a cycle.
+    assert not refs(tpl["Resources"]["AlertTopicPolicy"]) & set(
+        resources(tpl, "AWS::CloudWatch::Alarm")
+    )
