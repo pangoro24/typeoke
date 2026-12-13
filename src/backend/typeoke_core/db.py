@@ -950,6 +950,27 @@ def finish_session(
     raise StorageError("table write failed")
 
 
+HISTORY_ATTRIBUTES = (
+    "PK",
+    "SK",
+    "status",
+    "deadline",
+    "startedAt",
+    "videoId",
+    "title",
+    "artist",
+    "settings",
+    "score",
+    "rank",
+    "accuracyBp",
+    "hitRateBp",
+    "maxCombo",
+    "seeked",
+    "reason",
+)  # what the history entry is built from; guarded by
+# test_every_stored_play_variant_reads_back_through_the_projection_into_an_entry
+
+
 def list_plays(sub: str, after: str | None = None) -> PlayPage:
     """One page of ``PLAY#`` items, newest first, ``PAGE_SIZE`` per page (9.1).
 
@@ -964,6 +985,8 @@ def list_plays(sub: str, after: str | None = None) -> PlayPage:
         "TableName": settings.table_name(),
         "KeyConditionExpression": "PK = :pk AND begins_with(SK, :prefix)",
         "ExpressionAttributeValues": {":pk": _text(pk), ":prefix": _text(PLAY_PREFIX)},
+        "ProjectionExpression": ", ".join(f"#{name}" for name in HISTORY_ATTRIBUTES),
+        "ExpressionAttributeNames": {f"#{name}": name for name in HISTORY_ATTRIBUTES},
         "ScanIndexForward": False,
         "Limit": PAGE_SIZE + 1,
         "ConsistentRead": True,

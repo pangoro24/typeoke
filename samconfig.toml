@@ -14,11 +14,21 @@ version = 0.1
 #     "CorsAllowedOrigins=http://localhost:8080" \
 #     "GuardMode=enforce" \
 #     "MaxPlanDailySessions=100" \
-#     "StageRateLimit=5" \
-#     "StageBurstLimit=10" \
+#     "StageRateLimit=1" \
+#     "StageBurstLimit=2" \
 #     "ResolveRateLimit=1" \
 #     "ResolveBurstLimit=2" \
 #     "StatefulRetainPolicy=Delete" \
+#     "BudgetAmount=10" \
+#     "BedrockInputTokensPerDay=100000" \
+#     "BedrockOutputTokensPerDay=20000" \
+#     "TableMaxReadRequestUnits=200" \
+#     "TableMaxWriteRequestUnits=1000" \
+#     "DeleteRateLimit=1" \
+#     "DeleteBurstLimit=2" \
+#     "PlayRouteRateLimit=1" \
+#     "PlayRouteBurstLimit=3" \
+#     "AlertEmail=<from the GitHub environment secret>" \
 #     "BoundaryPolicyName=<name>" \
 #     "DeployRoleName=<name>" \
 #     "OwnerRoleName=<name>"
@@ -41,13 +51,22 @@ parameter_overrides = [
   "CorsAllowedOrigins=http://localhost:8080",
   "GuardMode=enforce",
   "MaxPlanDailySessions=100",
-  "StageRateLimit=5",
-  "StageBurstLimit=10",
+  "StageRateLimit=1",
+  "StageBurstLimit=2",
   "ResolveRateLimit=1",
   "ResolveBurstLimit=2",
   "VoucherRateLimit=1",
   "VoucherBurstLimit=2",
   "StatefulRetainPolicy=Delete",
+  "BudgetAmount=10",
+  "BedrockInputTokensPerDay=100000",
+  "BedrockOutputTokensPerDay=20000",
+  "DeleteRateLimit=1",
+  "DeleteBurstLimit=2",
+  "PlayRouteRateLimit=1",
+  "PlayRouteBurstLimit=3",
+  "TableMaxReadRequestUnits=200",
+  "TableMaxWriteRequestUnits=1000",
 ]
 
 [prod.deploy.parameters]
@@ -63,14 +82,31 @@ parameter_overrides = [
   "LogRetentionDays=90",
   "GuardMode=enforce",
   "MaxPlanDailySessions=100",
-  # Prod starting values equal dev; review them before the prod deploy.
-  "StageRateLimit=5",
-  "StageBurstLimit=10",
+  # Prod starting values equal dev; review them before the prod deploy. Throttling is per route
+  # (no stage aggregate): Stage* is the default of a route without its own setting.
+  "StageRateLimit=1",
+  "StageBurstLimit=2",
   "ResolveRateLimit=1",
   "ResolveBurstLimit=2",
   "VoucherRateLimit=1",
   "VoucherBurstLimit=2",
   "StatefulRetainPolicy=Retain",
+  "BudgetAmount=10",
+  "BedrockInputTokensPerDay=100000",
+  "BedrockOutputTokensPerDay=20000",
+  "DeleteRateLimit=1",
+  "DeleteBurstLimit=2",
+  "PlayRouteRateLimit=1",
+  "PlayRouteBurstLimit=3",
+  "TableMaxReadRequestUnits=200",
+  "TableMaxWriteRequestUnits=1000",
+  # Prod deploy blocker 10 (HARD, enforced by the template Rules): the prod cost values above
+  # (BudgetAmount, BedrockInputTokensPerDay, BedrockOutputTokensPerDay, the throttling values
+  # and the two table ceilings) are the dev starting values, not decisions. Review them
+  # (budget against the expected prod traffic, token thresholds against the per-player caps,
+  # throttling and ceilings against dev measurements), edit the lines, then change this
+  # line to "yes". Until then the prod deploy is refused.
+  "ProdCostLimitsReviewed=no",
   # Prod deploy blocker (CONC-01): add "ResolveReservedConcurrency=<n>" once the Lambda
   # concurrency quota is raised; the template Rules refuse prod while it is 0.
   # Same blocker for the voucher function: add "VoucherReservedConcurrency=<n>" together with it.

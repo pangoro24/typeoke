@@ -104,6 +104,35 @@ ACCEPTED: dict[str, dict[str, Any]] = {
 }
 
 
+def test_every_stored_play_variant_reads_back_through_the_projection_into_an_entry(
+    moto_client: Any,
+) -> None:
+    """Guard of ``db.HISTORY_ATTRIBUTES``: a field the entry needs and it lacks fails."""
+    extras = {"eventIndex": number(3), "expiresAt": number(1), "date": number(2)}
+    rejected = {"reason": text("MALFORMED_EVENT_LOG")}
+    variants = {
+        "accepted": {**ACCEPTED, **extras},
+        "rejected": {**rejected, **extras},
+        "abandoned": extras,
+    }
+    for offset, (status, attributes) in enumerate(variants.items()):
+        put_play(moto_client, T0 - timedelta(minutes=offset), status, extra=attributes)
+    put_play(moto_client, T0 - timedelta(minutes=5), "started", T0 - timedelta(minutes=1))
+    page = db.list_plays(SUB)
+    shown = [handler.entry(item, T0) for item in page.items]
+    assert [entry["status"] if entry else None for entry in shown] == [
+        "accepted",
+        "rejected",
+        "abandoned",
+        "expired",
+    ]
+    accepted, rejected_entry, abandoned, expired = shown
+    assert accepted is not None and set(accepted) == ACCEPTED_KEYS
+    assert rejected_entry is not None and rejected_entry["reason"] == "MALFORMED_EVENT_LOG"
+    assert abandoned is not None and set(abandoned) == ENTRY_KEYS
+    assert expired is not None and set(expired) == ENTRY_KEYS
+
+
 # ------------------------------------------------------------------------------ summary
 
 

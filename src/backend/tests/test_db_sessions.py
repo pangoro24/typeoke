@@ -556,6 +556,44 @@ def test_the_history_pages_by_twenty_newest_first_through_the_token(table_name: 
     assert all(str(item["PK"]) == USER for item in db.list_plays(SUB).items)
 
 
+class QuerySpy:
+    """Forwards to the real client and keeps the arguments of every query."""
+
+    def __init__(self, client: Any) -> None:
+        self.client = client
+        self.requests: list[dict[str, Any]] = []
+
+    def query(self, **request: Any) -> Any:
+        self.requests.append(request)
+        return self.client.query(**request)
+
+
+def test_the_history_reads_only_the_attributes_the_response_needs(
+    table_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sort_key = put_play(table_name, NOW, "p-1")
+    db.CLIENT.update_item(
+        TableName=table_name,
+        Key={"PK": {"S": USER}, "SK": {"S": sort_key}},
+        # ``date`` is a reserved word and a real stored attribute (an accepted play) the
+        # history never reads; the others stand for any attribute outside the projection.
+        UpdateExpression="SET eventIndex = :n, expiresAt = :n, #d = :n, extra = :x",
+        ExpressionAttributeNames={"#d": "date"},
+        ExpressionAttributeValues={":n": {"N": "7"}, ":x": {"S": "heavy" * 100}},
+    )
+    spy = QuerySpy(db.CLIENT)
+    monkeypatch.setattr(db, "CLIENT", spy)
+    page = db.list_plays(SUB)
+    (request,) = spy.requests
+    assert request["ConsistentRead"] is True
+    names = request["ExpressionAttributeNames"]
+    assert set(request["ProjectionExpression"].replace(" ", "").split(",")) == set(names)
+    assert tuple(names.values()) == db.HISTORY_ATTRIBUTES
+    (item,) = page.items
+    assert set(item) == {"PK", "SK", "status", "deadline"}
+    assert item["SK"] == sort_key
+
+
 def test_a_history_of_exactly_one_page_has_no_continuation(table_name: str) -> None:
     for number in range(20):
         put_play(table_name, NOW + timedelta(seconds=number), f"p-{number:02d}")
