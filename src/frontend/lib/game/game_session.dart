@@ -20,16 +20,13 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../app/build_flags.dart';
 import '../scoring/config.dart';
 import '../scoring/engine.dart';
 import '../scoring/models.dart';
 import 'player_clock.dart';
 import 'sync_clock.dart';
 import 'typing_buffer.dart';
-
-/// True in a development build only. It is the compile-time `kDebugMode`, so
-/// the export code is removed from a release build (15.7).
-const bool developmentBuild = kDebugMode;
 
 /// Where a session is in the life of one play.
 enum SessionPhase {
@@ -51,7 +48,8 @@ class GameSession extends ChangeNotifier {
   /// Creates a session in the [SessionPhase.ready] phase.
   ///
   /// [options] are the initial values of the two options (the defaults of the
-  /// configuration when null, A33). [exportEnabled] is false in a release build.
+  /// configuration when null, A33). [exportEnabled] defaults to the
+  /// development flag, so it is false in a release build.
   GameSession({
     required this.timeline,
     required PlayerClock player,
@@ -129,15 +127,10 @@ class GameSession extends ChangeNotifier {
   /// play ends and after a discard.
   PlayResult? get result => _result;
 
-  /// True when the play can be exported as a golden vector. It starts with the
-  /// compile-time [developmentBuild], so a release build never exports and the
-  /// export code can be removed by tree shaking; the screen must also wrap the
-  /// export button in `if (developmentBuild)`.
+  /// True when the play can be exported as a golden vector: [exportEnabled]
+  /// (false in a release build) and the play has ended with a result.
   bool get canExport =>
-      developmentBuild &&
-      exportEnabled &&
-      _phase == SessionPhase.ended &&
-      _result != null;
+      exportEnabled && _phase == SessionPhase.ended && _result != null;
 
   // ---------------------------------------------------------------- options
 
@@ -265,7 +258,7 @@ class GameSession extends ChangeNotifier {
     String name = 'exported-play',
     String description = 'A play recorded by the game and exported for review.',
   }) {
-    if (!developmentBuild) return null;
+    if (!exportEnabled) return null;
     final engine = _engine;
     final settings = _playSettings;
     final result = _result;

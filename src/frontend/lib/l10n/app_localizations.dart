@@ -691,6 +691,707 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recording exported.'**
   String get exportDone;
+
+  /// No description provided for @pageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} - Typeoke'**
+  String pageTitle(String name);
+
+  /// No description provided for @simulatedTitlePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'[Simulated] '**
+  String get simulatedTitlePrefix;
+
+  /// No description provided for @signInTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signInTitle;
+
+  /// No description provided for @newPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your password'**
+  String get newPasswordTitle;
+
+  /// No description provided for @resetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get resetTitle;
+
+  /// No description provided for @navPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get navPlay;
+
+  /// No description provided for @navHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get navHistory;
+
+  /// No description provided for @navAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get navAccount;
+
+  /// No description provided for @loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get loading;
+
+  /// No description provided for @errorInvalidUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'This is not a YouTube video link. Paste a link like https://youtu.be/…'**
+  String get errorInvalidUrl;
+
+  /// No description provided for @configurationErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This build is not configured'**
+  String get configurationErrorTitle;
+
+  /// No description provided for @configurationErrorBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Typeoke cannot reach its server because the settings it was built with are missing or not valid. Rebuild the app with valid values for TYPEOKE_API_URL, TYPEOKE_CLIENT_ID and TYPEOKE_REGION.'**
+  String get configurationErrorBody;
+
+  /// No description provided for @simulatedServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulated server'**
+  String get simulatedServer;
+
+  /// No description provided for @scenarioFreePlaysLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Free plan, plays left'**
+  String get scenarioFreePlaysLeft;
+
+  /// No description provided for @scenarioFreeNoPlays.
+  ///
+  /// In en, this message translates to:
+  /// **'Free plan, no plays left'**
+  String get scenarioFreeNoPlays;
+
+  /// No description provided for @scenarioPro30Days.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro plan, 30 days left'**
+  String get scenarioPro30Days;
+
+  /// No description provided for @scenarioMaxNearCeiling.
+  ///
+  /// In en, this message translates to:
+  /// **'Max plan, 98 of 100 plays used'**
+  String get scenarioMaxNearCeiling;
+
+  /// No description provided for @scenarioFirstSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'First sign-in with a temporary password'**
+  String get scenarioFirstSignIn;
+
+  /// No description provided for @scenarioPasswordReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Password reset required'**
+  String get scenarioPasswordReset;
+
+  /// No description provided for @scenarioStartDailyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Start refused: daily limit'**
+  String get scenarioStartDailyLimit;
+
+  /// No description provided for @scenarioStartSongNotResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Start refused: song not checked'**
+  String get scenarioStartSongNotResolved;
+
+  /// No description provided for @scenarioStartPlanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Start refused: plan unavailable'**
+  String get scenarioStartPlanUnavailable;
+
+  /// No description provided for @scenarioFinishFailsThree.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving the result fails three times'**
+  String get scenarioFinishFailsThree;
+
+  /// No description provided for @scenarioFinishTooFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Result rejected: typed too fast'**
+  String get scenarioFinishTooFast;
+
+  /// No description provided for @scenarioSignInExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in expires during a play'**
+  String get scenarioSignInExpires;
+
+  /// No description provided for @scenarioVoucherInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Voucher code not valid'**
+  String get scenarioVoucherInvalid;
+
+  /// No description provided for @scenarioVoucherAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong voucher codes'**
+  String get scenarioVoucherAttempts;
+
+  /// No description provided for @scenarioVoucherNeedsConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Voucher needs a plan switch confirmation'**
+  String get scenarioVoucherNeedsConfirmation;
+
+  /// No description provided for @scenarioDeletionFailsOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deletion fails once'**
+  String get scenarioDeletionFailsOnce;
+
+  /// No description provided for @signInInviteOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts are by invitation only.'**
+  String get signInInviteOnly;
+
+  /// No description provided for @emailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get emailLabel;
+
+  /// No description provided for @passwordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get passwordLabel;
+
+  /// No description provided for @showPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get showPassword;
+
+  /// No description provided for @hidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get hidePassword;
+
+  /// No description provided for @signInAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signInAction;
+
+  /// No description provided for @signingIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in…'**
+  String get signingIn;
+
+  /// No description provided for @forgotPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get forgotPassword;
+
+  /// No description provided for @signedOutBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'You signed out.'**
+  String get signedOutBanner;
+
+  /// No description provided for @accountDeletedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account was deleted.'**
+  String get accountDeletedBanner;
+
+  /// No description provided for @passwordChangedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Password changed. Sign in with your new password.'**
+  String get passwordChangedBanner;
+
+  /// No description provided for @signInExpiredBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in expired. Sign in again.'**
+  String get signInExpiredBanner;
+
+  /// No description provided for @authWrongCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Email or password is incorrect.'**
+  String get authWrongCredentials;
+
+  /// No description provided for @authTooManyAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Wait a few minutes and try again.'**
+  String get authTooManyAttempts;
+
+  /// No description provided for @authUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the sign-in service. Check your connection and try again.'**
+  String get authUnreachable;
+
+  /// No description provided for @authServerError.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on the server. Try again in a few minutes.'**
+  String get authServerError;
+
+  /// No description provided for @authPasswordPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least 12 characters, with upper and lower case letters, a number and a symbol.'**
+  String get authPasswordPolicy;
+
+  /// No description provided for @authPasswordsDoNotMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The passwords do not match.'**
+  String get authPasswordsDoNotMatch;
+
+  /// No description provided for @authTemporaryPasswordExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your temporary password expired. Ask the person who invited you for a new one.'**
+  String get authTemporaryPasswordExpired;
+
+  /// No description provided for @authStepTookTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This step took too long. Sign in again.'**
+  String get authStepTookTooLong;
+
+  /// No description provided for @authWrongResetCode.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is not correct. Check the email and try again.'**
+  String get authWrongResetCode;
+
+  /// No description provided for @authResetCodeExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This code expired. Send a new code.'**
+  String get authResetCodeExpired;
+
+  /// No description provided for @authResetRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'You need to choose a new password. We sent a code to your email.'**
+  String get authResetRequired;
+
+  /// No description provided for @newPasswordIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has a temporary password. Choose a new one to continue.'**
+  String get newPasswordIntro;
+
+  /// No description provided for @newPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get newPasswordLabel;
+
+  /// No description provided for @confirmPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm password'**
+  String get confirmPasswordLabel;
+
+  /// No description provided for @savePasswordAndSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Save password and sign in'**
+  String get savePasswordAndSignIn;
+
+  /// No description provided for @savingPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get savingPassword;
+
+  /// No description provided for @backToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get backToSignIn;
+
+  /// No description provided for @sendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get sendCode;
+
+  /// No description provided for @sendingCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get sendingCode;
+
+  /// No description provided for @sendNewCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new code'**
+  String get sendNewCode;
+
+  /// No description provided for @codeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code from the email'**
+  String get codeLabel;
+
+  /// No description provided for @saveNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Save new password'**
+  String get saveNewPassword;
+
+  /// No description provided for @backAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get backAction;
+
+  /// No description provided for @simulatedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulated server: use the example account of the selected scenario.'**
+  String get simulatedHint;
+
+  /// No description provided for @codeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'If an account exists for {email}, we sent a code to it.'**
+  String codeSent(String email);
+
+  /// No description provided for @authFieldsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in every field to continue.'**
+  String get authFieldsRequired;
+
+  /// No description provided for @newCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'A new code was sent.'**
+  String get newCodeSent;
+
+  /// No description provided for @planSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get planSection;
+
+  /// No description provided for @todaySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get todaySection;
+
+  /// No description provided for @planFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get planFree;
+
+  /// No description provided for @planPro.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro'**
+  String get planPro;
+
+  /// No description provided for @planMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get planMax;
+
+  /// No description provided for @dayCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String dayCount(int count);
+
+  /// No description provided for @daysLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day left} other{{count} days left}}'**
+  String daysLeft(int count);
+
+  /// No description provided for @planUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Until {date} ({left})'**
+  String planUntil(DateTime date, String left);
+
+  /// No description provided for @planNoEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'No end date'**
+  String get planNoEnd;
+
+  /// No description provided for @playsUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Plays: {used} of {allowance} used, {left} left'**
+  String playsUsed(int used, int allowance, int left);
+
+  /// No description provided for @newSongsToday.
+  ///
+  /// In en, this message translates to:
+  /// **'New songs: {left} of {limit} left'**
+  String newSongsToday(int left, int limit);
+
+  /// No description provided for @resetsAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Resets at {time} (00:00 UTC)'**
+  String resetsAt(DateTime time);
+
+  /// No description provided for @voucherLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Voucher code'**
+  String get voucherLabel;
+
+  /// No description provided for @redeemCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeem code'**
+  String get redeemCode;
+
+  /// No description provided for @redeeming.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeeming…'**
+  String get redeeming;
+
+  /// No description provided for @voucherRedeemed.
+  ///
+  /// In en, this message translates to:
+  /// **'Code redeemed. Your plan is {plan} until {date}.'**
+  String voucherRedeemed(String plan, DateTime date);
+
+  /// No description provided for @voucherRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your voucher code.'**
+  String get voucherRequired;
+
+  /// No description provided for @voucherInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is not valid. Check it and try again.'**
+  String get voucherInvalid;
+
+  /// No description provided for @voucherAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many wrong codes today. You can try again at {time}.'**
+  String voucherAttempts(DateTime time);
+
+  /// No description provided for @switchPlanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {newPlan}?'**
+  String switchPlanTitle(String newPlan);
+
+  /// No description provided for @switchPlanBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You have {plan} until {date} ({left}).'**
+  String switchPlanBody(String plan, DateTime date, String left);
+
+  /// No description provided for @switchPlanConsequence.
+  ///
+  /// In en, this message translates to:
+  /// **'If you redeem this code, {newPlan} starts now for {voucherDays} and {days, plural, =1{the 1 day left of {plan} is} other{the {days} days left of {plan} are}} lost.'**
+  String switchPlanConsequence(
+    String newPlan,
+    String voucherDays,
+    String plan,
+    int days,
+  );
+
+  /// No description provided for @switchPlanAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {newPlan}'**
+  String switchPlanAction(String newPlan);
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
+  /// No description provided for @tryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
+  /// No description provided for @signOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get signOut;
+
+  /// No description provided for @deleteSectionText.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account removes your plan, your history and your lifetime total.'**
+  String get deleteSectionText;
+
+  /// No description provided for @deleteAccountEllipsis.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account…'**
+  String get deleteAccountEllipsis;
+
+  /// No description provided for @deleteAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get deleteAccount;
+
+  /// No description provided for @deleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account?'**
+  String get deleteTitle;
+
+  /// No description provided for @deleteLossPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan and any paid days left'**
+  String get deleteLossPlan;
+
+  /// No description provided for @deleteLossHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Every play in your history'**
+  String get deleteLossHistory;
+
+  /// No description provided for @deleteLossTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lifetime total'**
+  String get deleteLossTotal;
+
+  /// No description provided for @deleteCannotUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'This cannot be undone.'**
+  String get deleteCannotUndo;
+
+  /// No description provided for @deleteWord.
+  ///
+  /// In en, this message translates to:
+  /// **'DELETE'**
+  String get deleteWord;
+
+  /// No description provided for @deleteTypeWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Type DELETE to confirm'**
+  String get deleteTypeWord;
+
+  /// No description provided for @deleteWordMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Type DELETE to confirm.'**
+  String get deleteWordMismatch;
+
+  /// No description provided for @deleting.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting your account…'**
+  String get deleting;
+
+  /// No description provided for @deleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account was not fully deleted. Try again to finish.'**
+  String get deleteFailed;
+
+  /// No description provided for @apiUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Check your connection and try again.'**
+  String get apiUnreachable;
+
+  /// No description provided for @apiValidation.
+  ///
+  /// In en, this message translates to:
+  /// **'Something in the request was not valid. Reload the page and try again.'**
+  String get apiValidation;
+
+  /// No description provided for @apiRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests in a short time. Wait a moment and try again.'**
+  String get apiRateLimited;
+
+  /// No description provided for @apiPlanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan could not be checked right now. Try again in a few minutes.'**
+  String get apiPlanUnavailable;
+
+  /// No description provided for @apiServerError.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on the server. Try again in a few minutes.'**
+  String get apiServerError;
+
+  /// No description provided for @voucherFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get voucherFieldLabel;
+
+  /// No description provided for @deleteWaitNote.
+  ///
+  /// In en, this message translates to:
+  /// **'If you close this dialog, you may not be able to sign in again for up to one hour while the deletion finishes. Try again here to finish it now.'**
+  String get deleteWaitNote;
+
+  /// No description provided for @accountBeingDeletedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is being deleted. Try again later.'**
+  String get accountBeingDeletedBanner;
 }
 
 class _AppLocalizationsDelegate

@@ -7,7 +7,6 @@ import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/l10n/app_localizations.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
-import 'package:typeoke_frontend/ui/app.dart';
 import 'package:typeoke_frontend/ui/device_notice.dart';
 import 'package:typeoke_frontend/ui/game_screen.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
@@ -19,6 +18,7 @@ import '../support/game_rig.dart';
 import '../support/song_fixtures.dart';
 import 'results_view_test.dart' show finishPlay;
 import 'typing_area_test.dart' show press, typeText;
+import '../support/app_support.dart';
 
 // ---------------------------------------------------------------------------
 // Color helpers (WCAG contrast, CIE76 distance, Machado 2009 simulation).
@@ -172,7 +172,7 @@ final Finder _zoomTransition = find.byWidgetPredicate(
 Widget fullApp({
   AppSettings? settings,
   PrimaryPointer pointer = const FinePointer(),
-}) => TypeokeApp(
+}) => testApp(
   settings: settings ?? AppSettings(),
   fixtures: Future.value(mixedFixtures),
   createPlayer: simulatedPlayers(),
@@ -452,13 +452,43 @@ void main() {
       expect(tester.getSize(find.byKey(playerAreaKey)), before.size);
     });
 
-    testWidgets('is reached first by Tab on the song list', (tester) async {
+    testWidgets('is the first Tab stop from a fresh focus, then the menu, the '
+        'app bar controls and the content', (tester) async {
+      await setView(tester, const Size(1024, 768));
+      await tester.pumpWidget(fullApp());
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      final stops = <String>[];
+      for (var i = 0; i < 10; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        stops.add(focused(tester));
+      }
+      expect(stops, [
+        'Continue anyway',
+        'Play',
+        'History',
+        'Account',
+        'English',
+        'Español',
+        'switch',
+        'Typing Practice Walk',
+        'Practica de Escritura en el Parque',
+        'broken-song.json',
+      ]);
+    });
+
+    testWidgets('starts the Tab cycle of the song list', (tester) async {
       await setView(tester, const Size(1024, 768));
       await tester.pumpWidget(fullApp());
       await tester.pumpAndSettle();
       final cycle = await tabCycle(tester, 'Continue anyway');
       expect(cycle, [
         'Continue anyway',
+        'Play',
+        'History',
+        'Account',
         'English',
         'Español',
         'switch',
@@ -486,6 +516,9 @@ void main() {
         'Typing Practice Walk',
         'Practica de Escritura en el Parque',
         'broken-song.json',
+        'Play',
+        'History',
+        'Account',
       ]);
     });
 
