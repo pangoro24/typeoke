@@ -2,7 +2,8 @@
 
 A text file fails when it is not valid UTF-8, contains a carriage return, or matches
 one of these patterns: an email address, a 12-digit AWS account identifier, an AWS
-access key identifier, a private key header. The 12-digit and key patterns are
+access key identifier, a private key header. Email addresses on the domains reserved
+for tests and documentation (RFC 2606) are allowed. The 12-digit and key patterns are
 bounded by letters and digits, so digit runs inside longer numbers, hashes and
 lockfile checksums do not match.
 
@@ -25,6 +26,9 @@ from pathlib import Path, PurePosixPath
 
 BOUNDARY_BEFORE = r"(?<![0-9A-Za-z])"
 BOUNDARY_AFTER = r"(?![0-9A-Za-z])"
+
+# Reserved by RFC 2606: no real mailbox can exist on them.
+RESERVED_DOMAINS = ("example.com", "example.net", "example.org", "example", "invalid", "test")
 
 CONTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -90,6 +94,12 @@ def list_git_files(include_untracked: bool) -> list[str]:
     return sorted(name for name in names if Path(name).is_file())
 
 
+def is_reserved_address(address: str) -> bool:
+    """Return True when an email address is on a domain reserved for tests and documentation."""
+    domain = address.rpartition("@")[2].lower()
+    return any(domain == name or domain.endswith("." + name) for name in RESERVED_DOMAINS)
+
+
 def check_content(data: bytes) -> list[tuple[int, str]]:
     """Return (line, reason) findings for the bytes of one text file."""
     try:
@@ -102,7 +112,10 @@ def check_content(data: bytes) -> list[tuple[int, str]]:
         findings.append((text.count("\n", 0, carriage_return) + 1, "carriage return (use LF)"))
     for number, line in enumerate(text.split("\n"), start=1):
         for reason, pattern in CONTENT_PATTERNS:
-            if pattern.search(line):
+            matches = (match.group() for match in pattern.finditer(line))
+            if reason == "email address":
+                matches = (value for value in matches if not is_reserved_address(value))
+            if next(matches, None) is not None:
                 findings.append((number, reason))
     return findings
 

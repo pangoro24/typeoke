@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
-import 'package:typeoke_frontend/game/game_session.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/game/recording_export.dart';
 import 'package:typeoke_frontend/game/results_breakdown.dart';
@@ -392,7 +391,6 @@ void main() {
       final rig = GameRig(recordingSaver: saver);
       await rig.pump(tester);
       await finishPlay(tester, rig);
-      expect(developmentBuild, isTrue);
       expect(find.text('Recording exported.'), findsNothing);
 
       await tester.tap(find.byKey(exportRecordingKey));

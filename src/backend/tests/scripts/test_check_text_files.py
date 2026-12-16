@@ -11,7 +11,7 @@ from tests.scripts.loader import load_script
 
 checker = load_script("check_text_files")
 
-FAKE_EMAIL = "someone" + "@" + "example.invalid"
+FAKE_EMAIL = "someone" + "@" + "mail.co"
 FAKE_ACCOUNT = "".join(["0000", "0000", "0000"])
 FAKE_KEY_ID = "AK" + "IA" + "0" * 16
 FAKE_TEMP_KEY_ID = "AS" + "IA" + "Z" * 16
@@ -56,6 +56,7 @@ def test_pattern_is_reported_on_its_line_without_the_value(
     [
         "sha256: " + "a" * 7 + FAKE_ACCOUNT + "b" * 7 + "\n",
         "id " + FAKE_ACCOUNT + "0\n",
+        "a@example.test b@api.example.com C@Example.ORG d@b.invalid\n",
         "ts 2026-11-19T10:20:30Z version 1.2.3 pkg@1.2.3 @override\n",
         "AK" + "IA" + "SHORT\n",
     ],
@@ -150,3 +151,14 @@ def test_list_git_files_with_and_without_untracked(
     monkeypatch.chdir(tmp_path)
     assert checker.list_git_files(False) == ["tracked.txt"]
     assert checker.list_git_files(True) == [".gitignore", "new.txt", "tracked.txt"]
+
+
+@pytest.mark.parametrize("domain", ["notexample.com", "example.com.co", "test.io", "contest.dev"])
+def test_lookalike_of_a_reserved_domain_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], domain: str
+) -> None:
+    address = "someone" + "@" + domain
+    path = write(tmp_path, "a.txt", f"a@example.test {address}\n".encode())
+    code, err = run([path], capsys)
+    assert code == 1
+    assert "a.txt:1: email address" in err

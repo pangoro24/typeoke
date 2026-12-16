@@ -14,6 +14,9 @@ import 'theme.dart';
 /// Smallest window the game is designed for, in CSS pixels.
 const Size desktopMinViewport = Size(1280, 720);
 
+/// The share of the window height the notice may take before it scrolls.
+const double _noticeHeightShare = 0.3;
+
 /// The primary pointer of the device, behind an interface so widget tests never
 /// touch the browser. The browser implementation lives in
 /// `player/browser_pointer.dart` (`package:web`).
@@ -64,7 +67,18 @@ class DeviceNoticeHost extends StatelessWidget {
               deviceNoticeApplies(viewport, coarsePointer: pointer.isCoarse))
             FocusTraversalOrder(
               order: const NumericFocusOrder(0),
-              child: _DeviceNotice(onContinue: settings.dismissDeviceNotice),
+              // At large text the notice scrolls inside a share of the height,
+              // so the screen below keeps room.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: viewport.height * _noticeHeightShare,
+                ),
+                child: SingleChildScrollView(
+                  child: _DeviceNotice(
+                    onContinue: settings.dismissDeviceNotice,
+                  ),
+                ),
+              ),
             ),
           Expanded(child: child),
         ],

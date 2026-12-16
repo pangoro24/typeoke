@@ -232,18 +232,22 @@ application bundle; no server of the project is needed. The page needs internet 
 load the official YouTube player. Use a desktop browser (Chrome was measured) with a
 window of at least 1280 x 720.
 
-Debug, from `src/frontend` (Flutter serves the page on a local port):
+The app asks for a sign-in. No backend is deployed yet, so run it as a development build
+(`--dart-define=TYPEOKE_DEV=true`): it uses a simulated server, where the account
+`simulated.player@example.com` accepts any non-empty password. A build without that define
+and without the server values shows a configuration error.
+
+From `src/frontend` (Flutter serves the page on a local port):
 
 ```
-flutter run -d chrome
+flutter run -d chrome --dart-define=TYPEOKE_DEV=true
 ```
 
-Release, with the same flags as the CI build, then any local static server on the output
-folder (the page must be served over `http://localhost` or `http://127.0.0.1`, not opened
-from a file):
+To serve a compiled development build from any local static server (the page must be served
+over `http://localhost` or `http://127.0.0.1`, not opened from a file):
 
 ```
-flutter build web --release --csp --no-web-resources-cdn
+flutter build web --release --csp --no-web-resources-cdn --dart-define=TYPEOKE_DEV=true
 python3 -m http.server 8099 --bind 127.0.0.1 --directory build/web
 ```
 
@@ -261,8 +265,9 @@ uv run --project src/backend python scripts/generate_fixture.py --write src/fron
 
 ## Known limitations
 
-- No sign-in, no backend API, no persistence: nothing is stored, and a page reload returns
-  to the song list, English and the default options.
+- No deployed backend: sign-in and the account screens run only against the simulated server
+  of development builds. Game settings are not stored; a page reload returns to English and
+  the default options.
 - Fixtures only: two local practice songs with synthetic lyrics; there is no song search or
   URL input.
 - Desktop browsers with a physical keyboard. Measured in Chrome on Windows; Firefox was not

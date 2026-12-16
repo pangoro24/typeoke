@@ -1,179 +1,41 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../fixtures/fixture_loader.dart';
+import '../app/router.dart';
 import '../game/app_settings.dart';
 import '../l10n/app_localizations.dart';
-import 'device_notice.dart';
 import 'theme.dart';
 
-/// The home screen: the language and reduced-motion switches and one row per
-/// fixture. A fixture that failed validation is listed as unavailable with its
-/// reason and cannot be opened (A25).
+/// The practice songs of a development build: one row per fixture. A fixture
+/// that failed validation is listed as unavailable with its reason and cannot be
+/// opened (A25).
 ///
 /// [outcomes] is null while the fixtures load; [loadFailed] shows that the
 /// load itself was rejected, which is not the same as an empty list.
-class SongListScreen extends StatelessWidget {
-  const SongListScreen({
+class PracticeSongList extends StatelessWidget {
+  const PracticeSongList({
     required this.outcomes,
     required this.settings,
-    required this.onOpenSong,
+    required this.onOpenPractice,
     this.loadFailed = false,
-    this.pointer = const FinePointer(),
     super.key,
   });
 
   final List<FixtureOutcome>? outcomes;
   final AppSettings settings;
-  final ValueChanged<Song> onOpenSong;
+
+  /// Called with the practice id (see `practiceIdOf`) of the song chosen.
+  final ValueChanged<String> onOpenPractice;
   final bool loadFailed;
 
-  /// The primary pointer, read for the device notice (A28).
-  final PrimaryPointer pointer;
-
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final systemReduces = MediaQuery.disableAnimationsOf(context);
-    // The notice is the first stop of the Tab order, before the app bar
-    // (ui-brief "Keyboard and focus order"), though it is laid out below it.
-    return FocusTraversalGroup(
-      policy: OrderedTraversalPolicy(secondary: ReadingOrderTraversalPolicy()),
-      child: Scaffold(
-        appBar: _OrderedAppBar(
-          AppBar(
-            title: Text(l10n.appTitle),
-            actions: [
-              _LanguageSwitch(
-                settings: settings,
-                reduceMotion: reducedMotion(context, settings),
-              ),
-              const SizedBox(width: AppSpacing.lg),
-              _ReduceMotionSwitch(
-                settings: settings,
-                locked: systemReduces,
-                reduceMotion: reducedMotion(context, settings),
-              ),
-              const SizedBox(width: AppSpacing.md),
-            ],
-          ),
-        ),
-        body: DeviceNoticeHost(
-          settings: settings,
-          pointer: pointer,
-          child: FocusTraversalOrder(
-            order: const NumericFocusOrder(2),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppSpacing.listMaxWidth,
-                ),
-                child: _Body(
-                  outcomes: outcomes,
-                  loadFailed: loadFailed,
-                  reduceMotion: reducedMotion(context, settings),
-                  systemReduces: systemReduces,
-                  onOpenSong: onOpenSong,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The app bar as the second stop of the Tab order, after the device notice.
-/// The app bar is its own focus group, so the order is set around the whole bar.
-class _OrderedAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _OrderedAppBar(this.bar);
-
-  final AppBar bar;
-
-  @override
-  Size get preferredSize => bar.preferredSize;
-
-  @override
-  Widget build(BuildContext context) =>
-      FocusTraversalOrder(order: const NumericFocusOrder(1), child: bar);
-}
-
-class _LanguageSwitch extends StatelessWidget {
-  const _LanguageSwitch({required this.settings, required this.reduceMotion});
-
-  final AppSettings settings;
-  final bool reduceMotion;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Semantics(
-      container: true,
-      label: l10n.languageLabel,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(child: Text(l10n.languageLabel)),
-          const SizedBox(width: AppSpacing.sm),
-          FocusRing(
-            child: SegmentedButton<AppLanguage>(
-              style: reduceMotion
-                  ? const ButtonStyle(splashFactory: NoSplash.splashFactory)
-                  : null,
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: AppLanguage.en,
-                  label: Text(l10n.languageEnglish),
-                ),
-                ButtonSegment(
-                  value: AppLanguage.es,
-                  label: Text(l10n.languageSpanish),
-                ),
-              ],
-              selected: {settings.language},
-              onSelectionChanged: (selection) =>
-                  settings.language = selection.single,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReduceMotionSwitch extends StatelessWidget {
-  const _ReduceMotionSwitch({
-    required this.settings,
-    required this.locked,
-    required this.reduceMotion,
-  });
-
-  final AppSettings settings;
-  final bool locked;
-  final bool reduceMotion;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return MergeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(l10n.reduceMotion),
-          const SizedBox(width: AppSpacing.sm),
-          FocusRing(
-            child: Switch(
-              value: locked || settings.reduceMotion,
-              overlayColor: reduceMotion ? noPressRipple : null,
-              onChanged: locked
-                  ? null
-                  : (value) => settings.reduceMotion = value,
-            ),
-          ),
-        ],
-      ),
+    return _Body(
+      outcomes: outcomes,
+      loadFailed: loadFailed,
+      reduceMotion: reducedMotion(context, settings),
+      systemReduces: MediaQuery.disableAnimationsOf(context),
+      onOpenPractice: onOpenPractice,
     );
   }
 }
@@ -183,7 +45,7 @@ class _Body extends StatelessWidget {
     required this.outcomes,
     required this.reduceMotion,
     required this.systemReduces,
-    required this.onOpenSong,
+    required this.onOpenPractice,
     required this.loadFailed,
   });
 
@@ -191,7 +53,7 @@ class _Body extends StatelessWidget {
   final bool loadFailed;
   final bool reduceMotion;
   final bool systemReduces;
-  final ValueChanged<Song> onOpenSong;
+  final ValueChanged<String> onOpenPractice;
 
   @override
   Widget build(BuildContext context) {
@@ -241,7 +103,7 @@ class _Body extends StatelessWidget {
                 outcome: items[i],
                 autofocus: i == firstAvailable,
                 reduceMotion: reduceMotion,
-                onOpenSong: onOpenSong,
+                onOpenPractice: onOpenPractice,
               ),
             ),
       ],
@@ -254,13 +116,13 @@ class _SongRow extends StatelessWidget {
     required this.outcome,
     required this.autofocus,
     required this.reduceMotion,
-    required this.onOpenSong,
+    required this.onOpenPractice,
   });
 
   final FixtureOutcome outcome;
   final bool autofocus;
   final bool reduceMotion;
-  final ValueChanged<Song> onOpenSong;
+  final ValueChanged<String> onOpenPractice;
 
   @override
   Widget build(BuildContext context) {
@@ -269,7 +131,7 @@ class _SongRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final current = outcome;
     final VoidCallback? open = switch (current) {
-      FixtureSong(:final song) => () => onOpenSong(song),
+      FixtureSong() => () => onOpenPractice(practiceIdOf(current.assetPath)),
       FixtureFailure() => null,
     };
     final String title;

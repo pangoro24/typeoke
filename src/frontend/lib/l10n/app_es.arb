@@ -146,5 +146,254 @@
   },
   "playAgain": "Jugar de nuevo",
   "exportRecording": "Exportar grabación",
-  "exportDone": "Grabación exportada."
+  "exportDone": "Grabación exportada.",
+  "pageTitle": "{name} - Typeoke",
+  "@pageTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "simulatedTitlePrefix": "[Simulado] ",
+  "signInTitle": "Iniciar sesión",
+  "newPasswordTitle": "Elige tu contraseña",
+  "resetTitle": "Restablecer contraseña",
+  "navPlay": "Jugar",
+  "navHistory": "Historial",
+  "navAccount": "Cuenta",
+  "loading": "Cargando…",
+  "errorInvalidUrl": "Este no es un enlace a un video de YouTube. Pega un enlace como https://youtu.be/…",
+  "configurationErrorTitle": "Esta versión no está configurada",
+  "configurationErrorBody": "Typeoke no puede conectarse con su servidor porque faltan los ajustes con los que se compiló o no son válidos. Compila la aplicación de nuevo con valores válidos para TYPEOKE_API_URL, TYPEOKE_CLIENT_ID y TYPEOKE_REGION.",
+  "simulatedServer": "Servidor simulado",
+  "scenarioFreePlaysLeft": "Plan Free, con partidas disponibles",
+  "scenarioFreeNoPlays": "Plan Free, sin partidas disponibles",
+  "scenarioPro30Days": "Plan Pro, quedan 30 días",
+  "scenarioMaxNearCeiling": "Plan Max, 98 de 100 partidas usadas",
+  "scenarioFirstSignIn": "Primer inicio de sesión con contraseña temporal",
+  "scenarioPasswordReset": "Restablecimiento de contraseña requerido",
+  "scenarioStartDailyLimit": "Inicio rechazado: límite diario",
+  "scenarioStartSongNotResolved": "Inicio rechazado: canción sin revisar",
+  "scenarioStartPlanUnavailable": "Inicio rechazado: plan no disponible",
+  "scenarioFinishFailsThree": "Guardar el resultado falla tres veces",
+  "scenarioFinishTooFast": "Resultado rechazado: se escribió demasiado rápido",
+  "scenarioSignInExpires": "La sesión expira durante una partida",
+  "scenarioVoucherInvalid": "Código de cupón no válido",
+  "scenarioVoucherAttempts": "Demasiados códigos de cupón incorrectos",
+  "scenarioVoucherNeedsConfirmation": "El cupón pide confirmar el cambio de plan",
+  "scenarioDeletionFailsOnce": "La eliminación de la cuenta falla una vez",
+  "signInInviteOnly": "Las cuentas son solo por invitación.",
+  "emailLabel": "Correo",
+  "passwordLabel": "Contraseña",
+  "showPassword": "Mostrar contraseña",
+  "hidePassword": "Ocultar contraseña",
+  "signInAction": "Iniciar sesión",
+  "signingIn": "Iniciando sesión…",
+  "forgotPassword": "¿Olvidaste tu contraseña?",
+  "signedOutBanner": "Cerraste sesión.",
+  "accountDeletedBanner": "Tu cuenta se eliminó.",
+  "passwordChangedBanner": "Contraseña cambiada. Inicia sesión con tu nueva contraseña.",
+  "signInExpiredBanner": "Tu sesión expiró. Inicia sesión de nuevo.",
+  "authWrongCredentials": "El correo o la contraseña no son correctos.",
+  "authTooManyAttempts": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
+  "authUnreachable": "No se pudo conectar con el servicio de inicio de sesión. Revisa tu conexión e inténtalo de nuevo.",
+  "authServerError": "Algo falló en el servidor. Inténtalo de nuevo en unos minutos.",
+  "authPasswordPolicy": "Usa al menos 12 caracteres, con mayúsculas, minúsculas, un número y un símbolo.",
+  "authPasswordsDoNotMatch": "Las contraseñas no coinciden.",
+  "authTemporaryPasswordExpired": "Tu contraseña temporal expiró. Pide una nueva a quien te invitó.",
+  "authStepTookTooLong": "Este paso tardó demasiado. Inicia sesión de nuevo.",
+  "authWrongResetCode": "Este código no es correcto. Revisa el correo e inténtalo de nuevo.",
+  "authResetCodeExpired": "Este código expiró. Envía un código nuevo.",
+  "authResetRequired": "Necesitas elegir una contraseña nueva. Enviamos un código a tu correo.",
+  "newPasswordIntro": "Tu cuenta tiene una contraseña temporal. Elige una nueva para continuar.",
+  "newPasswordLabel": "Contraseña nueva",
+  "confirmPasswordLabel": "Confirma la contraseña",
+  "savePasswordAndSignIn": "Guardar contraseña e iniciar sesión",
+  "savingPassword": "Guardando…",
+  "backToSignIn": "Volver a iniciar sesión",
+  "sendCode": "Enviar código",
+  "sendingCode": "Enviando…",
+  "sendNewCode": "Enviar un código nuevo",
+  "codeLabel": "Código del correo",
+  "saveNewPassword": "Guardar contraseña nueva",
+  "backAction": "Atrás",
+  "simulatedHint": "Servidor simulado: usa la cuenta de ejemplo del escenario elegido.",
+  "codeSent": "Si existe una cuenta para {email}, le enviamos un código.",
+  "@codeSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authFieldsRequired": "Completa todos los campos para continuar.",
+  "newCodeSent": "Se envió un código nuevo.",
+  "planSection": "Plan",
+  "todaySection": "Hoy",
+  "planFree": "Free",
+  "planPro": "Pro",
+  "planMax": "Max",
+  "dayCount": "{count, plural, =1{1 día} other{{count} días}}",
+  "@dayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "daysLeft": "{count, plural, =1{queda 1 día} other{quedan {count} días}}",
+  "@daysLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "planUntil": "Hasta el {date} ({left})",
+  "@planUntil": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "planNoEnd": "Sin fecha de fin",
+  "playsUsed": "Partidas: {used} de {allowance} usadas, quedan {left}",
+  "@playsUsed": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "allowance": {
+        "type": "int"
+      },
+      "left": {
+        "type": "int"
+      }
+    }
+  },
+  "newSongsToday": "Canciones nuevas: quedan {left} de {limit}",
+  "@newSongsToday": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "resetsAt": "Se reinicia a las {time} (00:00 UTC)",
+  "@resetsAt": {
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "voucherLabel": "Código de cupón",
+  "redeemCode": "Canjear código",
+  "redeeming": "Canjeando…",
+  "voucherRedeemed": "Código canjeado. Tu plan es {plan} hasta el {date}.",
+  "@voucherRedeemed": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      },
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "voucherRequired": "Escribe tu código de cupón.",
+  "voucherInvalid": "Este código no es válido. Revísalo e inténtalo de nuevo.",
+  "voucherAttempts": "Demasiados códigos incorrectos hoy. Puedes intentarlo de nuevo a las {time}.",
+  "@voucherAttempts": {
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "switchPlanTitle": "¿Cambiar a {newPlan}?",
+  "@switchPlanTitle": {
+    "placeholders": {
+      "newPlan": {
+        "type": "String"
+      }
+    }
+  },
+  "switchPlanBody": "Tienes {plan} hasta el {date} ({left}).",
+  "@switchPlanBody": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      },
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "switchPlanConsequence": "Si canjeas este código, {newPlan} empieza ahora por {voucherDays} y {days, plural, =1{se pierde el día que queda de {plan}} other{se pierden los {days} días que quedan de {plan}}}.",
+  "@switchPlanConsequence": {
+    "placeholders": {
+      "newPlan": {
+        "type": "String"
+      },
+      "voucherDays": {
+        "type": "String"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "switchPlanAction": "Cambiar a {newPlan}",
+  "@switchPlanAction": {
+    "placeholders": {
+      "newPlan": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancelar",
+  "retry": "Reintentar",
+  "tryAgain": "Intentar de nuevo",
+  "signOut": "Cerrar sesión",
+  "deleteSectionText": "Eliminar tu cuenta borra tu plan, tu historial y tu total histórico.",
+  "deleteAccountEllipsis": "Eliminar cuenta…",
+  "deleteAccount": "Eliminar cuenta",
+  "deleteTitle": "¿Eliminar tu cuenta?",
+  "deleteLossPlan": "Tu plan y los días pagados que queden",
+  "deleteLossHistory": "Todas las partidas de tu historial",
+  "deleteLossTotal": "Tu total histórico",
+  "deleteCannotUndo": "Esto no se puede deshacer.",
+  "deleteWord": "ELIMINAR",
+  "deleteTypeWord": "Escribe ELIMINAR para confirmar",
+  "deleteWordMismatch": "Escribe ELIMINAR para confirmar.",
+  "deleting": "Eliminando tu cuenta…",
+  "deleteFailed": "Tu cuenta no se eliminó por completo. Inténtalo de nuevo para terminar.",
+  "apiUnreachable": "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+  "apiValidation": "Algo en la solicitud no era válido. Recarga la página e inténtalo de nuevo.",
+  "apiRateLimited": "Demasiadas solicitudes en poco tiempo. Espera un momento e inténtalo de nuevo.",
+  "apiPlanUnavailable": "No se pudo revisar tu plan en este momento. Inténtalo de nuevo en unos minutos.",
+  "apiServerError": "Algo falló en el servidor. Inténtalo de nuevo en unos minutos.",
+  "voucherFieldLabel": "Código",
+  "deleteWaitNote": "Si cierras este diálogo, quizá no puedas iniciar sesión de nuevo durante hasta una hora mientras termina la eliminación. Pulsa Intentar de nuevo aquí para terminarla ahora.",
+  "accountBeingDeletedBanner": "Tu cuenta se está eliminando. Inténtalo más tarde."
 }

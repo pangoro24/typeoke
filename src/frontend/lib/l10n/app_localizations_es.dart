@@ -348,4 +348,452 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get exportDone => 'Grabación exportada.';
+
+  @override
+  String pageTitle(String name) {
+    return '$name - Typeoke';
+  }
+
+  @override
+  String get simulatedTitlePrefix => '[Simulado] ';
+
+  @override
+  String get signInTitle => 'Iniciar sesión';
+
+  @override
+  String get newPasswordTitle => 'Elige tu contraseña';
+
+  @override
+  String get resetTitle => 'Restablecer contraseña';
+
+  @override
+  String get navPlay => 'Jugar';
+
+  @override
+  String get navHistory => 'Historial';
+
+  @override
+  String get navAccount => 'Cuenta';
+
+  @override
+  String get loading => 'Cargando…';
+
+  @override
+  String get errorInvalidUrl =>
+      'Este no es un enlace a un video de YouTube. Pega un enlace como https://youtu.be/…';
+
+  @override
+  String get configurationErrorTitle => 'Esta versión no está configurada';
+
+  @override
+  String get configurationErrorBody =>
+      'Typeoke no puede conectarse con su servidor porque faltan los ajustes con los que se compiló o no son válidos. Compila la aplicación de nuevo con valores válidos para TYPEOKE_API_URL, TYPEOKE_CLIENT_ID y TYPEOKE_REGION.';
+
+  @override
+  String get simulatedServer => 'Servidor simulado';
+
+  @override
+  String get scenarioFreePlaysLeft => 'Plan Free, con partidas disponibles';
+
+  @override
+  String get scenarioFreeNoPlays => 'Plan Free, sin partidas disponibles';
+
+  @override
+  String get scenarioPro30Days => 'Plan Pro, quedan 30 días';
+
+  @override
+  String get scenarioMaxNearCeiling => 'Plan Max, 98 de 100 partidas usadas';
+
+  @override
+  String get scenarioFirstSignIn =>
+      'Primer inicio de sesión con contraseña temporal';
+
+  @override
+  String get scenarioPasswordReset =>
+      'Restablecimiento de contraseña requerido';
+
+  @override
+  String get scenarioStartDailyLimit => 'Inicio rechazado: límite diario';
+
+  @override
+  String get scenarioStartSongNotResolved =>
+      'Inicio rechazado: canción sin revisar';
+
+  @override
+  String get scenarioStartPlanUnavailable =>
+      'Inicio rechazado: plan no disponible';
+
+  @override
+  String get scenarioFinishFailsThree =>
+      'Guardar el resultado falla tres veces';
+
+  @override
+  String get scenarioFinishTooFast =>
+      'Resultado rechazado: se escribió demasiado rápido';
+
+  @override
+  String get scenarioSignInExpires => 'La sesión expira durante una partida';
+
+  @override
+  String get scenarioVoucherInvalid => 'Código de cupón no válido';
+
+  @override
+  String get scenarioVoucherAttempts =>
+      'Demasiados códigos de cupón incorrectos';
+
+  @override
+  String get scenarioVoucherNeedsConfirmation =>
+      'El cupón pide confirmar el cambio de plan';
+
+  @override
+  String get scenarioDeletionFailsOnce =>
+      'La eliminación de la cuenta falla una vez';
+
+  @override
+  String get signInInviteOnly => 'Las cuentas son solo por invitación.';
+
+  @override
+  String get emailLabel => 'Correo';
+
+  @override
+  String get passwordLabel => 'Contraseña';
+
+  @override
+  String get showPassword => 'Mostrar contraseña';
+
+  @override
+  String get hidePassword => 'Ocultar contraseña';
+
+  @override
+  String get signInAction => 'Iniciar sesión';
+
+  @override
+  String get signingIn => 'Iniciando sesión…';
+
+  @override
+  String get forgotPassword => '¿Olvidaste tu contraseña?';
+
+  @override
+  String get signedOutBanner => 'Cerraste sesión.';
+
+  @override
+  String get accountDeletedBanner => 'Tu cuenta se eliminó.';
+
+  @override
+  String get passwordChangedBanner =>
+      'Contraseña cambiada. Inicia sesión con tu nueva contraseña.';
+
+  @override
+  String get signInExpiredBanner => 'Tu sesión expiró. Inicia sesión de nuevo.';
+
+  @override
+  String get authWrongCredentials =>
+      'El correo o la contraseña no son correctos.';
+
+  @override
+  String get authTooManyAttempts =>
+      'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+
+  @override
+  String get authUnreachable =>
+      'No se pudo conectar con el servicio de inicio de sesión. Revisa tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get authServerError =>
+      'Algo falló en el servidor. Inténtalo de nuevo en unos minutos.';
+
+  @override
+  String get authPasswordPolicy =>
+      'Usa al menos 12 caracteres, con mayúsculas, minúsculas, un número y un símbolo.';
+
+  @override
+  String get authPasswordsDoNotMatch => 'Las contraseñas no coinciden.';
+
+  @override
+  String get authTemporaryPasswordExpired =>
+      'Tu contraseña temporal expiró. Pide una nueva a quien te invitó.';
+
+  @override
+  String get authStepTookTooLong =>
+      'Este paso tardó demasiado. Inicia sesión de nuevo.';
+
+  @override
+  String get authWrongResetCode =>
+      'Este código no es correcto. Revisa el correo e inténtalo de nuevo.';
+
+  @override
+  String get authResetCodeExpired =>
+      'Este código expiró. Envía un código nuevo.';
+
+  @override
+  String get authResetRequired =>
+      'Necesitas elegir una contraseña nueva. Enviamos un código a tu correo.';
+
+  @override
+  String get newPasswordIntro =>
+      'Tu cuenta tiene una contraseña temporal. Elige una nueva para continuar.';
+
+  @override
+  String get newPasswordLabel => 'Contraseña nueva';
+
+  @override
+  String get confirmPasswordLabel => 'Confirma la contraseña';
+
+  @override
+  String get savePasswordAndSignIn => 'Guardar contraseña e iniciar sesión';
+
+  @override
+  String get savingPassword => 'Guardando…';
+
+  @override
+  String get backToSignIn => 'Volver a iniciar sesión';
+
+  @override
+  String get sendCode => 'Enviar código';
+
+  @override
+  String get sendingCode => 'Enviando…';
+
+  @override
+  String get sendNewCode => 'Enviar un código nuevo';
+
+  @override
+  String get codeLabel => 'Código del correo';
+
+  @override
+  String get saveNewPassword => 'Guardar contraseña nueva';
+
+  @override
+  String get backAction => 'Atrás';
+
+  @override
+  String get simulatedHint =>
+      'Servidor simulado: usa la cuenta de ejemplo del escenario elegido.';
+
+  @override
+  String codeSent(String email) {
+    return 'Si existe una cuenta para $email, le enviamos un código.';
+  }
+
+  @override
+  String get authFieldsRequired => 'Completa todos los campos para continuar.';
+
+  @override
+  String get newCodeSent => 'Se envió un código nuevo.';
+
+  @override
+  String get planSection => 'Plan';
+
+  @override
+  String get todaySection => 'Hoy';
+
+  @override
+  String get planFree => 'Free';
+
+  @override
+  String get planPro => 'Pro';
+
+  @override
+  String get planMax => 'Max';
+
+  @override
+  String dayCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count días',
+      one: '1 día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String daysLeft(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'quedan $count días',
+      one: 'queda 1 día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String planUntil(DateTime date, String left) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'Hasta el $dateString ($left)';
+  }
+
+  @override
+  String get planNoEnd => 'Sin fecha de fin';
+
+  @override
+  String playsUsed(int used, int allowance, int left) {
+    return 'Partidas: $used de $allowance usadas, quedan $left';
+  }
+
+  @override
+  String newSongsToday(int left, int limit) {
+    return 'Canciones nuevas: quedan $left de $limit';
+  }
+
+  @override
+  String resetsAt(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.jm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Se reinicia a las $timeString (00:00 UTC)';
+  }
+
+  @override
+  String get voucherLabel => 'Código de cupón';
+
+  @override
+  String get redeemCode => 'Canjear código';
+
+  @override
+  String get redeeming => 'Canjeando…';
+
+  @override
+  String voucherRedeemed(String plan, DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'Código canjeado. Tu plan es $plan hasta el $dateString.';
+  }
+
+  @override
+  String get voucherRequired => 'Escribe tu código de cupón.';
+
+  @override
+  String get voucherInvalid =>
+      'Este código no es válido. Revísalo e inténtalo de nuevo.';
+
+  @override
+  String voucherAttempts(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.jm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Demasiados códigos incorrectos hoy. Puedes intentarlo de nuevo a las $timeString.';
+  }
+
+  @override
+  String switchPlanTitle(String newPlan) {
+    return '¿Cambiar a $newPlan?';
+  }
+
+  @override
+  String switchPlanBody(String plan, DateTime date, String left) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'Tienes $plan hasta el $dateString ($left).';
+  }
+
+  @override
+  String switchPlanConsequence(
+    String newPlan,
+    String voucherDays,
+    String plan,
+    int days,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'se pierden los $days días que quedan de $plan',
+      one: 'se pierde el día que queda de $plan',
+    );
+    return 'Si canjeas este código, $newPlan empieza ahora por $voucherDays y $_temp0.';
+  }
+
+  @override
+  String switchPlanAction(String newPlan) {
+    return 'Cambiar a $newPlan';
+  }
+
+  @override
+  String get cancel => 'Cancelar';
+
+  @override
+  String get retry => 'Reintentar';
+
+  @override
+  String get tryAgain => 'Intentar de nuevo';
+
+  @override
+  String get signOut => 'Cerrar sesión';
+
+  @override
+  String get deleteSectionText =>
+      'Eliminar tu cuenta borra tu plan, tu historial y tu total histórico.';
+
+  @override
+  String get deleteAccountEllipsis => 'Eliminar cuenta…';
+
+  @override
+  String get deleteAccount => 'Eliminar cuenta';
+
+  @override
+  String get deleteTitle => '¿Eliminar tu cuenta?';
+
+  @override
+  String get deleteLossPlan => 'Tu plan y los días pagados que queden';
+
+  @override
+  String get deleteLossHistory => 'Todas las partidas de tu historial';
+
+  @override
+  String get deleteLossTotal => 'Tu total histórico';
+
+  @override
+  String get deleteCannotUndo => 'Esto no se puede deshacer.';
+
+  @override
+  String get deleteWord => 'ELIMINAR';
+
+  @override
+  String get deleteTypeWord => 'Escribe ELIMINAR para confirmar';
+
+  @override
+  String get deleteWordMismatch => 'Escribe ELIMINAR para confirmar.';
+
+  @override
+  String get deleting => 'Eliminando tu cuenta…';
+
+  @override
+  String get deleteFailed =>
+      'Tu cuenta no se eliminó por completo. Inténtalo de nuevo para terminar.';
+
+  @override
+  String get apiUnreachable =>
+      'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get apiValidation =>
+      'Algo en la solicitud no era válido. Recarga la página e inténtalo de nuevo.';
+
+  @override
+  String get apiRateLimited =>
+      'Demasiadas solicitudes en poco tiempo. Espera un momento e inténtalo de nuevo.';
+
+  @override
+  String get apiPlanUnavailable =>
+      'No se pudo revisar tu plan en este momento. Inténtalo de nuevo en unos minutos.';
+
+  @override
+  String get apiServerError =>
+      'Algo falló en el servidor. Inténtalo de nuevo en unos minutos.';
+
+  @override
+  String get voucherFieldLabel => 'Código';
+
+  @override
+  String get deleteWaitNote =>
+      'Si cierras este diálogo, quizá no puedas iniciar sesión de nuevo durante hasta una hora mientras termina la eliminación. Pulsa Intentar de nuevo aquí para terminarla ahora.';
+
+  @override
+  String get accountBeingDeletedBanner =>
+      'Tu cuenta se está eliminando. Inténtalo más tarde.';
 }

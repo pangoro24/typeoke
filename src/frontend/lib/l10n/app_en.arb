@@ -212,5 +212,254 @@
   },
   "playAgain": "Play again",
   "exportRecording": "Export recording",
-  "exportDone": "Recording exported."
+  "exportDone": "Recording exported.",
+  "pageTitle": "{name} - Typeoke",
+  "@pageTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "simulatedTitlePrefix": "[Simulated] ",
+  "signInTitle": "Sign in",
+  "newPasswordTitle": "Choose your password",
+  "resetTitle": "Reset password",
+  "navPlay": "Play",
+  "navHistory": "History",
+  "navAccount": "Account",
+  "loading": "Loading…",
+  "errorInvalidUrl": "This is not a YouTube video link. Paste a link like https://youtu.be/…",
+  "configurationErrorTitle": "This build is not configured",
+  "configurationErrorBody": "Typeoke cannot reach its server because the settings it was built with are missing or not valid. Rebuild the app with valid values for TYPEOKE_API_URL, TYPEOKE_CLIENT_ID and TYPEOKE_REGION.",
+  "simulatedServer": "Simulated server",
+  "scenarioFreePlaysLeft": "Free plan, plays left",
+  "scenarioFreeNoPlays": "Free plan, no plays left",
+  "scenarioPro30Days": "Pro plan, 30 days left",
+  "scenarioMaxNearCeiling": "Max plan, 98 of 100 plays used",
+  "scenarioFirstSignIn": "First sign-in with a temporary password",
+  "scenarioPasswordReset": "Password reset required",
+  "scenarioStartDailyLimit": "Start refused: daily limit",
+  "scenarioStartSongNotResolved": "Start refused: song not checked",
+  "scenarioStartPlanUnavailable": "Start refused: plan unavailable",
+  "scenarioFinishFailsThree": "Saving the result fails three times",
+  "scenarioFinishTooFast": "Result rejected: typed too fast",
+  "scenarioSignInExpires": "Sign-in expires during a play",
+  "scenarioVoucherInvalid": "Voucher code not valid",
+  "scenarioVoucherAttempts": "Too many wrong voucher codes",
+  "scenarioVoucherNeedsConfirmation": "Voucher needs a plan switch confirmation",
+  "scenarioDeletionFailsOnce": "Account deletion fails once",
+  "signInInviteOnly": "Accounts are by invitation only.",
+  "emailLabel": "Email",
+  "passwordLabel": "Password",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "signInAction": "Sign in",
+  "signingIn": "Signing in…",
+  "forgotPassword": "Forgot password?",
+  "signedOutBanner": "You signed out.",
+  "accountDeletedBanner": "Your account was deleted.",
+  "passwordChangedBanner": "Password changed. Sign in with your new password.",
+  "signInExpiredBanner": "Your sign-in expired. Sign in again.",
+  "authWrongCredentials": "Email or password is incorrect.",
+  "authTooManyAttempts": "Too many attempts. Wait a few minutes and try again.",
+  "authUnreachable": "Could not reach the sign-in service. Check your connection and try again.",
+  "authServerError": "Something went wrong on the server. Try again in a few minutes.",
+  "authPasswordPolicy": "Use at least 12 characters, with upper and lower case letters, a number and a symbol.",
+  "authPasswordsDoNotMatch": "The passwords do not match.",
+  "authTemporaryPasswordExpired": "Your temporary password expired. Ask the person who invited you for a new one.",
+  "authStepTookTooLong": "This step took too long. Sign in again.",
+  "authWrongResetCode": "This code is not correct. Check the email and try again.",
+  "authResetCodeExpired": "This code expired. Send a new code.",
+  "authResetRequired": "You need to choose a new password. We sent a code to your email.",
+  "newPasswordIntro": "Your account has a temporary password. Choose a new one to continue.",
+  "newPasswordLabel": "New password",
+  "confirmPasswordLabel": "Confirm password",
+  "savePasswordAndSignIn": "Save password and sign in",
+  "savingPassword": "Saving…",
+  "backToSignIn": "Back to sign in",
+  "sendCode": "Send code",
+  "sendingCode": "Sending…",
+  "sendNewCode": "Send a new code",
+  "codeLabel": "Code from the email",
+  "saveNewPassword": "Save new password",
+  "backAction": "Back",
+  "simulatedHint": "Simulated server: use the example account of the selected scenario.",
+  "codeSent": "If an account exists for {email}, we sent a code to it.",
+  "@codeSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authFieldsRequired": "Fill in every field to continue.",
+  "newCodeSent": "A new code was sent.",
+  "planSection": "Plan",
+  "todaySection": "Today",
+  "planFree": "Free",
+  "planPro": "Pro",
+  "planMax": "Max",
+  "dayCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@dayCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "daysLeft": "{count, plural, =1{1 day left} other{{count} days left}}",
+  "@daysLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "planUntil": "Until {date} ({left})",
+  "@planUntil": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "planNoEnd": "No end date",
+  "playsUsed": "Plays: {used} of {allowance} used, {left} left",
+  "@playsUsed": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "allowance": {
+        "type": "int"
+      },
+      "left": {
+        "type": "int"
+      }
+    }
+  },
+  "newSongsToday": "New songs: {left} of {limit} left",
+  "@newSongsToday": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "resetsAt": "Resets at {time} (00:00 UTC)",
+  "@resetsAt": {
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "voucherLabel": "Voucher code",
+  "redeemCode": "Redeem code",
+  "redeeming": "Redeeming…",
+  "voucherRedeemed": "Code redeemed. Your plan is {plan} until {date}.",
+  "@voucherRedeemed": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      },
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "voucherRequired": "Enter your voucher code.",
+  "voucherInvalid": "This code is not valid. Check it and try again.",
+  "voucherAttempts": "Too many wrong codes today. You can try again at {time}.",
+  "@voucherAttempts": {
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "switchPlanTitle": "Switch to {newPlan}?",
+  "@switchPlanTitle": {
+    "placeholders": {
+      "newPlan": {
+        "type": "String"
+      }
+    }
+  },
+  "switchPlanBody": "You have {plan} until {date} ({left}).",
+  "@switchPlanBody": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      },
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      },
+      "left": {
+        "type": "String"
+      }
+    }
+  },
+  "switchPlanConsequence": "If you redeem this code, {newPlan} starts now for {voucherDays} and {days, plural, =1{the 1 day left of {plan} is} other{the {days} days left of {plan} are}} lost.",
+  "@switchPlanConsequence": {
+    "placeholders": {
+      "newPlan": {
+        "type": "String"
+      },
+      "voucherDays": {
+        "type": "String"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "switchPlanAction": "Switch to {newPlan}",
+  "@switchPlanAction": {
+    "placeholders": {
+      "newPlan": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "retry": "Retry",
+  "tryAgain": "Try again",
+  "signOut": "Sign out",
+  "deleteSectionText": "Deleting your account removes your plan, your history and your lifetime total.",
+  "deleteAccountEllipsis": "Delete account…",
+  "deleteAccount": "Delete account",
+  "deleteTitle": "Delete your account?",
+  "deleteLossPlan": "Your plan and any paid days left",
+  "deleteLossHistory": "Every play in your history",
+  "deleteLossTotal": "Your lifetime total",
+  "deleteCannotUndo": "This cannot be undone.",
+  "deleteWord": "DELETE",
+  "deleteTypeWord": "Type DELETE to confirm",
+  "deleteWordMismatch": "Type DELETE to confirm.",
+  "deleting": "Deleting your account…",
+  "deleteFailed": "Your account was not fully deleted. Try again to finish.",
+  "apiUnreachable": "Could not reach the server. Check your connection and try again.",
+  "apiValidation": "Something in the request was not valid. Reload the page and try again.",
+  "apiRateLimited": "Too many requests in a short time. Wait a moment and try again.",
+  "apiPlanUnavailable": "Your plan could not be checked right now. Try again in a few minutes.",
+  "apiServerError": "Something went wrong on the server. Try again in a few minutes.",
+  "voucherFieldLabel": "Code",
+  "deleteWaitNote": "If you close this dialog, you may not be able to sign in again for up to one hour while the deletion finishes. Try again here to finish it now.",
+  "accountBeingDeletedBanner": "Your account is being deleted. Try again later."
 }

@@ -7,7 +7,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/game_session.dart';
@@ -509,10 +508,6 @@ void main() {
       expect(rig.session.phase, SessionPhase.ended);
       expect(rig.session.canExport, isFalse);
       expect(rig.session.exportJson(), isNull);
-    });
-
-    test('the development flag is the compile-time debug flag', () {
-      expect(developmentBuild, kDebugMode);
     });
   });
 }

@@ -10,10 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/l10n/app_localizations.dart';
-import 'package:typeoke_frontend/ui/app.dart';
 
 import '../support/song_fixtures.dart';
 import '../support/fake_visibility.dart';
+import '../support/app_support.dart';
 
 Future<List<Song>> _pump(
   WidgetTester tester,
@@ -29,7 +29,7 @@ Future<List<Song>> _pump(
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   final opened = <Song>[];
   await tester.pumpWidget(
-    TypeokeApp(
+    testApp(
       settings: settings,
       fixtures: Future.value(fixtures),
       createPlayer: simulatedPlayers(opened.add),
@@ -60,7 +60,7 @@ void main() {
     await tester.pump();
     expect(opened, isEmpty);
     await tester.tap(find.text('Typing Practice Walk'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(opened.single.title, 'Typing Practice Walk');
   });
 
@@ -69,7 +69,7 @@ void main() {
   ) async {
     final opened = await _pump(tester, AppSettings());
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(opened.single.title, 'Typing Practice Walk');
   });
 
@@ -143,7 +143,7 @@ void main() {
     final handle = tester.ensureSemantics();
     final pending = Completer<List<FixtureOutcome>>();
     await tester.pumpWidget(
-      TypeokeApp(
+      testApp(
         settings: AppSettings(),
         fixtures: pending.future,
         createPlayer: simulatedPlayers(),
@@ -170,7 +170,7 @@ void main() {
       'the empty list', (tester) async {
     final failing = Completer<List<FixtureOutcome>>();
     await tester.pumpWidget(
-      TypeokeApp(
+      testApp(
         settings: AppSettings(),
         fixtures: failing.future,
         createPlayer: simulatedPlayers(),

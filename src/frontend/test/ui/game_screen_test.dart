@@ -7,12 +7,12 @@ import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
-import 'package:typeoke_frontend/ui/app.dart';
 import 'package:typeoke_frontend/ui/game_screen.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
 import 'package:typeoke_frontend/ui/theme.dart';
 
 import '../support/game_rig.dart';
+import '../support/app_support.dart';
 
 void main() {
   group('layout and loading', () {
@@ -328,7 +328,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TypeokeApp(
+        testApp(
           settings: AppSettings(),
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,
@@ -345,7 +345,7 @@ void main() {
       await tester.tap(find.text('Back to songs'));
       await tester.pumpAndSettle();
       expect(find.text('Choose a song to play.'), findsOneWidget);
-      expect(titles.last, 'Typeoke');
+      expect(titles.last, 'Play - Typeoke');
     });
 
     testWidgets('a system Back (the browser Back button) closes the game like '
@@ -355,7 +355,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TypeokeApp(
+        testApp(
           settings: AppSettings(),
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,
@@ -380,7 +380,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TypeokeApp(
+        testApp(
           settings: AppSettings(),
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,

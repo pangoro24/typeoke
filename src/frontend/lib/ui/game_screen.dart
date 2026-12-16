@@ -73,6 +73,9 @@ class GameScreen extends StatefulWidget {
     required this.visibility,
     this.recordingSaver,
     this.pointer = const FinePointer(),
+    this.titlePrefix = '',
+    this.restoreTitle,
+    this.headerTrailing,
     super.key,
   });
 
@@ -87,11 +90,24 @@ class GameScreen extends StatefulWidget {
   final PageVisibility visibility;
 
   /// Saves the development export as a file; null in a release build, which
-  /// leaves the "Export recording" action out of the results view.
+  /// leaves the "Export recording" action out of the results view and turns the
+  /// session's export off.
   final RecordingSaver? recordingSaver;
 
   /// The primary pointer, read for the device notice (A28).
   final PrimaryPointer pointer;
+
+  /// Put before the browser tab title ("[Simulated] " in a development build
+  /// with the simulated server).
+  final String titlePrefix;
+
+  /// The tab title to put back when the game closes (the title of the page
+  /// below it); the application name when null.
+  final String? restoreTitle;
+
+  /// Shown at the end of the header (the Simulated server chip); null when
+  /// there is none.
+  final Widget? headerTrailing;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -157,6 +173,7 @@ class _GameScreenState extends State<GameScreen> {
       player: _player.clock,
       nowMs: widget.nowMs ?? () => _stopwatch.elapsedMilliseconds,
       options: widget.settings.playerOptions,
+      exportEnabled: widget.recordingSaver != null,
     ),
     _onZoneError,
   )!;
@@ -202,7 +219,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _appTitle = AppLocalizations.of(context).appTitle;
+    _appTitle = widget.restoreTitle ?? AppLocalizations.of(context).appTitle;
   }
 
   @override
@@ -217,8 +234,8 @@ class _GameScreenState extends State<GameScreen> {
     _startFocus.dispose();
     _resumeFocus.dispose();
     _playAgainFocus.dispose();
-    // The song list does not rebuild when this route closes, so the page title
-    // goes back to the application name here.
+    // The page below does not rebuild when this route closes, so the tab title
+    // goes back to its own here.
     unawaited(
       SystemChrome.setApplicationSwitcherDescription(
         ApplicationSwitcherDescription(label: _appTitle),
@@ -424,7 +441,7 @@ class _GameScreenState extends State<GameScreen> {
     final reduceMotion = reducedMotion(context, widget.settings);
     _reduceMotion = reduceMotion;
     return Title(
-      title: l10n.gamePageTitle(widget.song.title),
+      title: '${widget.titlePrefix}${l10n.gamePageTitle(widget.song.title)}',
       color: theme.colorScheme.primary,
       child: Scaffold(
         // Tab follows the sections of the page (notice, header, side panel,
@@ -502,10 +519,7 @@ class _GameScreenState extends State<GameScreen> {
               reduceMotion: reduceMotion,
               onPlayAgain: _playAgain,
               onBack: () => Navigator.of(context).maybePop(),
-              onExport:
-                  developmentBuild &&
-                      widget.recordingSaver != null &&
-                      _session.canExport
+              onExport: widget.recordingSaver != null && _session.canExport
                   ? _export
                   : null,
               exported: _exported,
@@ -534,6 +548,7 @@ class _GameScreenState extends State<GameScreen> {
               song: widget.song,
               reduceMotion: reduceMotion,
               showBack: !_failed && _results == null,
+              trailing: widget.headerTrailing,
             ),
           ),
         ),
@@ -600,10 +615,14 @@ class _Header extends StatelessWidget {
     required this.song,
     required this.reduceMotion,
     required this.showBack,
+    this.trailing,
   });
 
   final Song song;
   final bool reduceMotion;
+
+  /// Shown after the heading, when there is one.
+  final Widget? trailing;
 
   /// False in the error state and in the results view, where the panel holds
   /// the only way back and a screen reader hears it once.
@@ -632,6 +651,10 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpacing.md),
+            trailing!,
+          ],
         ],
       ),
     );

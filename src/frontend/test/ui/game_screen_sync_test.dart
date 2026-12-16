@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
-import 'package:typeoke_frontend/ui/app.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
 import 'package:typeoke_frontend/ui/typing_area.dart';
 
 import '../support/game_rig.dart';
 import 'typing_area_test.dart' show inPopup, inWord, loseFocus, press, typeText;
+import '../support/app_support.dart';
 
 const String pausedNotice =
     'Paused. Press Resume or play the video to continue.';
@@ -266,7 +266,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        TypeokeApp(
+        testApp(
           settings: AppSettings(),
           fixtures: Future.value([FixtureSong('a.json', testSong)]),
           createPlayer: rig.factory,
