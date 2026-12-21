@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'dart:ui' show Tristate;
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
@@ -64,30 +63,22 @@ void main() {
     expect(opened.single.title, 'Typing Practice Walk');
   });
 
-  testWidgets('the first available song has the focus and Enter opens it', (
-    tester,
-  ) async {
-    final opened = await _pump(tester, AppSettings());
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(opened.single.title, 'Typing Practice Walk');
-  });
-
   testWidgets('switches to Spanish and back', (tester) async {
     final settings = AppSettings();
     await _pump(tester, settings);
-    expect(find.text('Choose a song to play.'), findsOneWidget);
+    expect(find.text('Practice songs'), findsOneWidget);
+    expect(find.text('Development build'), findsOneWidget);
 
     await tester.tap(find.text('Español'));
     await tester.pumpAndSettle();
-    expect(find.text('Elige una canción para jugar.'), findsOneWidget);
-    expect(find.text('Canciones'), findsOneWidget);
+    expect(find.text('Canciones de práctica'), findsOneWidget);
+    expect(find.text('Versión de desarrollo'), findsOneWidget);
     expect(find.text('Inglés'), findsOneWidget);
     expect(find.text('Falta un campo obligatorio: líneas.'), findsOneWidget);
 
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose a song to play.'), findsOneWidget);
+    expect(find.text('Practice songs'), findsOneWidget);
   });
 
   testWidgets('the rows tell a screen reader what they are', (tester) async {

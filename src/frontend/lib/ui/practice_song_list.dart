@@ -6,7 +6,8 @@ import '../game/app_settings.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
 
-/// The practice songs of a development build: one row per fixture. A fixture
+/// The practice songs section of Play in a development build: one row per
+/// fixture. A fixture
 /// that failed validation is listed as unavailable with its reason and cannot be
 /// opened (A25).
 ///
@@ -34,7 +35,6 @@ class PracticeSongList extends StatelessWidget {
       outcomes: outcomes,
       loadFailed: loadFailed,
       reduceMotion: reducedMotion(context, settings),
-      systemReduces: MediaQuery.disableAnimationsOf(context),
       onOpenPractice: onOpenPractice,
     );
   }
@@ -44,7 +44,6 @@ class _Body extends StatelessWidget {
   const _Body({
     required this.outcomes,
     required this.reduceMotion,
-    required this.systemReduces,
     required this.onOpenPractice,
     required this.loadFailed,
   });
@@ -52,7 +51,6 @@ class _Body extends StatelessWidget {
   final List<FixtureOutcome>? outcomes;
   final bool loadFailed;
   final bool reduceMotion;
-  final bool systemReduces;
   final ValueChanged<String> onOpenPractice;
 
   @override
@@ -60,35 +58,18 @@ class _Body extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final items = outcomes;
-    final firstAvailable = items?.indexWhere((o) => o is FixtureSong) ?? -1;
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           header: true,
-          child: Text(
-            l10n.songListTitle,
-            style: theme.textTheme.headlineMedium,
-          ),
+          child: Text(l10n.practiceSongs, style: theme.textTheme.titleMedium),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          l10n.songListIntro,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        if (systemReduces)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              l10n.reduceMotionSystem,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        const SizedBox(height: AppSpacing.md),
+        Text(l10n.developmentBuild, style: muted),
+        const SizedBox(height: AppSpacing.sm),
         if (loadFailed)
           Semantics(liveRegion: true, child: Text(l10n.songsLoadFailed))
         else if (items == null)
@@ -96,12 +77,11 @@ class _Body extends StatelessWidget {
         else if (items.isEmpty)
           Text(l10n.noSongs)
         else
-          for (var i = 0; i < items.length; i++)
+          for (final item in items)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: _SongRow(
-                outcome: items[i],
-                autofocus: i == firstAvailable,
+                outcome: item,
                 reduceMotion: reduceMotion,
                 onOpenPractice: onOpenPractice,
               ),
@@ -114,13 +94,11 @@ class _Body extends StatelessWidget {
 class _SongRow extends StatelessWidget {
   const _SongRow({
     required this.outcome,
-    required this.autofocus,
     required this.reduceMotion,
     required this.onOpenPractice,
   });
 
   final FixtureOutcome outcome;
-  final bool autofocus;
   final bool reduceMotion;
   final ValueChanged<String> onOpenPractice;
 
@@ -158,7 +136,6 @@ class _SongRow extends StatelessWidget {
     }
     return FocusRing(
       child: FocusableActionDetector(
-        autofocus: autofocus,
         mouseCursor: open == null
             ? SystemMouseCursors.basic
             : SystemMouseCursors.click,

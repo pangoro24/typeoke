@@ -100,6 +100,20 @@ Future<AuthOutcome> _outcomeOf(Future<Object?> call) async {
 String _strong() => List.filled(3, 'Aa1!').join();
 
 void main() {
+  test('a simulated song id plays the video of its fixture', () {
+    const song = Song(
+      title: 'A',
+      language: 'en',
+      durationS: 60,
+      videoId: 'aaaaaaaaaaa',
+      timeline: Timeline([]),
+    );
+
+    expect(playableVideoId(simulatedSongId(0), [song]), 'aaaaaaaaaaa');
+    expect(playableVideoId(simulatedSongId(1), [song]), simulatedSongId(1));
+    expect(playableVideoId('abcdefghijk', [song]), 'abcdefghijk');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('sign-in', () {
@@ -249,6 +263,21 @@ void main() {
         final code = await _codeOf(rig.api.resolveSong(entry.value));
         expect(code.wire, entry.key, reason: entry.value);
       }
+    });
+
+    test('accepts the same link forms as the app', () async {
+      final rig = await _signedIn(SimulatedScenario.freePlaysLeft);
+      final id = simulatedSongId(0);
+      for (final link in [
+        'https://m.youtube.com/watch?v=$id',
+        'https://www.youtube.com/shorts/$id',
+      ]) {
+        expect((await rig.api.resolveSong(link)).videoId, id);
+      }
+      expect(
+        await _codeOf(rig.api.resolveSong('https://youtu.be/$id/')),
+        ApiErrorCode.invalidUrl,
+      );
     });
 
     test('both fixture songs resolve, by link and by the long form', () async {

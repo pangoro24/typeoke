@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -79,6 +80,25 @@ class AccountRig {
   http.Response Function(ApiCall call) voucher = (_) =>
       jsonReply({'plan': 'pro', 'expiresAt': planEnd.toIso8601String()});
 
+  /// What `GET /v1/me/plays` answers.
+  http.Response Function() plays = () =>
+      jsonReply({'entries': <Object?>[], 'lifetimeTotal': 0, 'next': null});
+
+  /// What `POST /v1/songs/resolve` answers.
+  http.Response Function() resolve = () => jsonReply(songJson);
+
+  /// What `POST /v1/sessions` answers for a request; it may take its time.
+  FutureOr<http.Response> Function(ApiCall call) startSession = (_) =>
+      jsonReply({
+        'sessionId': 'session-1',
+        'timeline': timelineJson,
+        'settings': settingsJson,
+      });
+
+  /// What `POST /v1/sessions/session-1/finish` answers for a request.
+  FutureOr<http.Response> Function(ApiCall call) finish = (_) =>
+      jsonReply(resultJson);
+
   /// What `DELETE /v1/me` answers.
   http.Response Function() delete = () => jsonReply(<String, Object?>{});
 
@@ -90,6 +110,12 @@ class AccountRig {
     final path = call.request.url.path;
     final method = call.request.method;
     if (method == 'GET' && path == '/v1/me') return account();
+    if (method == 'GET' && path == '/v1/me/plays') return plays();
+    if (method == 'POST' && path == '/v1/songs/resolve') return resolve();
+    if (method == 'POST' && path == '/v1/sessions') return startSession(call);
+    if (method == 'POST' && path == '/v1/sessions/session-1/finish') {
+      return finish(call);
+    }
     if (method == 'POST' && path == '/v1/me/vouchers') return voucher(call);
     if (method == 'DELETE' && path == '/v1/me') return delete();
     throw StateError('unexpected request $method $path');

@@ -5,19 +5,26 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../api/api_errors.dart';
+import '../app/router.dart' show LeaveGuard;
 import '../fixtures/fixture_loader.dart';
+import '../game/finish_submitter.dart';
 import '../game/app_settings.dart';
 import '../game/game_session.dart';
 import '../game/player_clock.dart';
 import '../game/recording_export.dart';
 import '../game/results_breakdown.dart';
+import '../game/server_session.dart';
 import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
 import '../scoring/rules.dart';
+import 'api_error_text.dart';
 import 'device_notice.dart';
+import 'leave_song_dialog.dart';
 import 'lyrics_view.dart';
 import 'results_view.dart';
+import 'sign_in_again_dialog.dart';
 import 'theme.dart';
 import 'tier_popup.dart';
 import 'typing_area.dart';
@@ -64,6 +71,10 @@ const Size _playerSize = Size(640, 360);
 /// the two player options, the live score and the lyric lanes. Leaving it
 /// discards the play (A26); a player error or an internal failure shows the
 /// error state and no play is recorded (A29).
+///
+/// With a [server] session the timeline comes from the server: the session is
+/// started by Start or by the player's own play control, which counts a play,
+/// and leaving after that asks first (16.1, 16.2, 16.6, 16.8).
 class GameScreen extends StatefulWidget {
   const GameScreen({
     required this.song,
@@ -76,9 +87,12 @@ class GameScreen extends StatefulWidget {
     this.titlePrefix = '',
     this.restoreTitle,
     this.headerTrailing,
+    this.server,
+    this.leaveGuard,
     super.key,
   });
 
+  /// The song; its timeline is empty and unused when [server] is given.
   final Song song;
   final AppSettings settings;
   final PlayerFactory createPlayer;
@@ -109,6 +123,14 @@ class GameScreen extends StatefulWidget {
   /// there is none.
   final Widget? headerTrailing;
 
+  /// The server session of the song; null for a practice song. The caller
+  /// disposes it.
+  final ServerSession? server;
+
+  /// Lets the screen hold back an address change (the browser Back button)
+  /// while leaving has to be confirmed.
+  final LeaveGuard? leaveGuard;
+
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
@@ -117,7 +139,7 @@ class _GameScreenState extends State<GameScreen> {
   final Stopwatch _stopwatch = Stopwatch()..start();
   final FocusNode _startFocus = FocusNode(debugLabel: 'start');
   final FocusNode _resumeFocus = FocusNode(debugLabel: 'resume');
-  final FocusNode _playAgainFocus = FocusNode(debugLabel: 'play-again');
+  final FocusNode _resultFocus = FocusNode(debugLabel: 'result-action');
   late final PlayerHandle _player;
   late GameSession _session;
   StreamSubscription<PlayerErrorReason>? _errors;
@@ -128,6 +150,7 @@ class _GameScreenState extends State<GameScreen> {
   bool _gameFailed = false;
   bool _ready = false;
   String _appTitle = '';
+  String _pageTitle = '';
   bool _reduceMotion = false;
   bool _hidden = false;
   bool _pausedByHide = false;
@@ -140,6 +163,41 @@ class _GameScreenState extends State<GameScreen> {
   int _popupShownAt = 0;
   bool _resultsSeen = false;
   bool _exported = false;
+
+  /// The state of the saved result last followed.
+  FinishStatus? _finishSeen;
+  bool _signInOpen = false;
+  bool _signInClosing = false;
+
+  /// Where the page was before it was scrolled to free a dialog of the player.
+  double? _scrolledFrom;
+
+  /// True while the pending start was asked by the player's play control.
+  bool _videoWaiting = false;
+  bool _leaveDialogOpen = false;
+  bool _leaveDialogClosing = false;
+  bool _leaving = false;
+
+  /// Play was asked and the player has not reported it yet.
+  bool _playRequested = false;
+
+  /// A play waits for "Keep playing": nothing plays under the leave dialog.
+  bool _playOwed = false;
+
+  /// The play was counted while the tab was hidden, so nothing was started.
+  bool _heldByHide = false;
+
+  final GlobalKey _playerBox = GlobalKey(debugLabel: 'player-box');
+
+  /// True when leaving now would lose a counted play (or one being counted),
+  /// or a result that can still be sent.
+  bool get _mustConfirmLeave {
+    final server = widget.server;
+    if (server == null || _leaving || _failed) return false;
+    return _session.phase == SessionPhase.ended
+        ? server.finish?.holdsResult ?? false
+        : server.started || server.starting;
+  }
 
   bool get _failed => _playerError != null || _gameFailed;
 
@@ -159,27 +217,285 @@ class _GameScreenState extends State<GameScreen> {
     unawaited(_player.clock.whenReady.then((_) => _onReady()));
     // Same zone as the session: a failing player handler reaches _onZoneError.
     _playerStates = runZonedGuarded(
-      () => _player.clock.states.listen((_) => _redraw()),
+      () => _player.clock.states.listen(_onPlayerState),
       _onZoneError,
     );
+    widget.server?.addListener(_onServer);
+    widget.leaveGuard?.holds = _holdAddressChange;
     _hidden = widget.visibility.hidden;
     _visibilityChanges = widget.visibility.changes.listen(_onVisibility);
     _syncTick();
   }
 
-  GameSession _createSession() => runZonedGuarded(
-    () => GameSession(
-      timeline: widget.song.timeline,
-      player: _player.clock,
-      nowMs: widget.nowMs ?? () => _stopwatch.elapsedMilliseconds,
-      options: widget.settings.playerOptions,
-      exportEnabled: widget.recordingSaver != null,
-    ),
-    _onZoneError,
-  )!;
+  GameSession _createSession() => runZonedGuarded(() {
+    int nowMs() => _wallMs;
+    final options = widget.settings.playerOptions;
+    final exportEnabled = widget.recordingSaver != null;
+    return widget.server == null
+        ? GameSession(
+            timeline: widget.song.timeline,
+            player: _player.clock,
+            nowMs: nowMs,
+            options: options,
+            exportEnabled: exportEnabled,
+          )
+        : GameSession.awaiting(
+            player: _player.clock,
+            nowMs: nowMs,
+            options: options,
+            exportEnabled: exportEnabled,
+          );
+  }, _onZoneError)!;
 
   void _redraw() {
     if (mounted) setState(() {});
+  }
+
+  /// Playback from the player's own control before the timeline arrived: the
+  /// video is paused at once and the session is asked for (16.8). Under the
+  /// leave dialog any playback is paused and owed instead.
+  void _onPlayerState(PlayerState state) {
+    if (state == PlayerState.playing ||
+        state == PlayerState.paused ||
+        state == PlayerState.ended) {
+      _playRequested = false;
+    }
+    if (_leaveDialogOpen &&
+        (state == PlayerState.playing || state == PlayerState.buffering)) {
+      _playOwed = true;
+      // Not from inside the state event: the player is still delivering it.
+      scheduleMicrotask(() {
+        if (mounted) _player.clock.pause();
+      });
+    } else if (widget.server != null &&
+        state == PlayerState.playing &&
+        _session.awaitingTimeline &&
+        !_failed) {
+      // Not from inside the state event: the player is still delivering it.
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        _player.clock.pause();
+        _videoWaiting = true;
+        unawaited(_startServer());
+        _redraw();
+      });
+    }
+    _redraw();
+  }
+
+  /// Start and Resume. A game with a server session asks for it first.
+  void _onStart() {
+    if (widget.server == null || !_session.awaitingTimeline) {
+      _play();
+      return;
+    }
+    _videoWaiting = false;
+    unawaited(_startServer());
+  }
+
+  void _play() {
+    _playRequested = true;
+    _player.clock.play();
+  }
+
+  /// Starts the server session (it does nothing while one is being asked or
+  /// cannot be) and, when the timeline arrives, plays the video from where it
+  /// stopped. A refusal leaves the video paused.
+  Future<void> _startServer() async {
+    final started = await widget.server!.start(_session.options);
+    if (started == null || !mounted || _failed || _leaving) return;
+    _session.begin(started.timeline, started.settings);
+    if (_leaveDialogOpen) {
+      _playOwed = true;
+    } else if (_hidden) {
+      // A hidden tab never plays (14.4): the player presses Start when back.
+      _heldByHide = true;
+      _redraw();
+    } else {
+      _play();
+    }
+  }
+
+  void _onServer() {
+    if (!_mustConfirmLeave) _closeLeaveDialog();
+    _followFinish();
+    _redraw();
+  }
+
+  /// Follows the result on its way to the server: "Sign in again" opens when it
+  /// is needed, and the focus goes to the main action of the state shown.
+  void _followFinish() {
+    final status = widget.server?.finish?.status;
+    if (status == _finishSeen) return;
+    _finishSeen = status;
+    // While saving there is no main action: a key meant for the song must not
+    // leave the page.
+    if (status == null ||
+        status == FinishStatus.saving ||
+        status == FinishStatus.retrying) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (status == FinishStatus.signInNeeded) {
+        unawaited(_signInAgain());
+      } else {
+        _focusResult();
+      }
+    });
+  }
+
+  void _focusResult() {
+    if (!_signInOpen && _resultFocus.context != null) {
+      _resultFocus.requestFocus();
+    }
+  }
+
+  /// "Sign in again" over the results (14.6); the result is sent after it.
+  Future<void> _signInAgain() async {
+    final server = widget.server!;
+    final finish = server.finish;
+    // Under the leave question it waits for "Stay".
+    if (_signInOpen || _leaveDialogOpen || finish == null) return;
+    _signInOpen = true;
+    final choice = await showSignInAgainDialog(
+      context,
+      session: server.session,
+      settings: widget.settings,
+      player: _playerRect,
+      scrollPlayerAway: _scrollPlayerAway,
+    );
+    if (!mounted) return;
+    _signInOpen = false;
+    _signInClosing = false;
+    _scrollBack();
+    switch (choice) {
+      case SignInAgainChoice.signedIn:
+        finish.signedIn();
+      case SignInAgainChoice.signOut:
+        unawaited(server.session.signOut());
+      case SignInAgainChoice.resetRequired:
+        server.session.expire();
+      case null:
+        finish.signInDismissed();
+    }
+  }
+
+  /// An address change asked by the browser: true keeps the game in place.
+  bool _holdAddressChange() {
+    if (!_signInOpen && !_mustConfirmLeave) return false;
+    _announceTitle();
+    if (_signInOpen) {
+      // Back closes "Sign in again" like Cancel; it waits for a running one.
+      if (!_signInClosing) {
+        _signInClosing = true;
+        unawaited(
+          Navigator.of(context).maybePop().then((_) => _signInClosing = false),
+        );
+      }
+      return true;
+    }
+    if (_leaveDialogOpen) {
+      // Back while the dialog is open closes it like "Keep playing".
+      _closeLeaveDialog();
+    } else {
+      unawaited(_confirmLeave());
+    }
+    return true;
+  }
+
+  /// A browser that went back shows the title of that history entry until the
+  /// app sets one again; an unchanged title is ignored, so another one goes
+  /// first.
+  void _announceTitle() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final label in [_appTitle, _pageTitle]) {
+        unawaited(
+          SystemChrome.setApplicationSwitcherDescription(
+            ApplicationSwitcherDescription(label: label),
+          ),
+        );
+      }
+    });
+  }
+
+  /// Closes the leave dialog as "Keep playing" does, once.
+  void _closeLeaveDialog() {
+    if (!_leaveDialogOpen || _leaveDialogClosing || _leaving) return;
+    _leaveDialogClosing = true;
+    Navigator.of(context).pop(false);
+  }
+
+  /// Back on the results after "Stay", or after the answer closed the question.
+  void _afterStay() {
+    if (widget.server?.finish?.status == FinishStatus.signInNeeded) {
+      unawaited(_signInAgain());
+    } else {
+      _focusResult();
+    }
+  }
+
+  /// "Leave this song?". Nothing plays while the dialog is open: the video is
+  /// paused and the page cannot take the focus. "Keep playing" issues the play
+  /// that was running, asked or answered meanwhile.
+  Future<void> _confirmLeave() async {
+    if (_leaveDialogOpen) return;
+    final unsentResult = _session.phase == SessionPhase.ended;
+    final state = _player.clock.state;
+    _playOwed =
+        _playRequested ||
+        state == PlayerState.playing ||
+        state == PlayerState.buffering;
+    _playRequested = false;
+    setState(() => _leaveDialogOpen = true);
+    _player.clock.pause();
+    final leave = await showLeaveSongDialog(
+      context,
+      player: _playerRect,
+      scrollPlayerAway: _scrollPlayerAway,
+      unsentResult: unsentResult,
+    );
+    if (!mounted) return;
+    if (leave) {
+      _leaving = true;
+      Navigator.of(context).pop();
+      return;
+    }
+    final owed = _playOwed;
+    _playOwed = false;
+    _scrollBack();
+    setState(() {
+      _leaveDialogOpen = false;
+      _leaveDialogClosing = false;
+    });
+    // After the rebuild, so the page takes the focus again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _failed) return;
+      if (unsentResult) {
+        _afterStay();
+      } else {
+        _afterKeepPlaying(owed);
+      }
+    });
+  }
+
+  void _afterKeepPlaying(bool owed) {
+    final ready = _session.phase == SessionPhase.ready;
+    (ready ? _startFocus : _resumeFocus).requestFocus();
+    if (!owed || _session.awaitingTimeline) return;
+    if (!_hidden) {
+      _play();
+    } else if (ready) {
+      setState(() => _heldByHide = true);
+    }
+  }
+
+  Rect? _playerRect() {
+    final box = _playerBox.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
   }
 
   /// A hidden tab pauses the player and the game; a visible tab does not
@@ -191,6 +507,26 @@ class _GameScreenState extends State<GameScreen> {
       _player.clock.pause();
     }
     _syncTick();
+  }
+
+  void _scrollPlayerAway() {
+    final box = _playerBox.currentContext;
+    if (box == null) return;
+    final page = Scrollable.maybeOf(box, axis: Axis.vertical)?.position;
+    if (page == null) return;
+    _scrolledFrom ??= page.pixels;
+    page.jumpTo(page.maxScrollExtent);
+  }
+
+  /// Puts the page back where it was before [_scrollPlayerAway], so the player
+  /// is in view again before anything plays (ADR 0004).
+  void _scrollBack() {
+    final from = _scrolledFrom;
+    final box = _playerBox.currentContext;
+    if (from == null || box == null) return;
+    _scrolledFrom = null;
+    final page = Scrollable.maybeOf(box, axis: Axis.vertical)?.position;
+    page?.jumpTo(math.min(from, page.maxScrollExtent));
   }
 
   /// The game tick is the only timer. It runs while there is something to
@@ -228,12 +564,17 @@ class _GameScreenState extends State<GameScreen> {
     unawaited(_errors?.cancel());
     unawaited(_playerStates?.cancel());
     unawaited(_visibilityChanges?.cancel());
+    widget.server?.removeListener(_onServer);
+    // A newer game may already hold the guard while this one closes.
+    if (widget.leaveGuard?.holds == _holdAddressChange) {
+      widget.leaveGuard?.holds = null;
+    }
     _session.removeListener(_onSession);
     _session.dispose();
     _player.clock.dispose();
     _startFocus.dispose();
     _resumeFocus.dispose();
-    _playAgainFocus.dispose();
+    _resultFocus.dispose();
     // The page below does not rebuild when this route closes, so the tab title
     // goes back to its own here.
     unawaited(
@@ -287,19 +628,27 @@ class _GameScreenState extends State<GameScreen> {
 
   /// When the play ends the results view takes the place of the side panel and
   /// the lyrics; the video stops (it can still run when the last line is long
-  /// over) and the focus goes to "Play again".
+  /// over). A practice song focuses "Play again"; a game with a server session
+  /// sends its result (16.3) and focuses as [_followFinish] says.
   void _followEnd() {
     if (_session.phase != SessionPhase.ended || _resultsSeen) return;
     _resultsSeen = true;
+    // Leaving no longer asks.
+    _redraw();
     final state = _player.clock.state;
     if (state == PlayerState.playing || state == PlayerState.buffering) {
       _player.clock.pause();
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _playAgainFocus.context != null) {
-        _playAgainFocus.requestFocus();
-      }
-    });
+    final server = widget.server;
+    final engine = _session.engine;
+    final result = _session.result;
+    if (server != null && engine != null && result != null) {
+      server.submitFinish(events: engine.log, clientResult: result);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusResult();
+      });
+    }
   }
 
   /// "Play again": the same video is cued at 0 in the same player (it is not
@@ -311,6 +660,10 @@ class _GameScreenState extends State<GameScreen> {
     _session.removeListener(_onSession);
     _session.dispose();
     _player.clock.cue();
+    widget.server?.reset();
+    _videoWaiting = false;
+    _heldByHide = false;
+    _playRequested = false;
     _session = _createSession();
     _session.addListener(_onSession);
     setState(() {
@@ -390,7 +743,7 @@ class _GameScreenState extends State<GameScreen> {
     final at = _session.positionMs;
     final lead = _session.config.leadInMs;
     var upcoming = 0;
-    for (final line in widget.song.timeline.lines) {
+    for (final line in _session.timeline.lines) {
       if (line.startMs - lead > at) upcoming++;
     }
     return Object.hash(engine.isLocked(at), upcoming);
@@ -415,6 +768,7 @@ class _GameScreenState extends State<GameScreen> {
     if (!mounted || _failed) return;
     _tick?.cancel();
     _tick = null;
+    _closeLeaveDialog();
     _session.discard();
     setState(() {
       _playerError = reason;
@@ -440,64 +794,119 @@ class _GameScreenState extends State<GameScreen> {
     final theme = Theme.of(context);
     final reduceMotion = reducedMotion(context, widget.settings);
     _reduceMotion = reduceMotion;
-    return Title(
-      title: '${widget.titlePrefix}${l10n.gamePageTitle(widget.song.title)}',
-      color: theme.colorScheme.primary,
-      child: Scaffold(
-        // Tab follows the sections of the page (notice, header, side panel,
-        // lyrics and typing), not the scrolled position of the controls: the
-        // page scrolls when the window is small.
-        body: FocusTraversalGroup(
-          policy: OrderedTraversalPolicy(
-            secondary: ReadingOrderTraversalPolicy(),
-          ),
-          child: DeviceNoticeHost(
-            settings: widget.settings,
-            pointer: widget.pointer,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const padding = AppSpacing.md;
-                final pageWidth = math.max(
-                  constraints.maxWidth,
-                  _playerMinSize.width + 2 * padding,
-                );
-                final available =
-                    math.min(pageWidth, _contentMaxWidth) - 2 * padding;
-                final stacked = available < _sideBySideMinWidth;
-                final playerWidth = stacked
-                    ? available.clamp(_playerMinSize.width, _playerSize.width)
-                    : _playerSize.width;
-                final player = Size(playerWidth, playerWidth * 9 / 16);
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: pageWidth,
-                    child: SingleChildScrollView(
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: _contentMaxWidth,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(padding),
-                            child: _body(
-                              context,
-                              player,
-                              stacked,
-                              reduceMotion,
-                            ),
-                          ),
+    _pageTitle =
+        '${widget.titlePrefix}${l10n.gamePageTitle(widget.song.title)}';
+    return PopScope(
+      canPop: !_mustConfirmLeave,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_confirmLeave());
+      },
+      child: Title(
+        title: _pageTitle,
+        color: theme.colorScheme.primary,
+        child: ExcludeFocus(
+          excluding: _leaveDialogOpen,
+          child: _scaffold(reduceMotion),
+        ),
+      ),
+    );
+  }
+
+  Widget _scaffold(bool reduceMotion) {
+    return Scaffold(
+      // Tab follows the sections of the page (notice, header, side panel,
+      // lyrics and typing), not the scrolled position of the controls: the
+      // page scrolls when the window is small.
+      body: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(
+          secondary: ReadingOrderTraversalPolicy(),
+        ),
+        child: DeviceNoticeHost(
+          settings: widget.settings,
+          pointer: widget.pointer,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const padding = AppSpacing.md;
+              final pageWidth = math.max(
+                constraints.maxWidth,
+                _playerMinSize.width + 2 * padding,
+              );
+              final available =
+                  math.min(pageWidth, _contentMaxWidth) - 2 * padding;
+              final stacked = available < _sideBySideMinWidth;
+              final playerWidth = stacked
+                  ? available.clamp(_playerMinSize.width, _playerSize.width)
+                  : _playerSize.width;
+              final player = Size(playerWidth, playerWidth * 9 / 16);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: pageWidth,
+                  child: SingleChildScrollView(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: _contentMaxWidth,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(padding),
+                          child: _body(context, player, stacked, reduceMotion),
                         ),
                       ),
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
+    );
+  }
+
+  /// The result to show in full: the replay of the play for a practice song,
+  /// only the server's one for a game with a server session (16.3).
+  PlayResult? get _shownResult =>
+      widget.server == null ? _results : widget.server!.finish?.result;
+
+  Widget _resultsPanel(BuildContext context, bool reduceMotion) {
+    final l10n = AppLocalizations.of(context);
+    final server = widget.server;
+    final today = server?.today;
+    final noMore = server?.noMorePlays ?? false;
+    final actions = ResultActions(
+      mainFocus: _resultFocus,
+      reduceMotion: reduceMotion,
+      onPlayAgain: noMore ? null : _playAgain,
+      playAgainHelp: today == null
+          ? null
+          : noMore
+          ? apiErrorText(
+              l10n,
+              ApiErrorCode.dailyLimit,
+              account: today,
+              resetsAt: server!.resetsAt,
+            )
+          : l10n.startCountsPlay(today.plays.left, today.plays.allowance),
+      onBack: () => Navigator.of(context).maybePop(),
+      onExport: widget.recordingSaver != null && _session.canExport
+          ? _export
+          : null,
+      exported: _exported,
+    );
+    final shown = _shownResult;
+    if (shown != null) {
+      return ResultsSummary(result: shown, actions: actions);
+    }
+    final finish = server?.finish;
+    return ResultStatusPanel(
+      status: finish?.status ?? FinishStatus.saving,
+      retryNumber: finish?.retryNumber ?? 0,
+      rejection: finish?.rejectionReason,
+      local: _results!,
+      actions: actions,
+      onTryAgain: () => finish?.tryAgain(),
     );
   }
 
@@ -507,23 +916,22 @@ class _GameScreenState extends State<GameScreen> {
     bool stacked,
     bool reduceMotion,
   ) {
-    final area = _PlayerArea(size: player, view: _player.view);
+    final area = KeyedSubtree(
+      key: _playerBox,
+      child: _PlayerArea(size: player, view: _player.view),
+    );
     final side = ListenableBuilder(
-      listenable: _session,
+      listenable: Listenable.merge([_session, widget.server]),
       builder: (context, _) => _failed
-          ? _ErrorPanel(playerError: _playerError, reduceMotion: reduceMotion)
-          : _results != null
-          ? ResultsSummary(
-              result: _results!,
-              playAgainFocus: _playAgainFocus,
+          ? _ErrorPanel(
+              playerError: _playerError,
               reduceMotion: reduceMotion,
-              onPlayAgain: _playAgain,
-              onBack: () => Navigator.of(context).maybePop(),
-              onExport: widget.recordingSaver != null && _session.canExport
-                  ? _export
-                  : null,
-              exported: _exported,
+              counted:
+                  (widget.server?.started ?? false) ||
+                  (widget.server?.starting ?? false),
             )
+          : _results != null
+          ? _resultsPanel(context, reduceMotion)
           : _SidePanel(
               session: _session,
               ready: _ready,
@@ -532,7 +940,10 @@ class _GameScreenState extends State<GameScreen> {
               resumeFocus: _resumeFocus,
               playerState: _player.clock.state,
               pausedByHide: _pausedByHide,
-              onStart: _player.clock.play,
+              server: widget.server,
+              videoWaiting: _videoWaiting,
+              heldByHide: _heldByHide,
+              onStart: _onStart,
               onAccents: _setAccents,
               onCase: _setCase,
             ),
@@ -543,11 +954,15 @@ class _GameScreenState extends State<GameScreen> {
         FocusTraversalOrder(
           order: const NumericFocusOrder(1),
           child: ListenableBuilder(
-            listenable: _session,
+            listenable: Listenable.merge([_session, widget.server]),
             builder: (context, _) => _Header(
               song: widget.song,
               reduceMotion: reduceMotion,
-              showBack: !_failed && _results == null,
+              // One "Back to songs": the panel holds it in those states.
+              showBack:
+                  !_failed &&
+                  _results == null &&
+                  widget.server?.refusal != ApiErrorCode.songNotResolved,
               trailing: widget.headerTrailing,
             ),
           ),
@@ -576,16 +991,21 @@ class _GameScreenState extends State<GameScreen> {
           FocusTraversalOrder(
             order: const NumericFocusOrder(3),
             child: ListenableBuilder(
-              listenable: _session,
+              listenable: Listenable.merge([_session, widget.server]),
               builder: (context, _) => _results != null
-                  ? ResultsBreakdown(
-                      lines: buildBreakdown(widget.song.timeline, _results!),
-                    )
+                  ? _shownResult == null
+                        ? const SizedBox.shrink()
+                        : ResultsBreakdown(
+                            lines: buildBreakdown(
+                              _session.timeline,
+                              _shownResult!,
+                            ),
+                          )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         LyricsView(
-                          timeline: widget.song.timeline,
+                          timeline: _session.timeline,
                           session: _session,
                           reduceMotion: reduceMotion,
                           popup: TierPopup(
@@ -721,10 +1141,21 @@ class _SidePanel extends StatelessWidget {
     required this.resumeFocus,
     required this.playerState,
     required this.pausedByHide,
+    required this.server,
+    required this.videoWaiting,
+    required this.heldByHide,
     required this.onStart,
     required this.onAccents,
     required this.onCase,
   });
+
+  final ServerSession? server;
+
+  /// True when the player's own play control asked for the session.
+  final bool videoWaiting;
+
+  /// True when the play was counted while the tab was hidden.
+  final bool heldByHide;
 
   final GameSession session;
   final bool ready;
@@ -741,7 +1172,8 @@ class _SidePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final editable = session.optionsEditable;
+    final server = this.server;
+    final editable = session.optionsEditable && !(server?.starting ?? false);
     final options = session.options;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -774,7 +1206,7 @@ class _SidePanel extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: _controlRowHeight),
-          child: _controlRow(l10n),
+          child: _controlRow(context, l10n),
         ),
         _NoticeSlot(
           paused: _pauseNotice(l10n),
@@ -785,6 +1217,14 @@ class _SidePanel extends StatelessWidget {
             l10n.noticeBuffering,
           ],
           seekText: l10n.noticeSeeked,
+          waiting: videoWaiting && (server?.starting ?? false)
+              ? l10n.waitingForLyrics
+              : null,
+          refusal: _refusalNotice(l10n),
+          header: _playsLeftLine(context, l10n),
+          counted: heldByHide && session.phase == SessionPhase.ready
+              ? l10n.playCountedPressStart
+              : null,
         ),
       ],
     );
@@ -792,10 +1232,19 @@ class _SidePanel extends StatelessWidget {
 
   /// Start while the play has not started, Resume while it is paused; the row
   /// keeps its height in every state so nothing below it moves (ui-brief).
-  Widget _controlRow(AppLocalizations l10n) {
+  Widget _controlRow(BuildContext context, AppLocalizations l10n) {
     if (session.phase == SessionPhase.ready) {
+      if (server?.refusal == ApiErrorCode.songNotResolved) {
+        // The song has to be checked again from Play.
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: _BackButton(reduceMotion: reduceMotion, autofocus: true),
+        );
+      }
       return _StartRow(
         ready: ready,
+        starting: server?.starting ?? false,
+        blocked: server?.blocked ?? false,
         reduceMotion: reduceMotion,
         focusNode: startFocus,
         onStart: onStart,
@@ -820,6 +1269,44 @@ class _SidePanel extends StatelessWidget {
       );
     }
     return const SizedBox.shrink();
+  }
+
+  /// Under Start before a session exists: what Start will count.
+  Widget? _playsLeftLine(BuildContext context, AppLocalizations l10n) {
+    final server = this.server;
+    final today = server?.today;
+    if (server == null ||
+        today == null ||
+        server.started ||
+        server.blocked ||
+        session.phase != SessionPhase.ready) {
+      return null;
+    }
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Text(
+        l10n.startCountsPlay(today.plays.left, today.plays.allowance),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// Why the play cannot start, when it cannot.
+  String? _refusalNotice(AppLocalizations l10n) {
+    final server = this.server;
+    if (server == null || session.phase != SessionPhase.ready) return null;
+    final code = server.noPlaysLeft ? ApiErrorCode.dailyLimit : server.refusal;
+    if (code == null || server.started) return null;
+    final today = server.today;
+    return apiErrorText(
+      l10n,
+      code,
+      account: today,
+      resetsAt: today == null ? null : server.resetsAt,
+    );
   }
 
   String? _pauseNotice(AppLocalizations l10n) {
@@ -887,7 +1374,23 @@ class _NoticeSlot extends StatelessWidget {
     required this.seeked,
     required this.reserve,
     required this.seekText,
+    this.waiting,
+    this.refusal,
+    this.header,
+    this.counted,
   });
+
+  /// Says the play is counted and waits for Start.
+  final String? counted;
+
+  /// Shown first: the plays left, before the play starts.
+  final Widget? header;
+
+  /// Shown while the video waits for the timeline.
+  final String? waiting;
+
+  /// Why the start was refused.
+  final String? refusal;
 
   /// The text of the pause notice, or null when the play is not paused.
   final String? paused;
@@ -918,6 +1421,22 @@ class _NoticeSlot extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ?header,
+              if (counted != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: _gap),
+                  child: _Notice(icon: Icons.info_outline, text: counted!),
+                ),
+              if (waiting != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: _gap),
+                  child: _Notice(icon: Icons.hourglass_empty, text: waiting!),
+                ),
+              if (refusal != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: _gap),
+                  child: _Notice(icon: Icons.error_outline, text: refusal!),
+                ),
               if (paused != null)
                 Padding(
                   padding: const EdgeInsets.only(top: _gap),
@@ -1097,10 +1616,19 @@ class _OptionRow extends StatelessWidget {
 class _StartRow extends StatelessWidget {
   const _StartRow({
     required this.ready,
+    required this.starting,
+    required this.blocked,
     required this.reduceMotion,
     required this.focusNode,
     required this.onStart,
   });
+
+  /// True while the session is asked for: the button ignores presses and
+  /// keeps the focus.
+  final bool starting;
+
+  /// True when the server cannot start a play now.
+  final bool blocked;
 
   final bool ready;
   final bool reduceMotion;
@@ -1118,9 +1646,15 @@ class _StartRow extends StatelessWidget {
             style: FilledButton.styleFrom(
               splashFactory: reduceMotion ? NoSplash.splashFactory : null,
             ),
-            onPressed: ready ? onStart : null,
+            onPressed: !ready || blocked
+                ? null
+                : starting
+                ? () {}
+                : onStart,
             icon: const Icon(Icons.play_arrow),
-            label: Text(l10n.start),
+            label: starting
+                ? Semantics(liveRegion: true, child: Text(l10n.starting))
+                : Text(l10n.start),
           ),
         ),
         if (!ready) ...[
@@ -1142,9 +1676,16 @@ class _StartRow extends StatelessWidget {
 }
 
 class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.playerError, required this.reduceMotion});
+  const _ErrorPanel({
+    required this.playerError,
+    required this.reduceMotion,
+    required this.counted,
+  });
 
   final bool reduceMotion;
+
+  /// True when a server session was started: the play counts.
+  final bool counted;
 
   /// Why the player failed; null when the game itself stopped.
   final PlayerErrorReason? playerError;
@@ -1193,7 +1734,7 @@ class _ErrorPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(reason),
-                Text(l10n.errorNoPlay),
+                Text(counted ? l10n.playStillCounts : l10n.errorNoPlay),
                 const SizedBox(height: AppSpacing.md),
                 _BackButton(reduceMotion: reduceMotion, autofocus: true),
               ],

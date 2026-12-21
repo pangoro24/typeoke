@@ -13,6 +13,12 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Used by the flutter job (release output) and the security job (history). The
+# SHA-256 comes from the checksum file of the release.
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
 jobs:
   python:
     name: python
@@ -118,6 +124,20 @@ jobs:
         run: flutter test --platform chrome test/scoring
       - name: Build web release
         run: flutter build web --release --csp --no-web-resources-cdn
+      # flutter build web always copies the practice songs and the loader's source
+      # map; --strip removes them, then checks what would be published.
+      - name: Strip and check the release output
+        working-directory: .
+        run: python3 scripts/check_release_output.py --strip src/frontend/build/web
+      - name: Secrets in the release output (gitleaks)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir --redact --no-banner --exit-code 1 src/frontend/build/web
       - name: Upload the vector report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -172,8 +192,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      GITLEAKS_VERSION: "8.30.1"
-      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
       OSV_SCANNER_VERSION: "2.7.0"
       OSV_SCANNER_SHA256: "160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b"
       PIP_AUDIT_VERSION: "2.10.1"

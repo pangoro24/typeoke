@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:typeoke_frontend/ui/play_screen.dart';
 import 'package:typeoke_frontend/app/bootstrap.dart';
 import 'package:typeoke_frontend/app/runtime_config.dart';
 import 'package:typeoke_frontend/dev/simulated_server.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
-import 'package:typeoke_frontend/ui/screen_stubs.dart';
 import 'package:typeoke_frontend/ui/sign_in_screen.dart';
 
 import '../auth/auth_support.dart';
@@ -71,7 +71,7 @@ void main() {
       expect(find.text('This build is not configured'), findsOneWidget);
       expect(find.textContaining('TYPEOKE_API_URL'), findsOneWidget);
       expect(find.byKey(SignInScreen.screenKey), findsNothing);
-      expect(find.byKey(StubKeys.play), findsNothing);
+      expect(find.byKey(PlayScreen.screenKey), findsNothing);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byType(NavigationBar), findsNothing);
       expect(requests.urls, isEmpty);

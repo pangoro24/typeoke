@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:typeoke_frontend/ui/app.dart';
+import 'package:typeoke_frontend/ui/play_screen.dart';
 import 'package:typeoke_frontend/app/app_session.dart';
 import 'package:typeoke_frontend/dev/simulated_scenarios.dart';
 import 'package:typeoke_frontend/dev/simulated_server.dart';
@@ -12,9 +14,9 @@ import 'package:typeoke_frontend/ui/account_screen.dart';
 import 'package:typeoke_frontend/ui/app_frame.dart';
 import 'package:typeoke_frontend/ui/app_shell.dart';
 import 'package:typeoke_frontend/ui/device_notice.dart';
+import 'package:typeoke_frontend/ui/history_screen.dart';
 import 'package:typeoke_frontend/ui/new_password_screen.dart';
 import 'package:typeoke_frontend/ui/reset_password_screen.dart';
-import 'package:typeoke_frontend/ui/screen_stubs.dart';
 import 'package:typeoke_frontend/ui/sign_in_screen.dart';
 
 import '../auth/auth_support.dart';
@@ -91,10 +93,10 @@ List<String> _captureTitles(WidgetTester tester) {
 SimulatedServer _simulatedServer() =>
     SimulatedServer(songs: const [], clock: () => start);
 
-final Finder _play = find.byKey(StubKeys.play);
-final Finder _history = find.byKey(StubKeys.history);
+final Finder _play = find.byKey(PlayScreen.screenKey);
+final Finder _history = find.byKey(HistoryScreen.screenKey);
 final Finder _account = find.byKey(AccountScreen.screenKey);
-final Finder _song = find.byKey(StubKeys.song);
+final Finder _song = find.byKey(songPageKey);
 final Finder _signIn = find.byKey(SignInScreen.screenKey);
 final Finder _newPassword = find.byKey(NewPasswordScreen.screenKey);
 final Finder _reset = find.byKey(ResetPasswordScreen.screenKey);

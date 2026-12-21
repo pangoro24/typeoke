@@ -13,19 +13,26 @@ import '../dev/simulated_server.dart';
 import '../fixtures/fixture_loader.dart';
 import '../game/app_settings.dart';
 import '../game/recording_export.dart';
+import '../game/server_session.dart';
 import '../game/visibility.dart';
 import '../l10n/app_localizations.dart';
+import '../scoring/models.dart';
 import 'account_screen.dart';
+import 'api_error_text.dart';
 import 'app_frame.dart';
 import 'app_shell.dart';
 import 'device_notice.dart';
 import 'game_screen.dart';
+import 'history_screen.dart';
 import 'new_password_screen.dart';
+import 'play_screen.dart';
 import 'reset_password_screen.dart';
-import 'screen_stubs.dart';
 import 'sign_in_screen.dart';
 import 'simulated_server_chip.dart';
 import 'theme.dart';
+
+/// Key of the page of the game of a resolved song.
+const Key songPageKey = ValueKey<String>('screen-song');
 
 /// Root of the application: theme (light or dark as the system asks), the two
 /// languages, the addresses of the brief and the sign-in gate.
@@ -72,10 +79,10 @@ class TypeokeApp extends StatefulWidget {
   /// The client of the Typeoke API, signed in as [session].
   final ApiClient api;
 
-  /// The current time, for the Account screen (tests replace it).
+  /// The current time, for Play and Account (tests replace it).
   final Clock clock;
 
-  /// Local time of a UTC time for the Account screen; the system zone when
+  /// Local time of a UTC time for Play and Account; the system zone when
   /// null (golden tests fix it).
   final DateTime Function(DateTime utc)? toLocal;
 
@@ -338,7 +345,13 @@ class _AppRouterDelegate extends RouterDelegate<AppRoute>
             name: (l10n) => l10n.navPlay,
             top: true,
             simulated: app.simulatedServer != null,
-            child: const SongGameScreenStub(),
+            child: _ServerGame(
+              key: songPageKey,
+              videoId: route.argument!,
+              app: app,
+              leaveGuard: navigation.leaveGuard,
+              onBack: () => navigation.navigate(AppRoute.play),
+            ),
           ),
         ),
       ],
@@ -422,15 +435,30 @@ class _AppRouterDelegate extends RouterDelegate<AppRoute>
           pointer: app.pointer,
           simulatedServer: app.simulatedServer,
           builder: (context, shown) => switch (shown) {
-            Destination.play => PlayScreenStub(
+            Destination.play => PlayScreen(
+              api: app.api,
+              session: app.session,
               settings: app.settings,
+              clock: app.clock,
               fixtures: app.fixtures,
               development: app.development,
               invalidLink: route.invalidLink,
+              active: top && shown == destination,
+              toLocal: app.toLocal,
+              autofocusField: !app.pointer.isCoarse,
+              onOpenSong: (videoId) =>
+                  navigation.navigate(AppRoute.game(videoId)),
               onOpenPractice: (id) =>
                   navigation.navigate(AppRoute.practice(id)),
             ),
-            Destination.history => const HistoryScreenStub(),
+            Destination.history => HistoryScreen(
+              api: app.api,
+              session: app.session,
+              settings: app.settings,
+              active: shown == destination,
+              toLocal: app.toLocal,
+              onGoToPlay: () => navigation.navigate(AppRoute.play),
+            ),
             Destination.account => AccountScreen(
               api: app.api,
               session: app.session,
@@ -473,7 +501,9 @@ class _Titled extends StatefulWidget {
 class _TitledState extends State<_Titled> {
   String _title(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final prefix = widget.simulated ? l10n.simulatedTitlePrefix : '';
+    final prefix = developmentTexts && widget.simulated
+        ? l10n.simulatedTitlePrefix
+        : '';
     return '$prefix${l10n.pageTitle(widget.name(l10n))}';
   }
 
@@ -545,7 +575,9 @@ class _PracticeGame extends StatelessWidget {
         }
         final server = app.simulatedServer;
         final l10n = AppLocalizations.of(context);
-        final prefix = server == null ? '' : l10n.simulatedTitlePrefix;
+        final prefix = developmentTexts && server != null
+            ? l10n.simulatedTitlePrefix
+            : '';
         return GameScreen(
           song: song,
           settings: app.settings,
@@ -572,6 +604,144 @@ class _PracticeGame extends StatelessWidget {
       }
     }
     return null;
+  }
+}
+
+/// The game of the resolved song of an address: checks the song, then shows
+/// the game in the ready state. A song that cannot be opened says why.
+class _ServerGame extends StatefulWidget {
+  const _ServerGame({
+    required this.videoId,
+    required this.app,
+    required this.leaveGuard,
+    required this.onBack,
+    super.key,
+  });
+
+  final String videoId;
+  final TypeokeApp app;
+  final LeaveGuard leaveGuard;
+  final VoidCallback onBack;
+
+  @override
+  State<_ServerGame> createState() => _ServerGameState();
+}
+
+class _ServerGameState extends State<_ServerGame> {
+  late final ServerSession _server;
+  Song? _song;
+
+  @override
+  void initState() {
+    super.initState();
+    _server = ServerSession(
+      api: widget.app.api,
+      session: widget.app.session,
+      clock: widget.app.clock,
+      videoId: widget.videoId,
+      toLocal: widget.app.toLocal ?? (utc) => utc.toLocal(),
+    );
+    _server.addListener(_onServer);
+    unawaited(_server.open());
+  }
+
+  /// Rebuilds only while there is no game yet; the game listens on its own.
+  void _onServer() {
+    if (_song == null) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _server.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final found = _server.song;
+    if (found != null) {
+      _song ??= Song(
+        title: found.title,
+        language: found.language,
+        durationS: found.durationSeconds,
+        videoId: found.videoId,
+        timeline: const Timeline([]),
+      );
+    }
+    final song = _song;
+    if (song == null) {
+      final problem = _server.songProblem;
+      return problem == null
+          ? const _LoadingScreen()
+          : _SongProblem(
+              text: apiErrorText(
+                AppLocalizations.of(context),
+                problem,
+                account: _server.account,
+                resetsAt: _server.resetsAt,
+              ),
+              onBack: widget.onBack,
+            );
+    }
+    final app = widget.app;
+    final server = app.simulatedServer;
+    final l10n = AppLocalizations.of(context);
+    final prefix = developmentTexts && server != null
+        ? l10n.simulatedTitlePrefix
+        : '';
+    return GameScreen(
+      song: song,
+      server: _server,
+      leaveGuard: widget.leaveGuard,
+      settings: app.settings,
+      createPlayer: app.createPlayer,
+      nowMs: app.nowMs,
+      visibility: app.visibility,
+      recordingSaver: app.recordingSaver,
+      pointer: app.pointer,
+      titlePrefix: prefix,
+      restoreTitle: '$prefix${l10n.pageTitle(l10n.navPlay)}',
+      headerTrailing: server == null
+          ? null
+          : SimulatedServerChip(server: server),
+    );
+  }
+}
+
+class _SongProblem extends StatelessWidget {
+  const _SongProblem({required this.text, required this.onBack});
+
+  final String text;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(liveRegion: true, child: Text(text)),
+                const SizedBox(height: AppSpacing.md),
+                FocusRing(
+                  child: FilledButton.icon(
+                    autofocus: true,
+                    onPressed: onBack,
+                    icon: const Icon(Icons.arrow_back),
+                    label: Text(AppLocalizations.of(context).backToSongs),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -88,20 +88,23 @@ class ApiEnv {
     var issued = 0;
     late final ApiEnv env;
     final clock = FakeClock(start);
-    final service = FakeService(
-      (call) =>
-          call.body['AuthFlow'] == 'REFRESH_TOKEN_AUTH' && env.refuseRefresh
-          ? failure('NotAuthorizedException')
-          : authResult(
-              access: jwtWithExp(
-                clock.now.add(const Duration(minutes: 5)),
-                tag: 'tok${++issued}',
-              ),
-              refresh: call.body['AuthFlow'] == 'REFRESH_TOKEN_AUTH'
-                  ? null
-                  : 'refresh-1',
-            ),
-    );
+    final service = FakeService((call) {
+      final refresh = call.body['AuthFlow'] == 'REFRESH_TOKEN_AUTH';
+      if (refresh && env.loseRefresh) throw http.ClientException('down');
+      if (refresh && env.refuseRefresh) {
+        return failure('NotAuthorizedException');
+      }
+      if (env.requireReset && call.target == 'InitiateAuth') {
+        return failure('PasswordResetRequiredException');
+      }
+      return authResult(
+        access: jwtWithExp(
+          clock.now.add(const Duration(minutes: 5)),
+          tag: 'tok${++issued}',
+        ),
+        refresh: refresh ? null : 'refresh-1',
+      );
+    });
     final controller = controllerFor(service, FakeRefreshTokenStorage(), clock);
     env = ApiEnv._(service, clock, controller);
     await controller.signIn('a@b.test', 'pw');
@@ -130,6 +133,12 @@ class ApiEnv {
 
   /// When true the sign-in service refuses every refresh.
   bool refuseRefresh = false;
+
+  /// When true every refresh gets no answer.
+  bool loseRefresh = false;
+
+  /// When true a password sign-in answers that a reset is required.
+  bool requireReset = false;
 
   /// Decides the answer; tests replace it.
   Future<http.Response> Function(ApiCall call) respond = (_) async =>

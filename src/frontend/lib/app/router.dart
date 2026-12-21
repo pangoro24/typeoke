@@ -158,6 +158,13 @@ class AppRouteParser extends RouteInformationParser<AppRoute> {
       RouteInformation(uri: Uri(path: configuration.location));
 }
 
+/// Lets the screen in view hold back an address change the browser asks for,
+/// such as its Back button.
+class LeaveGuard {
+  /// Asked before the shown route changes; true keeps it.
+  bool Function()? holds;
+}
+
 /// Decides which route is shown for the session and remembers where to go
 /// after sign-in.
 ///
@@ -176,6 +183,10 @@ class AppNavigation extends ChangeNotifier {
 
   /// The session the gate follows.
   final AppSession session;
+
+  /// Set by the screen that must confirm before it is left. A sign-out or an
+  /// expired session is not held.
+  final LeaveGuard leaveGuard = LeaveGuard();
 
   AppRoute _requested;
   AppRoute? _returnTo;
@@ -202,6 +213,12 @@ class AppNavigation extends ChangeNotifier {
   void navigate(AppRoute route) => _request(route);
 
   void _request(AppRoute route) {
+    if (route != _current && (leaveGuard.holds?.call() ?? false)) {
+      // The listeners report the unchanged route, so the browser gets its
+      // address back.
+      notifyListeners();
+      return;
+    }
     _requested = route;
     if (route.kind != RouteKind.newPassword) {
       // Going anywhere else discards the temporary-password step (it lives in
@@ -214,7 +231,10 @@ class AppNavigation extends ChangeNotifier {
   void _onSession() {
     final signedIn = session.signedIn;
     if (_wasSignedIn && session.status == SessionStatus.signedOut) {
-      _requested = AppRoute.signIn;
+      // A sign-in over another screen can end asking for a password reset.
+      _requested = session.resetPending
+          ? AppRoute.resetPassword
+          : AppRoute.signIn;
       _returnTo = null;
     }
     _wasSignedIn = signedIn;

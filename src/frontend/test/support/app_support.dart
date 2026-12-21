@@ -35,8 +35,8 @@ AppSession testSession({
 );
 
 /// An API client that never reaches a server: the account summary fails as if
-/// the network were down. The default of [testApp] for tests that do not look
-/// at the account.
+/// the network were down and the history is empty. The default of [testApp] for
+/// tests that do not look at either.
 class OfflineApi extends ApiClient {
   OfflineApi(AuthController auth)
     : super(
@@ -52,6 +52,14 @@ class OfflineApi extends ApiClient {
   @override
   Future<Account> getAccount() =>
       Future.error(const ApiException(ApiErrorCode.unreachable));
+
+  @override
+  Future<SongSummary> resolveSong(String url) =>
+      Future.error(const ApiException(ApiErrorCode.unreachable));
+
+  @override
+  Future<PlayHistoryPage> listPlays({String? next}) =>
+      Future.value(const PlayHistoryPage(entries: [], lifetimeTotal: 0));
 }
 
 /// The app for widget tests: signed in, as a development build (practice songs

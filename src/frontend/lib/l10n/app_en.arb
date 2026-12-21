@@ -1,8 +1,6 @@
 {
   "@@locale": "en",
   "appTitle": "Typeoke",
-  "songListTitle": "Songs",
-  "songListIntro": "Choose a song to play.",
   "languageLabel": "Language",
   "languageEnglish": "English",
   "languageSpanish": "Español",
@@ -461,5 +459,145 @@
   "apiServerError": "Something went wrong on the server. Try again in a few minutes.",
   "voucherFieldLabel": "Code",
   "deleteWaitNote": "If you close this dialog, you may not be able to sign in again for up to one hour while the deletion finishes. Try again here to finish it now.",
-  "accountBeingDeletedBanner": "Your account is being deleted. Try again later."
+  "accountBeingDeletedBanner": "Your account is being deleted. Try again later.",
+  "linkLabel": "YouTube link",
+  "linkHelper": "Paste a link like https://youtu.be/… or https://www.youtube.com/watch?v=…",
+  "checkSong": "Check song",
+  "checking": "Checking…",
+  "checkingHint": "Checking the song… A new song can take up to 15 seconds.",
+  "newSongsLeft": "New songs left today: {left} of {limit}",
+  "@newSongsLeft": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "playThisSong": "Play this song",
+  "playCountsAtStart": "A play counts when you press Start.",
+  "playsLeft": "Plays left today: {left} of {allowance}",
+  "@playsLeft": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "allowance": {
+        "type": "int"
+      }
+    }
+  },
+  "playsUsedUp": "You used all {allowance} plays of your {plan} plan today. You can play again at {time}.",
+  "@playsUsedUp": {
+    "placeholders": {
+      "allowance": {
+        "type": "int"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "recentSongs": "Recently played",
+  "recentEmpty": "Songs you play appear here.",
+  "recentError": "Could not load your recent songs.",
+  "recentNotCounted": "Not counted",
+  "statusAbandoned": "Abandoned",
+  "statusExpired": "Expired",
+  "practiceSongs": "Practice songs",
+  "developmentBuild": "Development build",
+  "playVideoNotFound": "This video does not exist or is private.",
+  "playNotEmbeddable": "The owner of this video does not allow playing it on other sites.",
+  "playTooLong": "This video is longer than 5 minutes. Typeoke plays songs of up to 5 minutes.",
+  "playNoSyncedLyrics": "No time-synced lyrics were found for this song, so it cannot be played.",
+  "playNotASong": "This video does not look like a song.",
+  "playSongNotIdentified": "This song could not be identified. Try again later.",
+  "playUnsupportedLanguage": "This song is not in English or Spanish, or its lyrics use letters Typeoke does not support.",
+  "playResolveLimit": "You checked {limit} new songs today, the daily limit. Songs you already played still work. You can check new songs again at {time}.",
+  "@playResolveLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "playResolveLimitNoSummary": "You reached today's limit of new songs. Songs you already played still work.",
+  "playUpstreamUnavailable": "A service Typeoke needs is not answering right now. Try again in a few minutes. This did not use one of your new songs.",
+  "apiPlanRequired": "Your plan does not include this.",
+  "startCountsPlay": "Starting counts one play. Plays left today: {left} of {allowance}.",
+  "@startCountsPlay": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "allowance": {
+        "type": "int"
+      }
+    }
+  },
+  "starting": "Starting…",
+  "waitingForLyrics": "Getting the lyrics… The video waits.",
+  "leaveTitle": "Leave this song?",
+  "leaveBody": "The play still counts toward today, and its score is not saved.",
+  "keepPlaying": "Keep playing",
+  "leaveSong": "Leave song",
+  "playStillCounts": "This play still counts toward today.",
+  "songNotResolved": "This song needs to be checked again. Go back to Play and paste the link again.",
+  "playsUsedUpNoDetails": "You used all your plays for today. Try again later.",
+  "playCountedPressStart": "This play is already counted. Press Start to begin.",
+  "savingResult": "Saving your result…",
+  "retryingSave": "Could not reach the server. Trying again ({n} of 3)…",
+  "@retryingSave": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "resultNotSaved": "Your result was not saved. The play still counts toward today.",
+  "trySavingAgain": "Try saving again",
+  "notSavedLabel": "Not saved",
+  "resultSessionEnded": "Your result was not saved because the game session ended. The play still counts toward today.",
+  "resultAlreadySaved": "This result was already saved. You can see it in History.",
+  "rejectedDamaged": "This play was not scored: the recording of your typing was damaged.",
+  "rejectedTooFast": "This play was not scored: the typing was faster than a person can type.",
+  "rejectedTooShort": "This play was not scored: the song advanced faster than real time.",
+  "rejectedOther": "This play was not scored.",
+  "rejectedStillCounts": "It still counts as one of today's plays.",
+  "sessionExpiredTitle": "Sign in again",
+  "signInAgainBody": "Your sign-in expired. Sign in again to continue.",
+  "leaveUnsentTitle": "Leave without saving?",
+  "leaveUnsentBody": "Your result is not saved yet. If you leave, it is discarded. The play still counts toward today.",
+  "stay": "Stay",
+  "lifetimeTotal": "Lifetime total",
+  "historyEmpty": "No plays yet. Play a song and your scores appear here.",
+  "goToPlay": "Go to Play",
+  "historyError": "Could not load your history.",
+  "loadMore": "Load more",
+  "accentsIgnored": "Accents ignored",
+  "accentsCounted": "Accents counted",
+  "caseIgnored": "Case ignored",
+  "caseCounted": "Case counted",
+  "jumped": "Jumped",
+  "statusNotCounted": "Not counted: {reason}",
+  "@statusNotCounted": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "reasonDamaged": "the recording of your typing was damaged.",
+  "reasonTooFast": "the typing was faster than a person can type.",
+  "reasonTooShort": "the song advanced faster than real time."
 }

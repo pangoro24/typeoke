@@ -108,7 +108,6 @@ class AccountController extends ChangeNotifier {
 
   bool _deleting = false;
   bool _deleteFailed = false;
-  bool _deletionMayHaveStarted = false;
   AccountProblem? _deleteProblem;
   bool _signingOut = false;
   bool _disposed = false;
@@ -334,7 +333,7 @@ class AccountController extends ChangeNotifier {
       _deleteFailed = true;
       // The gateway's rate limit answers before the delete function runs.
       if (error.code != ApiErrorCode.rateLimited) {
-        _deletionMayHaveStarted = true;
+        session.deletionMayHaveStarted();
       }
       _deleteProblem = switch (problemOf(error)) {
         AccountProblem.unreachable => AccountProblem.unreachable,
@@ -343,7 +342,7 @@ class AccountController extends ChangeNotifier {
       };
       return false;
     } on SignInAgainException catch (error) {
-      if (error.unanswered) _deletionMayHaveStarted = true;
+      if (error.unanswered) session.deletionMayHaveStarted();
       _deleteFailed = !_endedSession(error);
       if (_deleteFailed) {
         _deleteProblem = AccountProblem.unreachable;
@@ -373,9 +372,7 @@ class AccountController extends ChangeNotifier {
   /// the app goes back to Sign in.
   bool _endedSession(SignInAgainException error) {
     if (error.sessionKept) return false;
-    // Once a deletion may have started the server refuses the account for a
-    // while, so the refusal is not a plain expiry.
-    session.expire(accountBeingDeleted: _deletionMayHaveStarted);
+    session.expire();
     return true;
   }
 

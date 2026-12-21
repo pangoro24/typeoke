@@ -128,6 +128,8 @@ String focused(WidgetTester tester) {
   final context = node?.context;
   if (node == null || context == null) return 'none';
   if (node.debugLabel == 'breakdown') return 'breakdown';
+  final field = context.findAncestorWidgetOfExactType<TextField>();
+  if (field?.decoration?.labelText == 'YouTube link') return 'link field';
   if (context.findAncestorWidgetOfExactType<EditableText>() != null ||
       context.widget is EditableText) {
     return 'typing area';
@@ -323,6 +325,8 @@ void main() {
       await setView(tester, const Size(1280, 800));
       await tester.pumpWidget(fullApp());
       await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
       final context = tester.element(find.byType(FocusRing).first);
       final ring = tester
           .widgetList<DecoratedBox>(
@@ -370,10 +374,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('works best on a computer'), findsOneWidget);
       expect(find.text('Continue anyway'), findsOneWidget);
-      // The banner pushes the list down; it never covers it.
+      // The banner pushes the screen down; it never covers it.
       expect(
         tester.getBottomLeft(find.textContaining('works best')).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.text('Songs').last).dy),
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(TextField)).dy),
       );
 
       await tester.tap(find.text('Continue anyway'));
@@ -460,7 +464,7 @@ void main() {
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pump();
       final stops = <String>[];
-      for (var i = 0; i < 10; i++) {
+      for (var i = 0; i < 12; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         stops.add(focused(tester));
@@ -473,13 +477,15 @@ void main() {
         'English',
         'Español',
         'switch',
+        'link field',
+        'Check song',
         'Typing Practice Walk',
         'Practica de Escritura en el Parque',
         'broken-song.json',
       ]);
     });
 
-    testWidgets('starts the Tab cycle of the song list', (tester) async {
+    testWidgets('starts the Tab cycle of Play', (tester) async {
       await setView(tester, const Size(1024, 768));
       await tester.pumpWidget(fullApp());
       await tester.pumpAndSettle();
@@ -492,6 +498,8 @@ void main() {
         'English',
         'Español',
         'switch',
+        'link field',
+        'Check song',
         'Typing Practice Walk',
         'Practica de Escritura en el Parque',
         'broken-song.json',
@@ -500,19 +508,21 @@ void main() {
   });
 
   group('keyboard only (16.1)', () {
-    testWidgets('song list: Language, Reduce motion and the rows by Tab', (
+    testWidgets('Play: the field, Check song, the rows and the menu by Tab', (
       tester,
     ) async {
       await setView(tester, const Size(1280, 800));
       await tester.pumpWidget(fullApp());
       await tester.pumpAndSettle();
-      // The first available song has the focus when the list opens.
-      expect(focused(tester), 'Typing Practice Walk');
+      // The link field has the focus when Play opens.
+      expect(focused(tester), 'link field');
       final cycle = await tabCycle(tester, 'English');
       expect(cycle, [
         'English',
         'Español',
         'switch',
+        'link field',
+        'Check song',
         'Typing Practice Walk',
         'Practica de Escritura en el Parque',
         'broken-song.json',
@@ -530,7 +540,7 @@ void main() {
       await tester.pumpWidget(fullApp(settings: settings));
       await tester.pumpAndSettle();
       await tabCycle(tester, 'English');
-      // Focus is back on the first song; walk to the Spanish segment.
+      // Focus is back on the link field; walk to the Spanish segment.
       while (focused(tester) != 'Español') {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
@@ -550,6 +560,10 @@ void main() {
       await setView(tester, const Size(1280, 800));
       await tester.pumpWidget(fullApp());
       await tester.pumpAndSettle();
+      while (focused(tester) != 'Typing Practice Walk') {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
       await press(tester, LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(GameScreen), findsOneWidget);
