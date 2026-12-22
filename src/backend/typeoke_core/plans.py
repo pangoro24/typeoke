@@ -5,7 +5,8 @@ environment or the network. Items are the decoded DynamoDB maps with plain Pytho
 
 * plan item: ``{"plan": "pro" | "max", "expiresAt": <epoch seconds, int>}``;
 * voucher item: ``{"plan": "pro" | "max", "days": <int>, "redeemBy": <epoch seconds, int>}``,
-  plus ``usedBy`` once redeemed.
+  plus ``usedBy`` and ``usedAt`` once redeemed (``usedAt`` stays after account deletion, so
+  either one marks the voucher as used).
 
 An item that is missing, malformed or expired never raises: the plan is ``free`` (5.1) and the
 voucher is invalid (7.5). Handlers map the decisions to the error codes named here.
@@ -304,7 +305,7 @@ def redeem_decision(
 def _parse_voucher(
     voucher: Mapping[str, object] | None, now: datetime
 ) -> tuple[PaidPlan, int] | None:
-    if not isinstance(voucher, Mapping) or "usedBy" in voucher:
+    if not isinstance(voucher, Mapping) or "usedBy" in voucher or "usedAt" in voucher:
         return None
     redeem_by = _epoch_to_datetime(voucher.get("redeemBy"))
     plan = _paid_plan(voucher.get("plan"))
