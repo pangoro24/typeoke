@@ -1,13 +1,15 @@
 """Check (and with ``--strip`` clean) the output of ``flutter build web --release``.
 
 A release must not ship the practice songs, the simulated server, development-only
-texts, source maps, account identifiers or e-mail addresses (requirements 12.3,
+texts, source maps or references to
+them, account identifiers or e-mail addresses (requirements 12.3,
 15.6 and 16.7, TM F10).
 
 ``flutter build web`` copies every asset of ``pubspec.yaml`` and the loader's
 source map: Flutter 3.50.1 has no option to leave either out (``--flavor`` is not
 accepted by ``build web``). ``--strip`` therefore removes the fixture assets, their
-entries in the two asset manifests and every ``*.map`` file, then checks the result.
+entries in the two asset manifests, every ``*.map`` file and the comment lines of the
+scripts that point to one, then checks the result.
 It refuses to touch a development build, which needs the fixtures.
 
 Findings are printed as ``path: reason``; the matched value is never printed.
@@ -59,7 +61,12 @@ SCENARIO_PREFIX = "scenario"
 
 EMAIL = re.compile(rb"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 TWELVE_DIGITS = re.compile(rb"(?<![0-9A-Za-z_.])[0-9]{12}(?![0-9A-Za-z_])")
-INLINE_SOURCE_MAP = re.compile(rb"sourceMappingURL=data:")
+# A comment that names a map file, or a map written inside the file.
+SOURCE_MAP_REFERENCE = re.compile(rb"//[#@] ?sourceMappingURL=|sourceMappingURL=data:")
+# A whole comment line that names a map file (an inline map is left and reported).
+SOURCE_MAP_LINE = re.compile(
+    rb"^//[#@] ?sourceMappingURL=(?!data:)\S*[ \t]*(?:\r?\n|\Z)", re.MULTILINE
+)
 
 # A finding is (path relative to the build, reason).
 Finding = tuple[str, str]
@@ -219,7 +226,7 @@ def _manifest_without_fixtures(data: bytes) -> bytes:
 
 
 def strip(build: Path) -> None:
-    """Remove the fixtures, their manifest entries and the source maps."""
+    """Remove the fixtures, their manifest entries, the source maps and their references."""
     # Read the manifest first: nothing is removed when it cannot be rewritten.
     manifest = _manifest_without_fixtures((build / MANIFEST).read_bytes())
     fixtures = build / "assets" / FIXTURE_PREFIX
@@ -227,6 +234,11 @@ def strip(build: Path) -> None:
         shutil.rmtree(fixtures)
     for source_map in build.rglob("*.map"):
         source_map.unlink()
+    for script in build.rglob("*.js"):
+        data = script.read_bytes()
+        cleaned = SOURCE_MAP_LINE.sub(b"", data)
+        if cleaned != data:
+            script.write_bytes(cleaned)
     (build / MANIFEST).write_bytes(manifest)
     wrapped = json.dumps(base64.b64encode(manifest).decode("ascii"))
     (build / MANIFEST_JSON).write_bytes(wrapped.encode("ascii"))
@@ -250,7 +262,7 @@ def check_file(relative: str, data: bytes, needles: list[Needle]) -> list[Findin
     reasons: list[str] = []
     if relative.startswith("assets/" + FIXTURE_PREFIX):
         reasons.append("fixture file")
-    if relative.endswith(".map") or INLINE_SOURCE_MAP.search(data):
+    if relative.endswith(".map") or SOURCE_MAP_REFERENCE.search(data):
         reasons.append("source map")
     reasons += [reason for value, reason in needles if value in data]
     if not relative.endswith(BINARY_SUFFIXES):

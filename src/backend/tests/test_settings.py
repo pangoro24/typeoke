@@ -47,6 +47,7 @@ def test_versioned_limits_file_matches_the_requirements() -> None:
     assert limits.resolutions_per_day == 10
     assert limits.voucher_failed_attempts_per_day == 5
     assert limits.negative_cache_seconds == 24 * 3600
+    assert (limits.refused_lookups_per_day, limits.refused_lookup_cache_seconds) == (30, 3600)
     assert limits.lyrics_cache_seconds == 30 * 24 * 3600
     assert limits.session_grace_seconds == 15 * 60
     assert limits.session_cleanup_seconds == 24 * 3600

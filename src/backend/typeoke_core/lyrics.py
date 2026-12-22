@@ -29,6 +29,8 @@ MAX_LINES = 1000
 MAX_LRC_CHARS = 100_000
 LANGUAGES = frozenset({"en", "es"})
 NEGATIVE_CACHE_CODES = frozenset({"NO_SYNCED_LYRICS", "UNSUPPORTED_LANGUAGE", "NOT_A_SONG"})
+# Refusals of ``check_metadata``: each one spent a YouTube lookup and no model call.
+REFUSED_LOOKUP_CODES = frozenset({"VIDEO_NOT_FOUND", "NOT_EMBEDDABLE", "TOO_LONG"})
 
 _ID = r"[A-Za-z0-9_-]{11}"
 _ID_RE = re.compile(_ID)
@@ -350,3 +352,8 @@ def is_negative_cached(code: str) -> bool:
     ``SONG_NOT_IDENTIFIED`` and ``UPSTREAM_UNAVAILABLE`` are never cached.
     """
     return code in NEGATIVE_CACHE_CODES
+
+
+def is_refused_lookup(code: str) -> bool:
+    """True for the metadata refusals, remembered for a short time and counted per player."""
+    return code in REFUSED_LOOKUP_CODES

@@ -8,6 +8,7 @@ Description: >-
   Resolve function with its Bedrock inference profile, integration, route and permission.
   Voucher function with its integration, route and permission.
   Session, account and delete functions with their routes. Alert topic, monthly budget and alarms.
+  Web hosting: private bucket behind a CloudFront distribution limited by country.
 
 # Design: docs/architecture.md ("Resource inventory", "IAM permissions per function",
 # "Key policy and dependency order"). Names follow <acronym>-useast2-typeoke-<descriptor>-<env>.
@@ -32,16 +33,22 @@ Parameters:
     Type: Number
     Description: Retention of the function log groups in days (30 in dev, 90 in prod).
     AllowedValues: [30, 90]
-  CorsAllowedOrigins:
+  AllowedCountries:
     Type: CommaDelimitedList
     Description: >-
-      Allowed web origins, comma separated. Prod takes https origins only; dev may also take
-      one http://localhost:<port> origin, which must come first in the list. Used by the HTTP API (task 1.5). CloudFormation rules
-      cannot match a pattern, so the pattern alone does not stop a localhost origin in prod:
-      the https-only check of the deployed prod value is a deployment preflight step; the
-      template tests only guard samconfig.toml.
-    AllowedPattern: '^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?|http://localhost:[0-9]{2,5})(,https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)*$'
-    ConstraintDescription: Each origin must be https://<host>[:<port>] or http://localhost:<port>.
+      Countries that may open the web page, ISO 3166-1 alpha-2 codes, comma separated. CloudFront
+      answers 403 to every other country.
+    Default: PA
+    AllowedPattern: '^[A-Z]{2}$'
+    ConstraintDescription: Each value must be a two-letter country code.
+  LocalDevOrigin:
+    Type: String
+    Description: >-
+      Extra CORS origin for local development (http://localhost:<port>), empty for none. The web
+      distribution origin is always allowed. Must be empty in prod.
+    Default: ""
+    AllowedPattern: '^(http://localhost:[0-9]{2,5})?$'
+    ConstraintDescription: Must be empty or http://localhost:<port>.
   GuardMode:
     Type: String
     Description: Mode of the plan guard (the deny-by-default plan and quota guard), enforce or log-only for the first deployment.
@@ -258,6 +265,8 @@ Rules:
       # Log-only is for the first deployment of the guard; prod always enforces.
       - Assert: !Equals [!Ref GuardMode, enforce]
         AssertDescription: Prod enforces the plan guard (GuardMode must be enforce).
+      - Assert: !Equals [!Ref LocalDevOrigin, ""]
+        AssertDescription: Prod allows no local development origin (LocalDevOrigin must be empty).
   DevSettings:
     RuleCondition: !Equals [!Ref Env, dev]
     Assertions:
@@ -266,6 +275,7 @@ Rules:
 
 Conditions:
   IsProd: !Equals [!Ref Env, prod]
+  HasLocalDevOrigin: !Not [!Equals [!Ref LocalDevOrigin, ""]]
   HasResolveReservedConcurrency: !Not [!Equals [!Ref ResolveReservedConcurrency, 0]]
   HasVoucherReservedConcurrency: !Not [!Equals [!Ref VoucherReservedConcurrency, 0]]
   HasSessionReservedConcurrency: !Not [!Equals [!Ref SessionReservedConcurrency, 0]]
@@ -860,6 +870,152 @@ Resources:
         IdToken: minutes
         RefreshToken: hours
 
+  # ---------------------------------------------------------------- web hosting
+  # Private bucket read only by the distribution.
+  # The response headers policy must not reference the API: API -> distribution -> policy.
+  WebBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # The account and Region suffix of the namespace is added by CloudFormation.
+      BucketNamePrefix: !Sub bckt-typeoke-web-${Env}
+      BucketNamespace: account-regional
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      # SSE-S3 on purpose: the bucket holds only the public web build, so a customer key adds no
+      # confidentiality and would need a key grant to CloudFront.
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${WebBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}
+          # With ListBucket a missing file answers 404, not 403.
+          - Sid: CloudFrontList
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:ListBucket
+            Resource: !GetAtt WebBucket.Arn
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}
+          - Sid: DenyWithoutTls
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt WebBucket.Arn
+              - !Sub ${WebBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  WebOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub oac-useast2-typeoke-web-${Env}
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # No Cross-Origin-Embedder-Policy: it can block the video player.
+  WebResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub rhp-useast2-typeoke-web-${Env}
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          # The video player needs the referrer.
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+          # The page also has a meta policy with the exact API origin; the browser applies both.
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: !Sub >-
+              default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com;
+              frame-src https://www.youtube.com https://www.youtube-nocookie.com;
+              connect-src 'self' https://www.youtube.com https://cognito-idp.${AWS::Region}.amazonaws.com https://*.execute-api.${AWS::Region}.amazonaws.com;
+              img-src 'self' data: blob: https://i.ytimg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:;
+              worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+            Override: true
+
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub cfd-useast2-typeoke-web-${Env}
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: web-bucket
+            DomainName: !GetAtt WebBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt WebOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: web-bucket
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # Managed policy CachingOptimized; the files are uploaded with Cache-Control no-cache.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref WebResponseHeadersPolicy
+        # Only 404: mapping 403 would hide the country refusal.
+        CustomErrorResponses:
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+        Restrictions:
+          GeoRestriction:
+            RestrictionType: whitelist
+            Locations: !Ref AllowedCountries
+      Tags:
+        - Key: Name
+          Value: !Sub cfd-useast2-typeoke-web-${Env}
+
   # ---------------------------------------------------------------- HTTP API
   # No routes or integrations here (tasks 3.6, 4.3, 5.6); each route will name JwtAuthorizer.
   # No ANY and no OPTIONS route ever. Routes are explicit resources, so there is no OpenAPI Body.
@@ -876,7 +1032,9 @@ Resources:
       Description: Typeoke backend HTTP API
       ProtocolType: HTTP
       CorsConfiguration:
-        AllowOrigins: !Ref CorsAllowedOrigins
+        AllowOrigins:
+          - !Sub https://${WebDistribution.DomainName}
+          - !If [HasLocalDevOrigin, !Ref LocalDevOrigin, !Ref AWS::NoValue]
         AllowMethods: [GET, POST, DELETE]
         AllowHeaders: [authorization, content-type]
         AllowCredentials: false
@@ -1459,6 +1617,8 @@ Resources:
                 - AmazonCloudWatch
                 - Amazon Simple Notification Service
                 - Amazon Cognito
+                - Amazon CloudFront
+                - Amazon Simple Storage Service
                 - AWS Backup
                 - AWS X-Ray
               - - Amazon Bedrock
@@ -1469,6 +1629,8 @@ Resources:
                 - AmazonCloudWatch
                 - Amazon Simple Notification Service
                 - Amazon Cognito
+                - Amazon CloudFront
+                - Amazon Simple Storage Service
       NotificationsWithSubscribers:
         - Notification:
             NotificationType: ACTUAL
@@ -1738,3 +1900,12 @@ Outputs:
   ApiEndpoint:
     Description: Base URL of the HTTP API ($default stage).
     Value: !GetAtt HttpApi.ApiEndpoint
+  WebBucketName:
+    Description: Bucket that receives the web build.
+    Value: !Ref WebBucket
+  WebDistributionId:
+    Description: Distribution to invalidate after an upload.
+    Value: !Ref WebDistribution
+  WebUrl:
+    Description: Origin of the web page (the CORS origin of the API).
+    Value: !Sub https://${WebDistribution.DomainName}

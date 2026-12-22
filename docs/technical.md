@@ -40,7 +40,7 @@ testdata/                    fixture.schema.json, scoring/ (config, vector schem
 `src/frontend/lib/viability/` is the kept prototype of the viability check; the application does not import it, and it is excluded from the coverage figure. Application code outside it:
 
 - `app/` (start-up, router, runtime configuration read from `--dart-define` values, the build flags), `auth/` (own sign-in screens' logic: a client for the Cognito public endpoint with the password flow over HTTPS, no extra library; refresh token kept only in the tab's `sessionStorage`; password only in a local variable; token revocation on sign-out), `api/` (the HTTP client for the seven routes, the error codes and models, equal to `docs/openapi.yaml`), `play/` (Play screen state, the YouTube link allow-list), `history/` and `account/` (controllers of those screens), `game/` (session, typing buffer, clocks, results breakdown, settings, the server session, the result submitter with its three retries), `ui/` (screens and dialogs), `player/` (the only code that talks to the YouTube IFrame Player API, through `package:web`), `fixtures/` (loading and validation of the practice song files), `dev/` (the simulated server and its scenarios), `l10n/` (English and Spanish ARB files and generated localizations).
-- **Development builds and release builds.** `--dart-define=TYPEOKE_DEV=true` selects the simulated server (account `simulated.player@example.com` with any non-empty password, a scenario chip for each case: plans, refusals, voucher errors, failing saves, failing deletion) and the practice songs. A release build has none of that code or data: `scripts/check_release_output.py --strip` removes the practice songs, their manifest entries and the source maps, then fails on the development-only strings, on 12-digit numbers and on e-mail addresses. A build without `TYPEOKE_DEV` needs three values, `TYPEOKE_API_URL` (https), `TYPEOKE_CLIENT_ID` and `TYPEOKE_REGION` (`us-east-1`), or it shows the "This build is not configured" screen.
+- **Development builds and release builds.** `--dart-define=TYPEOKE_DEV=true` selects the simulated server (account `simulated.player@example.com` with any non-empty password, a scenario chip for each case: plans, refusals, voucher errors, failing saves, failing deletion) and the practice songs. A release build has none of that code or data: `scripts/check_release_output.py --strip` removes the practice songs, their manifest entries and the source maps, then fails on the development-only strings, on 12-digit numbers and on e-mail addresses. A build without `TYPEOKE_DEV` needs three values, `TYPEOKE_API_URL` (https), `TYPEOKE_CLIENT_ID` and `TYPEOKE_REGION` (`us-east-2`), or it shows the "This build is not configured" screen.
 
 ## Backend modules
 
@@ -116,7 +116,7 @@ uv run --project src/backend python scripts/generate_fixture.py --check FILE...
 
 Run the same commands as the CI before pushing, on the same operating system as the CI.
 
-1. **Python and IaC, in WSL (Ubuntu)** from the repository root: the `python` and `iac` job commands above (the IaC commands with `AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_REGION=us-east-1`), plus the fixture check (`generate_fixture.py --check src/frontend/assets/fixtures/*.json`). Do not run `uv sync` for `src/backend` from Windows: it replaces the Linux `.venv`.
+1. **Python and IaC, in WSL (Ubuntu)** from the repository root: the `python` and `iac` job commands above (the IaC commands with `AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_REGION=us-east-2`), plus the fixture check (`generate_fixture.py --check src/frontend/assets/fixtures/*.json`). Do not run `uv sync` for `src/backend` from Windows: it replaces the Linux `.venv`.
 2. **Flutter, on Windows (accepted deviation CIPARITY-01, the exception to the rule "run the CI commands locally on the CI's operating system"):** Flutter is installed only on Windows, so the `flutter` job commands run there from `src/frontend`, including `flutter test --platform chrome test/scoring`. The GitHub run on Linux is the reference: read its result after every push. Build from an uppercase drive path (for example `cmd /c "cd /d C:\<repository>\src\frontend && flutter build web --release --csp --no-web-resources-cdn"`); a lowercase `c:\` working directory leaves `build/web/assets` empty.
 3. **Scripts and text files:** `python3 scripts/check_text_files.py --include-untracked` before committing; `python3 scripts/check_dart_coverage.py src/frontend/coverage/lcov.info` after the Flutter tests.
 4. **Parity and security** run in CI; the local equivalents (gitleaks, pip-audit, osv-scanner and the vector parity script) are listed in the README.
@@ -125,7 +125,7 @@ CIPARITY-01 applies as stated: Dart analysis, tests and the web build are not ru
 
 ## Runbook
 
-Operating notes for the backend stack (`template.yaml`). `<env>` is `dev` or `prod`; names follow `<acronym>-useast1-typeoke-...-<env>`. Nothing here holds a real value: account ids, e-mail addresses and secrets are never written in this repository.
+Operating notes for the backend stack (`template.yaml`). `<env>` is `dev` or `prod`; names follow `<acronym>-useast2-typeoke-...-<env>`. Nothing here holds a real value: account ids, e-mail addresses and secrets are never written in this repository.
 
 ### Alarms and budget
 
@@ -152,7 +152,7 @@ The three parameters are created by the owner out of band, never by the template
 
 ```bash
 aws ssm put-parameter --name /typeoke/<env>/youtube/api-key --type SecureString \
-  --key-id alias/kms-useast1-typeoke-data-<env> --value file://<path-to-temp-file> --region us-east-1
+  --key-id alias/kms-useast2-typeoke-data-<env> --value file://<path-to-temp-file> --region us-east-2
 ```
 
 Repeat for the other two names. Add `--overwrite` to replace an existing value (also needed after a key change). Write the file without a trailing newline (for example `printf %s "$VALUE" > <path-to-temp-file>`), or the newline becomes part of the secret. Delete the temporary file afterwards. The hash key is random and at least 32 bytes; it is generated locally and never printed. Changing it makes every unredeemed voucher unknown.
@@ -165,15 +165,15 @@ Deleting the dev stack (`StatefulRetainPolicy` `Delete`) removes the table and s
 
 The key policy names the five function roles, the owner role and the deploy role by ARN, and KMS rejects a principal it cannot see yet. The key has `DependsOn` on the five function roles, and the owner and deploy roles must exist before the first deployment. IAM propagation can still make the first create fail with an "invalid principal" error on the key.
 
-1. Retry the same deployment once. A stack left in `ROLLBACK_COMPLETE` must be deleted first (owner action, confirm that it holds nothing): `aws cloudformation delete-stack --stack-name stk-useast1-typeoke-<env>`.
+1. Retry the same deployment once. A stack left in `ROLLBACK_COMPLETE` must be deleted first (owner action, confirm that it holds nothing): `aws cloudformation delete-stack --stack-name stk-useast2-typeoke-<env>`.
 2. If it fails again, use the fallback (L4): in the four data-plane statements that name roles (`DataPlaneDynamoDb`, `DataPlaneDynamoDbGrants`, `DataPlaneSsmFunctions`, `DataPlaneSsmOwner`; `CloudWatchAlarms` uses a service principal and stays), set `Principal` to the account root and add the condition `ArnLike` `aws:PrincipalArn` with the same role ARNs; drop the `DependsOn` on the roles. The root principal needs no existence check, but then the permission must also come from IAM, so add to each role, and in prod to the backup role as well (its managed policies carry no KMS access to this key), keeping the 2a/2b split:
-   - 2a, DynamoDB: the table actions already on the role, plus `kms:Encrypt`, `kms:Decrypt`, `kms:ReEncrypt*`, `kms:GenerateDataKey*`, `kms:DescribeKey` and `kms:CreateGrant` (with `kms:GrantIsForAWSResource` `true` on `kms:CreateGrant`), on `arn:aws:kms:us-east-1:<account-id>:key/*`, with `kms:ViaService` `dynamodb.us-east-1.amazonaws.com` and `ForAnyValue:StringEquals` `kms:ResourceAliases` = `alias/kms-useast1-typeoke-data-<env>`;
-   - 2b, SSM (resolve and voucher functions only, and the owner role with the three actions of the key policy): `kms:Decrypt` on the same resource, with `kms:ViaService` `ssm.us-east-1.amazonaws.com` and the same `ForAnyValue:StringEquals` alias condition.
+   - 2a, DynamoDB: the table actions already on the role, plus `kms:Encrypt`, `kms:Decrypt`, `kms:ReEncrypt*`, `kms:GenerateDataKey*`, `kms:DescribeKey` and `kms:CreateGrant` (with `kms:GrantIsForAWSResource` `true` on `kms:CreateGrant`), on `arn:aws:kms:us-east-2:<account-id>:key/*`, with `kms:ViaService` `dynamodb.us-east-2.amazonaws.com` and `ForAnyValue:StringEquals` `kms:ResourceAliases` = `alias/kms-useast2-typeoke-data-<env>`;
+   - 2b, SSM (resolve and voucher functions only, and the owner role with the three actions of the key policy): `kms:Decrypt` on the same resource, with `kms:ViaService` `ssm.us-east-2.amazonaws.com` and the same `ForAnyValue:StringEquals` alias condition.
    `kms:ResourceAliases` is multi-valued, so the set operator is required. Update `tests/infra/test_template.py` with the change and run it before deploying. The administration statement keeps the deploy role and the account root.
 
 ### Switching `GuardMode` from `log-only` to `enforce` (A18)
 
-`GuardMode` is a template parameter that the session start handler applies (the voucher function receives `GUARD_MODE` but does not apply it; resolve does not read it). It is the plan guard of session start only, not a resolve or Bedrock spend control. In prod it is always `enforce` (a template rule refuses a prod deployment otherwise). The `samconfig.toml` dev entry already sets `enforce`; `log-only` is an optional first-run setting that someone must choose on purpose (change the dev entry to `GuardMode=log-only` before the first dev deployment). In `log-only` a plan-guard denial is allowed and flagged (log event `guard_denied` and metric `GuardDenied`), so real traffic can be checked against the plan rules.
+`GuardMode` is a template parameter that the session start handler applies (the voucher function receives `GUARD_MODE` but does not apply it; resolve does not read it). It is the plan guard of session start only, not a resolve or Bedrock spend control. In prod it is always `enforce` (a template rule refuses a prod deployment otherwise). The `samconfig.toml` dev entry sets `log-only` for the first deployment and goes back to `enforce` by a reviewed pull request after the logs are reviewed. In `log-only` a plan-guard denial is allowed and flagged (log event `guard_denied` and metric `GuardDenied`), so real traffic can be checked against the plan rules.
 
 1. In dev, read the logs of a representative period and list every `guard_denied`: each one is either a wrong rule or an expected denial.
 2. Fix the wrong rules first (plan table, allowances) and deploy.

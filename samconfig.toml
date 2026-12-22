@@ -6,11 +6,10 @@ version = 0.1
 #   AlertEmail (NoEcho), OwnerPermissionSetName, BoundaryPolicyName and DeployRoleName, from the
 #   GitHub environment secrets ALERT_EMAIL, OWNER_PERMISSION_SET_NAME, BOUNDARY_POLICY_NAME and
 #   DEPLOY_ROLE_NAME (the template has no default for them),
-#   CorsAllowedOrigins for prod (https origin of the web hosting),
 #   the artifacts bucket of the account baseline (--s3-bucket; its name is read from SSM).
 # --parameter-overrides on the command line replaces the list of this file, so repeat the file
 # values (see the [<env>.deploy.parameters] section) together with the extra ones:
-#   sam deploy --config-env dev --s3-bucket <name> --parameter-overrides \
+#   sam deploy --config-env dev --s3-bucket <name> --s3-prefix typeoke/dev --parameter-overrides \
 #     <every "Name=value" of the section> \
 #     "AlertEmail=<address>" "OwnerPermissionSetName=<name>" \
 #     "BoundaryPolicyName=<name>" "DeployRoleName=<name>"
@@ -26,7 +25,8 @@ parameter_overrides = [
   "Env=dev",
   "LogLevel=DEBUG",
   "LogRetentionDays=30",
-  "CorsAllowedOrigins=http://localhost:8080",
+  # Extra CORS origin for the local web app; the distribution origin is always allowed.
+  "LocalDevOrigin=http://localhost:8080",
   # First deployment: measure before refusing; back to enforce after the metrics review.
   "GuardMode=log-only",
   "StatefulRetainPolicy=Delete",

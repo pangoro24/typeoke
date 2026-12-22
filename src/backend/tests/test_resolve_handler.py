@@ -538,7 +538,7 @@ def test_4_14_a_race_lost_at_the_increment_stops_before_the_model(
     for _ in range(10):
         db.count_resolution(SUB, FIXED_NOW, 10)
     with monkeypatch.context() as patch:
-        patch.setattr(db, "resolutions_today", lambda sub, now: 9)
+        patch.setattr(db, "lookups_today", lambda sub, now: db.DayLookups(9, 0))
         status, body = resolve()
     assert (status, body["code"]) == (429, "RESOLVE_LIMIT")
     assert world.sent == []
@@ -687,6 +687,58 @@ def test_12_1_logs_have_no_keys_titles_or_lyrics(world: World, log_output: io.St
     assert "model_usage" in logged
     for text in (YOUTUBE_KEY, LRCLIB_KEY, TITLE, "Other Title", "Fake Artist", *LINE_TEXTS):
         assert text not in logged
+
+
+# 003 6.1-6.3 refused lookups do not spend the shared YouTube quota
+
+
+@pytest.mark.parametrize(
+    ("item", "code"),
+    [
+        (None, "VIDEO_NOT_FOUND"),
+        (youtube_item(status__embeddable=False), "NOT_EMBEDDABLE"),
+        (youtube_item(contentDetails__duration="PT5M1S"), "TOO_LONG"),
+    ],
+)
+def test_6_1_a_refused_video_is_refused_for_one_hour_without_calling_youtube(
+    world: World, item: dict[str, Any] | None, code: str
+) -> None:
+    world.youtube.outcome = Reply(200, {"items": [] if item is None else [item]})
+    first = resolve()
+    assert first[1]["code"] == code
+    assert resolve() == first
+    assert len(world.youtube.calls) == 1
+    stored = raw_item(settings.table_name(), f"SONG#{VIDEO_ID}", "SONG")
+    assert int(stored["expiresAt"]["N"]) == int((FIXED_NOW + timedelta(hours=1)).timestamp())
+    assert (db.lookups_today(SUB, FIXED_NOW), counter()) == (db.DayLookups(0, 1), 0)
+
+
+def test_6_2_the_thirty_first_lookup_is_refused_and_cached_songs_still_work(
+    world: World,
+) -> None:
+    world.model_says(GOOD)
+    assert resolve()[0] == 200
+    world.youtube.outcome = Reply(200, {"items": []})
+    urls = [URL.replace(VIDEO_ID, f"missing{n:04d}") for n in range(31)]
+    assert [resolve(url)[1]["code"] for url in urls[:30]] == ["VIDEO_NOT_FOUND"] * 30
+    calls = world.external_calls()
+    status, body = resolve(urls[30])
+    assert (status, body["code"]) == (429, "RESOLVE_LIMIT")
+    assert resolve()[0] == 200
+    assert world.external_calls() == calls
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [TimeoutError(), urllib.error.HTTPError("https://x.invalid/", 403, "x", Message(), None)],
+)
+def test_6_3_a_temporary_error_or_exhausted_quota_changes_nothing(
+    world: World, outcome: Exception
+) -> None:
+    world.youtube.outcome = outcome
+    assert resolve()[1]["code"] == "UPSTREAM_UNAVAILABLE"
+    assert db.get_song(VIDEO_ID, FIXED_NOW) is None
+    assert db.lookups_today(SUB, FIXED_NOW) == db.DayLookups(0, 0)
 
 
 # the mapping of outcomes to API errors

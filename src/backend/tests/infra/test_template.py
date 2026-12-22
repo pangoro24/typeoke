@@ -338,15 +338,14 @@ def check_stage_and_cors(tpl: Template) -> list[str]:
         problems.append("no HTTP API")
     for api in apis.values():
         cors = props(api).get("CorsConfiguration", {})
-        allow = cors.get("AllowOrigins")
-        if allow != {"Ref": "CorsAllowedOrigins"} and "*" in json.dumps(allow):
+        if "*" in json.dumps(cors.get("AllowOrigins")):
             problems.append("CORS origins contain a wildcard")
         if cors.get("AllowCredentials") is not False:
             problems.append("CORS must not allow credentials")
-    pattern = tpl["Parameters"]["CorsAllowedOrigins"]["AllowedPattern"]
+    pattern = tpl["Parameters"]["LocalDevOrigin"]["AllowedPattern"]
     for bad in ("*", "https://*", "http://*", "http://example.com"):
         if re.search(pattern, bad):
-            problems.append(f"CorsAllowedOrigins pattern accepts {bad!r}")
+            problems.append(f"LocalDevOrigin pattern accepts {bad!r}")
     return problems
 
 
@@ -1373,7 +1372,6 @@ EXTERNAL = {
         "OwnerPermissionSetName",
         "BoundaryPolicyName",
         "DeployRoleName",
-        "CorsAllowedOrigins",
         "AlertEmail",
     },
 }
@@ -1455,7 +1453,7 @@ GUARD_MESSAGE = "Prod enforces the plan guard (GuardMode must be enforce)."
 
 def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> None:
     prod = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
-    prod |= overrides("prod") | {"OwnerPermissionSetName": "", "CorsAllowedOrigins": ""}
+    prod |= overrides("prod") | {"OwnerPermissionSetName": ""}
     cost = [COST_REVIEW_MESSAGE]
     assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in CONC_01_MESSAGES + cost]
     for count, name in enumerate(("Resolve", "Voucher", "Session", "Account", "Delete"), start=1):
@@ -1488,12 +1486,15 @@ def test_rules_reject_inconsistent_values(tpl: Template) -> None:
     assert evaluate_rules(tpl, bad) != []
 
 
+def test_web_errors_and_countries(tpl: Template) -> None:
+    config = props(tpl["Resources"]["WebDistribution"])["DistributionConfig"]
+    assert [e["ErrorCode"] for e in config["CustomErrorResponses"]] == [404]
+    assert config["Restrictions"]["GeoRestriction"]["Locations"] == {"Ref": "AllowedCountries"}
+
+
 def test_prod_cors_origins_are_https_only() -> None:
-    """Guards ``samconfig.toml`` only. The prod value is supplied at deployment time (not in
-    this file), so the https-only check of the deployed value is a spec 003 preflight step."""
-    prod = overrides("prod").get("CorsAllowedOrigins")
-    if prod is not None:  # normally supplied at deployment time (spec 003 checklist)
-        assert all(o.startswith("https://") for o in prod.split(","))
+    """The distribution origin is https; prod takes no local development origin."""
+    assert not effective("prod")["LocalDevOrigin"]
     assert "localhost" not in " ".join(overrides("prod").values())
 
 
@@ -2519,7 +2520,7 @@ def test_budget_notifies_at_80_and_100_percent_of_actual_cost(tpl: Template) -> 
         assert n["Subscribers"] == [{"SubscriptionType": "EMAIL", "Address": {"Ref": "AlertEmail"}}]
     dimension = data["FilterExpression"]["Dimensions"]
     assert dimension["Key"] == "SERVICE"
-    for env, count in (("dev", 8), ("prod", 10)):
+    for env, count in (("dev", 10), ("prod", 12)):
         values = render(tpl, env)["Resources"]["MonthlyBudget"]["Properties"]["Budget"][
             "FilterExpression"
         ]["Dimensions"]["Values"]
