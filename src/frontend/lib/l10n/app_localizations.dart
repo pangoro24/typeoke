@@ -104,18 +104,6 @@ abstract class AppLocalizations {
   /// **'Typeoke'**
   String get appTitle;
 
-  /// No description provided for @songListTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Songs'**
-  String get songListTitle;
-
-  /// No description provided for @songListIntro.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a song to play.'**
-  String get songListIntro;
-
   /// No description provided for @languageLabel.
   ///
   /// In en, this message translates to:
@@ -1392,6 +1380,432 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your account is being deleted. Try again later.'**
   String get accountBeingDeletedBanner;
+
+  /// No description provided for @linkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube link'**
+  String get linkLabel;
+
+  /// No description provided for @linkHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a link like https://youtu.be/… or https://www.youtube.com/watch?v=…'**
+  String get linkHelper;
+
+  /// No description provided for @checkSong.
+  ///
+  /// In en, this message translates to:
+  /// **'Check song'**
+  String get checkSong;
+
+  /// No description provided for @checking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get checking;
+
+  /// No description provided for @checkingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the song… A new song can take up to 15 seconds.'**
+  String get checkingHint;
+
+  /// No description provided for @newSongsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'New songs left today: {left} of {limit}'**
+  String newSongsLeft(int left, int limit);
+
+  /// No description provided for @playThisSong.
+  ///
+  /// In en, this message translates to:
+  /// **'Play this song'**
+  String get playThisSong;
+
+  /// No description provided for @playCountsAtStart.
+  ///
+  /// In en, this message translates to:
+  /// **'A play counts when you press Start.'**
+  String get playCountsAtStart;
+
+  /// No description provided for @playsLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Plays left today: {left} of {allowance}'**
+  String playsLeft(int left, int allowance);
+
+  /// No description provided for @playsUsedUp.
+  ///
+  /// In en, this message translates to:
+  /// **'You used all {allowance} plays of your {plan} plan today. You can play again at {time}.'**
+  String playsUsedUp(int allowance, String plan, DateTime time);
+
+  /// No description provided for @recentSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently played'**
+  String get recentSongs;
+
+  /// No description provided for @recentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Songs you play appear here.'**
+  String get recentEmpty;
+
+  /// No description provided for @recentError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your recent songs.'**
+  String get recentError;
+
+  /// No description provided for @recentNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not counted'**
+  String get recentNotCounted;
+
+  /// No description provided for @statusAbandoned.
+  ///
+  /// In en, this message translates to:
+  /// **'Abandoned'**
+  String get statusAbandoned;
+
+  /// No description provided for @statusExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get statusExpired;
+
+  /// No description provided for @practiceSongs.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice songs'**
+  String get practiceSongs;
+
+  /// No description provided for @developmentBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Development build'**
+  String get developmentBuild;
+
+  /// No description provided for @playVideoNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This video does not exist or is private.'**
+  String get playVideoNotFound;
+
+  /// No description provided for @playNotEmbeddable.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner of this video does not allow playing it on other sites.'**
+  String get playNotEmbeddable;
+
+  /// No description provided for @playTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This video is longer than 5 minutes. Typeoke plays songs of up to 5 minutes.'**
+  String get playTooLong;
+
+  /// No description provided for @playNoSyncedLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'No time-synced lyrics were found for this song, so it cannot be played.'**
+  String get playNoSyncedLyrics;
+
+  /// No description provided for @playNotASong.
+  ///
+  /// In en, this message translates to:
+  /// **'This video does not look like a song.'**
+  String get playNotASong;
+
+  /// No description provided for @playSongNotIdentified.
+  ///
+  /// In en, this message translates to:
+  /// **'This song could not be identified. Try again later.'**
+  String get playSongNotIdentified;
+
+  /// No description provided for @playUnsupportedLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'This song is not in English or Spanish, or its lyrics use letters Typeoke does not support.'**
+  String get playUnsupportedLanguage;
+
+  /// No description provided for @playResolveLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You checked {limit} new songs today, the daily limit. Songs you already played still work. You can check new songs again at {time}.'**
+  String playResolveLimit(int limit, DateTime time);
+
+  /// No description provided for @playResolveLimitNoSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'You reached today\'s limit of new songs. Songs you already played still work.'**
+  String get playResolveLimitNoSummary;
+
+  /// No description provided for @playUpstreamUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'A service Typeoke needs is not answering right now. Try again in a few minutes. This did not use one of your new songs.'**
+  String get playUpstreamUnavailable;
+
+  /// No description provided for @apiPlanRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan does not include this.'**
+  String get apiPlanRequired;
+
+  /// No description provided for @startCountsPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting counts one play. Plays left today: {left} of {allowance}.'**
+  String startCountsPlay(int left, int allowance);
+
+  /// No description provided for @starting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get starting;
+
+  /// No description provided for @waitingForLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting the lyrics… The video waits.'**
+  String get waitingForLyrics;
+
+  /// No description provided for @leaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this song?'**
+  String get leaveTitle;
+
+  /// No description provided for @leaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The play still counts toward today, and its score is not saved.'**
+  String get leaveBody;
+
+  /// No description provided for @keepPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep playing'**
+  String get keepPlaying;
+
+  /// No description provided for @leaveSong.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave song'**
+  String get leaveSong;
+
+  /// No description provided for @playStillCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'This play still counts toward today.'**
+  String get playStillCounts;
+
+  /// No description provided for @songNotResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'This song needs to be checked again. Go back to Play and paste the link again.'**
+  String get songNotResolved;
+
+  /// No description provided for @playsUsedUpNoDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'You used all your plays for today. Try again later.'**
+  String get playsUsedUpNoDetails;
+
+  /// No description provided for @playCountedPressStart.
+  ///
+  /// In en, this message translates to:
+  /// **'This play is already counted. Press Start to begin.'**
+  String get playCountedPressStart;
+
+  /// No description provided for @savingResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving your result…'**
+  String get savingResult;
+
+  /// No description provided for @retryingSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Trying again ({n} of 3)…'**
+  String retryingSave(int n);
+
+  /// No description provided for @resultNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your result was not saved. The play still counts toward today.'**
+  String get resultNotSaved;
+
+  /// No description provided for @trySavingAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try saving again'**
+  String get trySavingAgain;
+
+  /// No description provided for @notSavedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved'**
+  String get notSavedLabel;
+
+  /// No description provided for @resultSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your result was not saved because the game session ended. The play still counts toward today.'**
+  String get resultSessionEnded;
+
+  /// No description provided for @resultAlreadySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'This result was already saved. You can see it in History.'**
+  String get resultAlreadySaved;
+
+  /// No description provided for @rejectedDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'This play was not scored: the recording of your typing was damaged.'**
+  String get rejectedDamaged;
+
+  /// No description provided for @rejectedTooFast.
+  ///
+  /// In en, this message translates to:
+  /// **'This play was not scored: the typing was faster than a person can type.'**
+  String get rejectedTooFast;
+
+  /// No description provided for @rejectedTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'This play was not scored: the song advanced faster than real time.'**
+  String get rejectedTooShort;
+
+  /// No description provided for @rejectedOther.
+  ///
+  /// In en, this message translates to:
+  /// **'This play was not scored.'**
+  String get rejectedOther;
+
+  /// No description provided for @rejectedStillCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'It still counts as one of today\'s plays.'**
+  String get rejectedStillCounts;
+
+  /// No description provided for @sessionExpiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again'**
+  String get sessionExpiredTitle;
+
+  /// No description provided for @signInAgainBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in expired. Sign in again to continue.'**
+  String get signInAgainBody;
+
+  /// No description provided for @leaveUnsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get leaveUnsentTitle;
+
+  /// No description provided for @leaveUnsentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your result is not saved yet. If you leave, it is discarded. The play still counts toward today.'**
+  String get leaveUnsentBody;
+
+  /// No description provided for @stay.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay'**
+  String get stay;
+
+  /// No description provided for @lifetimeTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Lifetime total'**
+  String get lifetimeTotal;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No plays yet. Play a song and your scores appear here.'**
+  String get historyEmpty;
+
+  /// No description provided for @goToPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Play'**
+  String get goToPlay;
+
+  /// No description provided for @historyError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your history.'**
+  String get historyError;
+
+  /// No description provided for @loadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get loadMore;
+
+  /// No description provided for @accentsIgnored.
+  ///
+  /// In en, this message translates to:
+  /// **'Accents ignored'**
+  String get accentsIgnored;
+
+  /// No description provided for @accentsCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Accents counted'**
+  String get accentsCounted;
+
+  /// No description provided for @caseIgnored.
+  ///
+  /// In en, this message translates to:
+  /// **'Case ignored'**
+  String get caseIgnored;
+
+  /// No description provided for @caseCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Case counted'**
+  String get caseCounted;
+
+  /// No description provided for @jumped.
+  ///
+  /// In en, this message translates to:
+  /// **'Jumped'**
+  String get jumped;
+
+  /// No description provided for @statusNotCounted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not counted: {reason}'**
+  String statusNotCounted(String reason);
+
+  /// No description provided for @reasonDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'the recording of your typing was damaged.'**
+  String get reasonDamaged;
+
+  /// No description provided for @reasonTooFast.
+  ///
+  /// In en, this message translates to:
+  /// **'the typing was faster than a person can type.'**
+  String get reasonTooFast;
+
+  /// No description provided for @reasonTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'the song advanced faster than real time.'**
+  String get reasonTooShort;
 }
 
 class _AppLocalizationsDelegate

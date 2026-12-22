@@ -7,7 +7,9 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../api/api_errors.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_errors.dart';
 
 /// Where the session stands.
 enum SessionStatus {
@@ -59,6 +61,7 @@ class AppSession extends ChangeNotifier {
   SignInNotice? _notice;
   String? _signInEmail;
   ResetStart? _resetStart;
+  bool _deletionMayHaveStarted = false;
 
   /// Where the session stands.
   SessionStatus get status => _status;
@@ -97,6 +100,9 @@ class AppSession extends ChangeNotifier {
     _resetStart = null;
     return start;
   }
+
+  /// True while a reset start waits for the Reset password screen.
+  bool get resetPending => _resetStart != null;
 
   /// A sign-in answered "reset required": Reset password opens at step 2.
   void resetRequired(String email) => _resetStart = ResetStart(email);
@@ -149,17 +155,39 @@ class AppSession extends ChangeNotifier {
     _endLocally(SignInNotice.signedOut);
   }
 
+  /// A deletion of this account was asked and may be running: the server
+  /// refuses the account for a while, so a refusal is not a plain expiry.
+  void deletionMayHaveStarted() => _deletionMayHaveStarted = true;
+
   /// The session ended for good while the player used the app (the sign-in
   /// service or the API refused it and the tokens are already forgotten): Sign
-  /// in shows "Your sign-in expired."
-  ///
-  /// [accountBeingDeleted] is true when a deletion of this account failed in
-  /// this tab: the banner then says the account is being deleted.
-  void expire({bool accountBeingDeleted = false}) => _endLocally(
-    accountBeingDeleted
+  /// in shows "Your sign-in expired.", or that the account is being deleted
+  /// after [deletionMayHaveStarted].
+  void expire() => _endLocally(
+    _deletionMayHaveStarted
         ? SignInNotice.accountBeingDeleted
         : SignInNotice.expired,
   );
+
+  /// Runs an API call for a screen and reports the end of the session, so
+  /// screens only handle [ApiException].
+  ///
+  /// A session that ended goes to Sign in ([expire]) and the call throws
+  /// [ApiErrorCode.unauthenticated]: there is nothing left to show. A refresh
+  /// that failed for a passing reason keeps the player signed in and throws
+  /// [ApiErrorCode.unreachable].
+  Future<T> apiCall<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on SignInAgainException catch (error) {
+      if (error.sessionKept) {
+        throw const ApiException(ApiErrorCode.unreachable);
+      }
+      // A call still running during a sign-out keeps the sign-out banner.
+      if (signedIn) expire();
+      throw const ApiException(ApiErrorCode.unauthenticated);
+    }
+  }
 
   /// Ends the session after the account was deleted.
   Future<void> accountDeleted() async {
@@ -169,6 +197,7 @@ class AppSession extends ChangeNotifier {
 
   void _endLocally(SignInNotice notice) {
     _newPasswordPending = false;
+    _deletionMayHaveStarted = false;
     _notice = notice;
     _signInEmail = null;
     _set(SessionStatus.signedOut);

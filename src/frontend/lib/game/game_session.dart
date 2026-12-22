@@ -51,26 +51,42 @@ class GameSession extends ChangeNotifier {
   /// configuration when null, A33). [exportEnabled] defaults to the
   /// development flag, so it is false in a release build.
   GameSession({
-    required this.timeline,
-    required PlayerClock player,
-    required int Function() nowMs,
+    required Timeline this._timeline,
+    required this._player,
+    required this._nowMs,
     PlaySettings? options,
     this.config = defaultConfig,
     this.exportEnabled = developmentBuild,
-  }) : _options =
-           options ??
-           PlaySettings(
-             accentInsensitive: config.defaultAccentInsensitive,
-             caseInsensitive: config.defaultCaseInsensitive,
-           ),
+  }) : _options = options ?? _defaultOptions(config),
        _buffer = TypingBuffer(maxChars: config.maxTypedChars) {
-    _clock = SyncClock(player, nowMs);
-    _syncSubscription = _clock.events.listen(_onSync);
-    _stateSubscription = player.states.listen(_onPlayerState);
+    _follow();
   }
 
-  /// The song being played.
-  final Timeline timeline;
+  /// Creates a session without a song timeline yet: the player is not followed
+  /// and nothing can start until [begin] (a game with a server session).
+  GameSession.awaiting({
+    required this._player,
+    required this._nowMs,
+    PlaySettings? options,
+    this.config = defaultConfig,
+    this.exportEnabled = developmentBuild,
+  }) : _options = options ?? _defaultOptions(config),
+       _buffer = TypingBuffer(maxChars: config.maxTypedChars);
+
+  static PlaySettings _defaultOptions(ScoringConfig config) => PlaySettings(
+    accentInsensitive: config.defaultAccentInsensitive,
+    caseInsensitive: config.defaultCaseInsensitive,
+  );
+
+  final PlayerClock _player;
+  final int Function() _nowMs;
+  Timeline? _timeline;
+
+  /// The song being played; empty while [awaitingTimeline].
+  Timeline get timeline => _timeline ?? const Timeline([]);
+
+  /// True until a session made with [GameSession.awaiting] receives its song.
+  bool get awaitingTimeline => _timeline == null;
 
   /// The scoring constants of the play.
   final ScoringConfig config;
@@ -79,11 +95,12 @@ class GameSession extends ChangeNotifier {
   final bool exportEnabled;
 
   final TypingBuffer _buffer;
-  late final SyncClock _clock;
-  late final StreamSubscription<SyncEvent> _syncSubscription;
-  late final StreamSubscription<PlayerState> _stateSubscription;
+  SyncClock? _clock;
+  StreamSubscription<SyncEvent>? _syncSubscription;
+  StreamSubscription<PlayerState>? _stateSubscription;
 
   PlaySettings _options;
+  bool _optionsFixed = false;
   PlaySettings? _playSettings;
   ScoringEngine? _engine;
   SessionPhase _phase = SessionPhase.ready;
@@ -99,7 +116,7 @@ class GameSession extends ChangeNotifier {
   bool get paused => _paused;
 
   /// The game playhead in milliseconds.
-  int get positionMs => _clock.positionMs;
+  int get positionMs => _clock?.positionMs ?? 0;
 
   /// The text typed for the current word.
   String get typedText => _buffer.text;
@@ -118,7 +135,7 @@ class GameSession extends ChangeNotifier {
   /// as 18.3 is written, again after the play ends or is discarded. After the
   /// end [options] can differ from what the play used, so the results view
   /// must read [playSettings] (or `result.settings`), never [options] (18.5).
-  bool get optionsEditable => _phase != SessionPhase.playing;
+  bool get optionsEditable => !_optionsFixed && _phase != SessionPhase.playing;
 
   /// The result of the last word the player committed, null before the first.
   WordResult? get lastWordResult => _lastWordResult;
@@ -157,6 +174,20 @@ class GameSession extends ChangeNotifier {
     return true;
   }
 
+  // ------------------------------------------------------------------ begin
+
+  /// Gives a session made with [GameSession.awaiting] the [timeline] and the
+  /// [settings] its server session fixed; from now on the player is followed
+  /// and the options cannot change.
+  void begin(Timeline timeline, PlaySettings settings) {
+    if (!awaitingTimeline || _phase != SessionPhase.ready) return;
+    _timeline = timeline;
+    _options = settings;
+    _optionsFixed = true;
+    _follow();
+    notifyListeners();
+  }
+
   // ----------------------------------------------------------------- typing
 
   /// Types one character; pasted text and characters beyond the limit are
@@ -191,7 +222,7 @@ class GameSession extends ChangeNotifier {
         _paused) {
       return null;
     }
-    final at = _clock.positionMs;
+    final at = positionMs;
     engine.advanceTo(at);
     final word = engine.currentWord;
     if (word == null || engine.isLocked(at)) {
@@ -216,8 +247,9 @@ class GameSession extends ChangeNotifier {
   /// happen. The game screen must catch it (here and in the player event
   /// handlers that reach `_onSync`) and show an error state instead of crashing.
   void tick() {
-    if (!_isOpen) return;
-    final at = _clock.update();
+    final clock = _clock;
+    if (!_isOpen || clock == null) return;
+    final at = clock.update();
     final engine = _engine;
     if (_phase != SessionPhase.playing || engine == null) return;
     engine.advanceTo(at);
@@ -243,9 +275,9 @@ class GameSession extends ChangeNotifier {
   @override
   void dispose() {
     discard();
-    unawaited(_syncSubscription.cancel());
-    unawaited(_stateSubscription.cancel());
-    _clock.dispose();
+    unawaited(_syncSubscription?.cancel());
+    unawaited(_stateSubscription?.cancel());
+    _clock?.dispose();
     super.dispose();
   }
 
@@ -284,6 +316,12 @@ class GameSession extends ChangeNotifier {
   }
 
   // --------------------------------------------------------------- internal
+
+  void _follow() {
+    final clock = _clock = SyncClock(_player, _nowMs);
+    _syncSubscription = clock.events.listen(_onSync);
+    _stateSubscription = _player.states.listen(_onPlayerState);
+  }
 
   bool get _isOpen =>
       _phase == SessionPhase.ready || _phase == SessionPhase.playing;

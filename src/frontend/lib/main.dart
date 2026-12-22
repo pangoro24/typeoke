@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/bootstrap.dart';
 import 'app/build_flags.dart';
 import 'app/runtime_config.dart';
+import 'dev/simulated_scenarios.dart';
 import 'dev/simulated_server.dart';
 import 'fixtures/fixture_loader.dart';
 import 'game/app_settings.dart';
@@ -29,18 +30,32 @@ Future<void> main() async {
   // must exist first.
   WidgetsFlutterBinding.ensureInitialized();
   final config = RuntimeConfig.resolve();
-  final fixtures = loadFixtures(rootBundle);
+  // Only a development build lists the practice songs, so only it reads them.
+  final fixtures = developmentBuild
+      ? loadFixtures(rootBundle)
+      : Future.value(const <FixtureOutcome>[]);
   // The simulated server exists only in a development build: the constant flag
   // removes this branch, and the server with it, from a release build (15.6).
   SimulatedServer? simulated;
+  PlayerFactory createPlayer = _youtubePlayer;
   if (developmentBuild && config is SimulatedServerConfig) {
+    final songs = [
+      for (final outcome in await fixtures)
+        if (outcome is FixtureSong) outcome.song,
+    ];
     simulated = SimulatedServer(
-      songs: [
-        for (final outcome in await fixtures)
-          if (outcome is FixtureSong) outcome.song,
-      ],
+      songs: songs,
       clock: DateTime.now,
       latency: _simulatedLatency,
+    );
+    createPlayer = (song) => _youtubePlayer(
+      Song(
+        title: song.title,
+        language: song.language,
+        durationS: song.durationS,
+        videoId: playableVideoId(song.videoId, songs),
+        timeline: song.timeline,
+      ),
     );
   }
   runApp(
@@ -48,7 +63,7 @@ Future<void> main() async {
       config: config,
       settings: AppSettings(),
       fixtures: fixtures,
-      createPlayer: _youtubePlayer,
+      createPlayer: createPlayer,
       visibility: BrowserPageVisibility(),
       tokenStorage: BrowserSessionStorage(),
       httpClient: simulated ?? http.Client(),

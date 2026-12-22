@@ -13,12 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'Typeoke';
 
   @override
-  String get songListTitle => 'Songs';
-
-  @override
-  String get songListIntro => 'Choose a song to play.';
-
-  @override
   String get languageLabel => 'Language';
 
   @override
@@ -785,4 +779,259 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountBeingDeletedBanner =>
       'Your account is being deleted. Try again later.';
+
+  @override
+  String get linkLabel => 'YouTube link';
+
+  @override
+  String get linkHelper =>
+      'Paste a link like https://youtu.be/… or https://www.youtube.com/watch?v=…';
+
+  @override
+  String get checkSong => 'Check song';
+
+  @override
+  String get checking => 'Checking…';
+
+  @override
+  String get checkingHint =>
+      'Checking the song… A new song can take up to 15 seconds.';
+
+  @override
+  String newSongsLeft(int left, int limit) {
+    return 'New songs left today: $left of $limit';
+  }
+
+  @override
+  String get playThisSong => 'Play this song';
+
+  @override
+  String get playCountsAtStart => 'A play counts when you press Start.';
+
+  @override
+  String playsLeft(int left, int allowance) {
+    return 'Plays left today: $left of $allowance';
+  }
+
+  @override
+  String playsUsedUp(int allowance, String plan, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.jm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'You used all $allowance plays of your $plan plan today. You can play again at $timeString.';
+  }
+
+  @override
+  String get recentSongs => 'Recently played';
+
+  @override
+  String get recentEmpty => 'Songs you play appear here.';
+
+  @override
+  String get recentError => 'Could not load your recent songs.';
+
+  @override
+  String get recentNotCounted => 'Not counted';
+
+  @override
+  String get statusAbandoned => 'Abandoned';
+
+  @override
+  String get statusExpired => 'Expired';
+
+  @override
+  String get practiceSongs => 'Practice songs';
+
+  @override
+  String get developmentBuild => 'Development build';
+
+  @override
+  String get playVideoNotFound => 'This video does not exist or is private.';
+
+  @override
+  String get playNotEmbeddable =>
+      'The owner of this video does not allow playing it on other sites.';
+
+  @override
+  String get playTooLong =>
+      'This video is longer than 5 minutes. Typeoke plays songs of up to 5 minutes.';
+
+  @override
+  String get playNoSyncedLyrics =>
+      'No time-synced lyrics were found for this song, so it cannot be played.';
+
+  @override
+  String get playNotASong => 'This video does not look like a song.';
+
+  @override
+  String get playSongNotIdentified =>
+      'This song could not be identified. Try again later.';
+
+  @override
+  String get playUnsupportedLanguage =>
+      'This song is not in English or Spanish, or its lyrics use letters Typeoke does not support.';
+
+  @override
+  String playResolveLimit(int limit, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.jm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'You checked $limit new songs today, the daily limit. Songs you already played still work. You can check new songs again at $timeString.';
+  }
+
+  @override
+  String get playResolveLimitNoSummary =>
+      'You reached today\'s limit of new songs. Songs you already played still work.';
+
+  @override
+  String get playUpstreamUnavailable =>
+      'A service Typeoke needs is not answering right now. Try again in a few minutes. This did not use one of your new songs.';
+
+  @override
+  String get apiPlanRequired => 'Your plan does not include this.';
+
+  @override
+  String startCountsPlay(int left, int allowance) {
+    return 'Starting counts one play. Plays left today: $left of $allowance.';
+  }
+
+  @override
+  String get starting => 'Starting…';
+
+  @override
+  String get waitingForLyrics => 'Getting the lyrics… The video waits.';
+
+  @override
+  String get leaveTitle => 'Leave this song?';
+
+  @override
+  String get leaveBody =>
+      'The play still counts toward today, and its score is not saved.';
+
+  @override
+  String get keepPlaying => 'Keep playing';
+
+  @override
+  String get leaveSong => 'Leave song';
+
+  @override
+  String get playStillCounts => 'This play still counts toward today.';
+
+  @override
+  String get songNotResolved =>
+      'This song needs to be checked again. Go back to Play and paste the link again.';
+
+  @override
+  String get playsUsedUpNoDetails =>
+      'You used all your plays for today. Try again later.';
+
+  @override
+  String get playCountedPressStart =>
+      'This play is already counted. Press Start to begin.';
+
+  @override
+  String get savingResult => 'Saving your result…';
+
+  @override
+  String retryingSave(int n) {
+    return 'Could not reach the server. Trying again ($n of 3)…';
+  }
+
+  @override
+  String get resultNotSaved =>
+      'Your result was not saved. The play still counts toward today.';
+
+  @override
+  String get trySavingAgain => 'Try saving again';
+
+  @override
+  String get notSavedLabel => 'Not saved';
+
+  @override
+  String get resultSessionEnded =>
+      'Your result was not saved because the game session ended. The play still counts toward today.';
+
+  @override
+  String get resultAlreadySaved =>
+      'This result was already saved. You can see it in History.';
+
+  @override
+  String get rejectedDamaged =>
+      'This play was not scored: the recording of your typing was damaged.';
+
+  @override
+  String get rejectedTooFast =>
+      'This play was not scored: the typing was faster than a person can type.';
+
+  @override
+  String get rejectedTooShort =>
+      'This play was not scored: the song advanced faster than real time.';
+
+  @override
+  String get rejectedOther => 'This play was not scored.';
+
+  @override
+  String get rejectedStillCounts => 'It still counts as one of today\'s plays.';
+
+  @override
+  String get sessionExpiredTitle => 'Sign in again';
+
+  @override
+  String get signInAgainBody =>
+      'Your sign-in expired. Sign in again to continue.';
+
+  @override
+  String get leaveUnsentTitle => 'Leave without saving?';
+
+  @override
+  String get leaveUnsentBody =>
+      'Your result is not saved yet. If you leave, it is discarded. The play still counts toward today.';
+
+  @override
+  String get stay => 'Stay';
+
+  @override
+  String get lifetimeTotal => 'Lifetime total';
+
+  @override
+  String get historyEmpty =>
+      'No plays yet. Play a song and your scores appear here.';
+
+  @override
+  String get goToPlay => 'Go to Play';
+
+  @override
+  String get historyError => 'Could not load your history.';
+
+  @override
+  String get loadMore => 'Load more';
+
+  @override
+  String get accentsIgnored => 'Accents ignored';
+
+  @override
+  String get accentsCounted => 'Accents counted';
+
+  @override
+  String get caseIgnored => 'Case ignored';
+
+  @override
+  String get caseCounted => 'Case counted';
+
+  @override
+  String get jumped => 'Jumped';
+
+  @override
+  String statusNotCounted(String reason) {
+    return 'Not counted: $reason';
+  }
+
+  @override
+  String get reasonDamaged => 'the recording of your typing was damaged.';
+
+  @override
+  String get reasonTooFast => 'the typing was faster than a person can type.';
+
+  @override
+  String get reasonTooShort => 'the song advanced faster than real time.';
 }

@@ -11,3 +11,9 @@ library;
 /// the define is absent. Development builds offer the recording export, the
 /// practice songs and the simulated server.
 const bool developmentBuild = bool.fromEnvironment('TYPEOKE_DEV');
+
+/// Guards the texts that only development features show. False only in a release
+/// build without the define, so dart2js drops those texts from it. True in debug
+/// builds, where tests reach the features through their constructor parameters.
+const bool developmentTexts =
+    developmentBuild || !bool.fromEnvironment('dart.vm.product');

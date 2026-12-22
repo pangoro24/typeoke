@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:typeoke_frontend/ui/play_screen.dart';
 import 'package:typeoke_frontend/app/app_session.dart';
 import 'package:typeoke_frontend/dev/simulated_scenarios.dart';
 import 'package:typeoke_frontend/dev/simulated_server.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/ui/new_password_screen.dart';
 import 'package:typeoke_frontend/ui/reset_password_screen.dart';
-import 'package:typeoke_frontend/ui/screen_stubs.dart';
 import 'package:typeoke_frontend/ui/sign_in_screen.dart';
 
 import '../auth/auth_support.dart';
@@ -25,7 +25,7 @@ const String _policy =
 final Finder _signIn = find.byKey(SignInScreen.screenKey);
 final Finder _newPassword = find.byKey(NewPasswordScreen.screenKey);
 final Finder _reset = find.byKey(ResetPasswordScreen.screenKey);
-final Finder _play = find.byKey(StubKeys.play);
+final Finder _play = find.byKey(PlayScreen.screenKey);
 final Finder _mainButton = find.byType(FilledButton);
 
 Future<void> _signInWith(

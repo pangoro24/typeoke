@@ -20,6 +20,7 @@ import 'package:http/http.dart' as http;
 
 import '../auth/auth_controller.dart';
 import '../fixtures/fixture_loader.dart';
+import '../play/url_allow_list.dart';
 import '../scoring/models.dart';
 import 'simulated_scenarios.dart';
 
@@ -47,7 +48,6 @@ const Map<String, int> _refusalStatus = {
   'RESOLVE_LIMIT': 429,
 };
 
-final RegExp _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
 final RegExp _sessionIdPattern = RegExp(r'^[A-Za-z0-9-]{1,64}$');
 
 class _Reply {
@@ -318,21 +318,6 @@ class SimulatedServer extends http.BaseClient {
     return _error('VALIDATION_ERROR', 400);
   }
 
-  String? _videoIdOfLink(Object? link) {
-    final uri = link is String ? Uri.tryParse(link.trim()) : null;
-    if (uri == null || uri.scheme != 'https') return null;
-    final host = uri.host.toLowerCase();
-    final String? id;
-    if (host == 'youtu.be') {
-      id = uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
-    } else if (host == 'www.youtube.com' || host == 'youtube.com') {
-      id = uri.path == '/watch' ? uri.queryParameters['v'] : null;
-    } else {
-      id = null;
-    }
-    return id != null && _videoIdPattern.hasMatch(id) ? id : null;
-  }
-
   int? _songIndex(String id) {
     for (var i = 0; i < _songs.length; i++) {
       if (id == simulatedSongId(i)) return i;
@@ -343,7 +328,8 @@ class SimulatedServer extends http.BaseClient {
   }
 
   _Reply _resolve(Map<String, Object?> body) {
-    final id = _videoIdOfLink(body['url']);
+    final link = body['url'];
+    final id = link is String ? parseVideoId(link) : null;
     if (id == null) return _error('INVALID_URL', 400);
     for (final entry in simulatedRefusalLinks.entries) {
       if (entry.key != 'INVALID_URL' && entry.value.endsWith('/$id')) {

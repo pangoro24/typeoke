@@ -344,7 +344,7 @@ void main() {
 
       await tester.tap(find.text('Back to songs'));
       await tester.pumpAndSettle();
-      expect(find.text('Choose a song to play.'), findsOneWidget);
+      expect(find.text('Practice songs'), findsOneWidget);
       expect(titles.last, 'Play - Typeoke');
     });
 
@@ -370,7 +370,7 @@ void main() {
 
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
-      expect(find.text('Choose a song to play.'), findsOneWidget);
+      expect(find.text('Practice songs'), findsOneWidget);
       expect(rig.player.disposed, isTrue);
     });
 
@@ -395,7 +395,7 @@ void main() {
       await rig.run(tester, 11000);
       await tester.tap(find.text('Back to songs'));
       await tester.pumpAndSettle();
-      expect(find.text('Choose a song to play.'), findsOneWidget);
+      expect(find.text('Practice songs'), findsOneWidget);
       expect(rig.player.disposed, isTrue);
     });
   });

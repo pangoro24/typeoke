@@ -408,7 +408,7 @@ class _CurrentWord extends StatelessWidget {
               children: [
                 Icon(Icons.lock, size: 16, color: foreground),
                 const SizedBox(width: AppSpacing.xs),
-                word,
+                Flexible(child: word),
               ],
             )
           else

@@ -21,7 +21,7 @@ abstract final class AppSpacing {
   static const double lg = 24;
   static const double xl = 32;
 
-  /// Maximum width of the song list.
+  /// Maximum width of the lists and forms of the signed-in screens.
   static const double listMaxWidth = 840;
 }
 

@@ -6,6 +6,8 @@
 /// address or credential.
 library;
 
+import '../fixtures/fixture_loader.dart';
+
 /// What the simulated server answers with. The Simulated server chip of the
 /// app bar lists these (task 7.5); a scenario change resets the server's
 /// counters.
@@ -89,6 +91,15 @@ const Map<String, String> simulatedRefusalLinks = {
 /// The video id of the nth simulated song (one per fixture, in file order).
 String simulatedSongId(int index) =>
     'SimSong${(index + 1).toString().padLeft(4, '0')}';
+
+/// The video the player loads for [id]: a simulated song id is not a YouTube
+/// video, so it plays the one of its fixture in [songs]. Any other id is kept.
+String playableVideoId(String id, List<Song> songs) {
+  for (var i = 0; i < songs.length; i++) {
+    if (id == simulatedSongId(i)) return songs[i].videoId;
+  }
+  return id;
+}
 
 /// A link to the nth simulated song.
 String simulatedSongLink(int index) =>

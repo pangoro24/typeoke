@@ -168,6 +168,24 @@ flutter test --platform chrome test/scoring
 flutter build web --release --csp --no-web-resources-cdn
 ```
 
+A release build is publishable only after this command, run from the repository root
+(the CI runs it, and a deployment must run it too). It removes the practice songs, their
+asset manifest entries and the source maps that `flutter build web` always copies, then
+fails on anything development-only, on 12-digit numbers and on e-mail addresses:
+
+```
+python3 scripts/check_release_output.py --strip src/frontend/build/web
+```
+
+It does not strip a development build; without `--strip` it only checks.
+
+A deployment must then also scan what it is about to publish for secrets, as the CI does
+with gitleaks 8.30.1:
+
+```
+gitleaks dir --redact --no-banner --exit-code 1 src/frontend/build/web
+```
+
 The flags of the build are the ones recorded in ADR 0001. The CI runs the same
 commands in `.github/workflows/ci.yml` (jobs `python`, `flutter`, `parity` and `security`, Ubuntu 24.04). The `parity` job
 downloads the vector reports and the plays exported by the game tests, and runs, from the

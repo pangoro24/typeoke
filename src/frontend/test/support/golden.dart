@@ -22,7 +22,8 @@ Future<void> loadAppFonts() async {
 
 /// Pumps [app] at [size] (logical pixels), runs [prepare] (to move the screen
 /// into the state to capture) and compares it with
-/// `test/goldens/images/<name>_<theme>.png`.
+/// `test/goldens/images/<name>_<theme>.png`. [settle] is false for a state with
+/// an animation that never ends; [prepare] then pumps its own frames.
 Future<void> expectScreenGolden(
   WidgetTester tester, {
   required String name,
@@ -31,6 +32,7 @@ Future<void> expectScreenGolden(
   required Brightness brightness,
   Future<void> Function(WidgetTester tester)? prepare,
   double textScale = 1,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -43,7 +45,7 @@ Future<void> expectScreenGolden(
   await tester.pumpWidget(app);
   await tester.pumpAndSettle();
   await prepare?.call(tester);
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 
   await expectLater(
     find.byType(MaterialApp),

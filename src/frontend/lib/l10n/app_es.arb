@@ -1,8 +1,6 @@
 {
   "@@locale": "es",
   "appTitle": "Typeoke",
-  "songListTitle": "Canciones",
-  "songListIntro": "Elige una canción para jugar.",
   "languageLabel": "Idioma",
   "languageEnglish": "English",
   "languageSpanish": "Español",
@@ -395,5 +393,128 @@
   "apiServerError": "Algo falló en el servidor. Inténtalo de nuevo en unos minutos.",
   "voucherFieldLabel": "Código",
   "deleteWaitNote": "Si cierras este diálogo, quizá no puedas iniciar sesión de nuevo durante hasta una hora mientras termina la eliminación. Pulsa Intentar de nuevo aquí para terminarla ahora.",
-  "accountBeingDeletedBanner": "Tu cuenta se está eliminando. Inténtalo más tarde."
+  "accountBeingDeletedBanner": "Tu cuenta se está eliminando. Inténtalo más tarde.",
+  "linkLabel": "Enlace de YouTube",
+  "linkHelper": "Pega un enlace como https://youtu.be/… o https://www.youtube.com/watch?v=…",
+  "checkSong": "Revisar canción",
+  "checking": "Revisando…",
+  "checkingHint": "Revisando la canción… Una canción nueva puede tardar hasta 15 segundos.",
+  "newSongsLeft": "Canciones nuevas restantes hoy: {left} de {limit}",
+  "@newSongsLeft": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "playThisSong": "Jugar esta canción",
+  "playCountsAtStart": "Una partida cuenta cuando pulsas Empezar.",
+  "playsLeft": "Partidas restantes hoy: {left} de {allowance}",
+  "@playsLeft": {
+    "placeholders": {
+      "left": {
+        "type": "int"
+      },
+      "allowance": {
+        "type": "int"
+      }
+    }
+  },
+  "playsUsedUp": "Usaste las {allowance} partidas de tu plan {plan} de hoy. Puedes jugar de nuevo a las {time}.",
+  "@playsUsedUp": {
+    "placeholders": {
+      "allowance": {
+        "type": "int"
+      },
+      "plan": {
+        "type": "String"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "recentSongs": "Jugadas recientemente",
+  "recentEmpty": "Aquí aparecen las canciones que juegues.",
+  "recentError": "No se pudieron cargar tus canciones recientes.",
+  "recentNotCounted": "No contada",
+  "statusAbandoned": "Abandonada",
+  "statusExpired": "Expirada",
+  "practiceSongs": "Canciones de práctica",
+  "developmentBuild": "Versión de desarrollo",
+  "playVideoNotFound": "Este video no existe o es privado.",
+  "playNotEmbeddable": "El dueño de este video no permite reproducirlo en otros sitios.",
+  "playTooLong": "Este video dura más de 5 minutos. Typeoke solo admite canciones de hasta 5 minutos.",
+  "playNoSyncedLyrics": "No se encontró letra sincronizada para esta canción, así que no se puede jugar.",
+  "playNotASong": "Este video no parece una canción.",
+  "playSongNotIdentified": "No se pudo identificar esta canción. Inténtalo de nuevo más tarde.",
+  "playUnsupportedLanguage": "Esta canción no está en inglés ni en español, o su letra usa letras que Typeoke no admite.",
+  "playResolveLimit": "Ya revisaste {limit} canciones nuevas hoy, el límite diario. Las canciones que ya jugaste siguen funcionando. Puedes revisar canciones nuevas otra vez a las {time}.",
+  "@playResolveLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      },
+      "time": {
+        "type": "DateTime",
+        "format": "jm"
+      }
+    }
+  },
+  "playResolveLimitNoSummary": "Llegaste al límite de canciones nuevas de hoy. Las canciones que ya jugaste siguen funcionando.",
+  "playUpstreamUnavailable": "Un servicio que Typeoke necesita no responde en este momento. Inténtalo de nuevo en unos minutos. Esto no usó ninguna de tus canciones nuevas.",
+  "apiPlanRequired": "Tu plan no incluye esto.",
+  "startCountsPlay": "Empezar cuenta una partida. Partidas restantes hoy: {left} de {allowance}.",
+  "starting": "Empezando…",
+  "waitingForLyrics": "Obteniendo la letra… El video espera.",
+  "leaveTitle": "¿Salir de esta canción?",
+  "leaveBody": "La partida sigue contando para hoy y su puntaje no se guarda.",
+  "keepPlaying": "Seguir jugando",
+  "leaveSong": "Salir de la canción",
+  "playStillCounts": "Esta partida sigue contando para hoy.",
+  "songNotResolved": "Hay que revisar esta canción otra vez. Vuelve a Jugar y pega el enlace de nuevo.",
+  "playsUsedUpNoDetails": "Usaste todas tus partidas de hoy. Inténtalo más tarde.",
+  "playCountedPressStart": "Esta partida ya cuenta. Pulsa Empezar para comenzar.",
+  "savingResult": "Guardando tu resultado…",
+  "retryingSave": "No se pudo conectar con el servidor. Intentando de nuevo ({n} de 3)…",
+  "@retryingSave": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "resultNotSaved": "Tu resultado no se guardó. La partida sigue contando para hoy.",
+  "trySavingAgain": "Intentar guardar de nuevo",
+  "notSavedLabel": "No guardado",
+  "resultSessionEnded": "Tu resultado no se guardó porque la sesión de juego terminó. La partida sigue contando para hoy.",
+  "resultAlreadySaved": "Este resultado ya se guardó. Puedes verlo en el Historial.",
+  "rejectedDamaged": "Esta partida no se puntuó: la grabación de lo que escribiste estaba dañada.",
+  "rejectedTooFast": "Esta partida no se puntuó: se escribió más rápido de lo que una persona puede.",
+  "rejectedTooShort": "Esta partida no se puntuó: la canción avanzó más rápido que el tiempo real.",
+  "rejectedOther": "Esta partida no se puntuó.",
+  "rejectedStillCounts": "Igual cuenta como una de las partidas de hoy.",
+  "sessionExpiredTitle": "Inicia sesión de nuevo",
+  "signInAgainBody": "Tu sesión expiró. Inicia sesión de nuevo para continuar.",
+  "leaveUnsentTitle": "¿Salir sin guardar?",
+  "leaveUnsentBody": "Tu resultado aún no se ha guardado. Si sales, se descarta. La partida sigue contando para hoy.",
+  "stay": "Quedarme",
+  "lifetimeTotal": "Total histórico",
+  "historyEmpty": "Aún no hay partidas. Juega una canción y aquí aparecerán tus puntajes.",
+  "goToPlay": "Ir a Jugar",
+  "historyError": "No se pudo cargar tu historial.",
+  "loadMore": "Cargar más",
+  "accentsIgnored": "Acentos ignorados",
+  "accentsCounted": "Acentos contados",
+  "caseIgnored": "Mayúsculas ignoradas",
+  "caseCounted": "Mayúsculas contadas",
+  "jumped": "Saltada",
+  "statusNotCounted": "No contada: {reason}",
+  "reasonDamaged": "la grabación de lo que escribiste estaba dañada.",
+  "reasonTooFast": "se escribió más rápido de lo que una persona puede.",
+  "reasonTooShort": "la canción avanzó más rápido que el tiempo real."
 }

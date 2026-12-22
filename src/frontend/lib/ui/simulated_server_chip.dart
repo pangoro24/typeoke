@@ -21,12 +21,31 @@ class SimulatedServerChip extends StatefulWidget {
 }
 
 class _SimulatedServerChipState extends State<SimulatedServerChip> {
+  /// The room under the chip when the menu was opened; the menu scrolls in it.
+  double _menuHeight = double.infinity;
+
+  void _toggle(BuildContext chip, MenuController controller) {
+    if (controller.isOpen) {
+      controller.close();
+      return;
+    }
+    final box = chip.findRenderObject()! as RenderBox;
+    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    setState(() {
+      _menuHeight = MediaQuery.sizeOf(context).height - bottom - AppSpacing.md;
+    });
+    controller.open();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final selected = widget.server.scenario;
     return MenuAnchor(
+      style: MenuStyle(
+        maximumSize: WidgetStatePropertyAll(Size(double.infinity, _menuHeight)),
+      ),
       menuChildren: [
         for (final scenario in SimulatedScenario.values)
           MenuItemButton(
@@ -45,8 +64,7 @@ class _SimulatedServerChipState extends State<SimulatedServerChip> {
           labelStyle: TextStyle(color: colors.onTertiaryContainer),
           backgroundColor: colors.tertiaryContainer,
           side: BorderSide.none,
-          onPressed: () =>
-              controller.isOpen ? controller.close() : controller.open(),
+          onPressed: () => _toggle(context, controller),
         ),
       ),
     );

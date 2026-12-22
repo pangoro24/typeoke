@@ -267,7 +267,7 @@ void main() {
       await tester.pump();
 
       final focused = FocusManager.instance.primaryFocus;
-      expect(focused?.debugLabel, 'play-again');
+      expect(focused?.debugLabel, 'result-action');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(find.byKey(resultsSummaryKey), findsNothing);

@@ -4,12 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:typeoke_frontend/ui/play_screen.dart';
 import 'package:typeoke_frontend/app/app_session.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/ui/account_screen.dart';
 import 'package:typeoke_frontend/ui/delete_account_dialog.dart';
 import 'package:typeoke_frontend/ui/device_notice.dart';
-import 'package:typeoke_frontend/ui/screen_stubs.dart';
 import 'package:typeoke_frontend/ui/sign_in_screen.dart';
 import 'package:typeoke_frontend/ui/switch_plan_dialog.dart';
 
@@ -213,10 +213,11 @@ void main() {
       rig.account = () => jsonReply(accountBody(used: 2));
       await tester.tap(find.text('Play').last);
       await tester.pumpAndSettle();
-      expect(find.byKey(StubKeys.play), findsOneWidget);
+      expect(find.byKey(PlayScreen.screenKey), findsOneWidget);
       await tester.tap(find.text('Account').last);
       await tester.pumpAndSettle();
-      expect(rig.callsTo('GET', '/v1/me'), hasLength(2));
+      // Account, Play (which shows the new songs left) and Account again.
+      expect(rig.callsTo('GET', '/v1/me'), hasLength(3));
       expect(find.text(_plays(2, 3, 1)), findsOneWidget);
     });
 
@@ -743,9 +744,8 @@ void main() {
         await tester.pumpAndSettle();
         rig.env.refuseRefresh = true;
         rig.env.clock.advance(const Duration(minutes: 10));
+        // Play asks for its data first, so the refusal reaches it.
         await tester.tap(find.text('Play').last);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Account').last);
         await tester.pumpAndSettle();
         expect(find.byKey(SignInScreen.screenKey), findsOneWidget);
         expect(

@@ -4,9 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../app/build_flags.dart';
+import '../api/api_errors.dart';
+import '../game/finish_submitter.dart';
 import '../game/results_breakdown.dart';
 import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
+import 'api_error_text.dart';
 import 'theme.dart';
 import 'tier_popup.dart';
 
@@ -18,6 +22,9 @@ const Key resultsBreakdownKey = ValueKey<String>('results-breakdown');
 
 /// Key of the "Play again" button.
 const Key playAgainKey = ValueKey<String>('play-again');
+
+/// Key of the "Try saving again" button.
+const Key trySavingAgainKey = ValueKey<String>('try-saving-again');
 
 /// Key of the "Export recording" button (development build only).
 const Key exportRecordingKey = ValueKey<String>('export-recording');
@@ -32,32 +39,27 @@ String _percent(double fraction, String locale) => (NumberFormat.percentPattern(
   locale,
 )..minimumFractionDigits = 1).format(fraction);
 
-/// The summary of a finished play (requirements 15.1, 15.2, 15.4, 8.1, 18.5):
-/// score, rank, accuracy, hit rate, best combo, the two options the play used
-/// and, for a play that jumped, that it is not eligible for leaderboards. It
-/// sits in the place of the side panel, never over the player.
-///
-/// [result] is the replay of the recorded play, so [PlayResult.settings] are
-/// the options the play used (18.3), whatever the options are now.
-/// [onExport] is null in a release build, which removes the export button.
-class ResultsSummary extends StatelessWidget {
-  const ResultsSummary({
-    required this.result,
-    required this.playAgainFocus,
+/// The actions under the results.
+class ResultActions {
+  const ResultActions({
+    required this.mainFocus,
     required this.reduceMotion,
-    required this.onPlayAgain,
     required this.onBack,
+    this.onPlayAgain,
+    this.playAgainHelp,
     this.onExport,
     this.exported = false,
-    super.key,
   });
 
-  final PlayResult result;
-
-  /// Takes the focus when the results appear (ui-brief: initial focus).
-  final FocusNode playAgainFocus;
+  /// Goes to the main action (ui-brief: initial focus).
+  final FocusNode mainFocus;
   final bool reduceMotion;
-  final VoidCallback onPlayAgain;
+
+  /// Null when no play is left: the button is shown disabled.
+  final VoidCallback? onPlayAgain;
+
+  /// Under the buttons: what playing again counts, or why it cannot be done.
+  final String? playAgainHelp;
   final VoidCallback onBack;
 
   /// Saves the recording; null when the export is not offered.
@@ -65,13 +67,250 @@ class ResultsSummary extends StatelessWidget {
 
   /// True after a recording was saved: shows the confirmation.
   final bool exported;
+}
+
+/// The results of a game with a server session while there is no server result
+/// to show (requirements 16.3 to 16.5, 14.6). The live [local] result appears
+/// only when it was not saved, and under that label.
+class ResultStatusPanel extends StatelessWidget {
+  const ResultStatusPanel({
+    required this.status,
+    required this.retryNumber,
+    required this.rejection,
+    required this.local,
+    required this.actions,
+    required this.onTryAgain,
+    super.key,
+  });
+
+  final FinishStatus status;
+  final int retryNumber;
+  final PlayRejectedReason? rejection;
+  final PlayResult local;
+  final ResultActions actions;
+  final VoidCallback onTryAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final integer = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    );
+    final busy =
+        status == FinishStatus.saving || status == FinishStatus.retrying;
+    final waiting = busy || status == FinishStatus.signInNeeded;
+    final notSaved = status == FinishStatus.notSaved;
+    // "Sign in again" says why it waits; the panel does not repeat it.
+    final message = switch (status) {
+      FinishStatus.saving => l10n.savingResult,
+      FinishStatus.retrying => l10n.retryingSave(retryNumber),
+      FinishStatus.signInNeeded => null,
+      FinishStatus.rejected => rejectionText(l10n, rejection),
+      FinishStatus.alreadySaved => l10n.resultAlreadySaved,
+      FinishStatus.sessionEnded => l10n.resultSessionEnded,
+      // The server result is shown by [ResultsSummary].
+      FinishStatus.saved || FinishStatus.notSaved => l10n.resultNotSaved,
+    };
+    return Column(
+      key: resultsSummaryKey,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _ResultsTitle(),
+        const SizedBox(height: AppSpacing.md),
+        if (message != null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!busy) ...[
+                Icon(Icons.error_outline, color: theme.colorScheme.error),
+                const SizedBox(width: AppSpacing.sm),
+              ] else if (!actions.reduceMotion) ...[
+                const SizedBox.square(
+                  dimension: AppSpacing.md,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(message),
+                ),
+              ),
+            ],
+          ),
+        if (status == FinishStatus.rejected) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(l10n.rejectedStillCounts),
+        ],
+        if (notSaved) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(l10n.notSavedLabel, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _Figure(
+                  label: l10n.resultsScore,
+                  value: integer.format(local.score),
+                  big: true,
+                ),
+              ),
+              Expanded(
+                child: _Figure(
+                  label: l10n.resultsRank,
+                  value: local.rank.wire,
+                  big: true,
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        _Actions(
+          actions: actions,
+          playAgain: !waiting && !notSaved,
+          onTryAgain: notSaved ? onTryAgain : null,
+        ),
+      ],
+    );
+  }
+}
+
+class _ResultsTitle extends StatelessWidget {
+  const _ResultsTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      child: Text(
+        AppLocalizations.of(context).resultsTitle,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  const _Actions({
+    required this.actions,
+    this.playAgain = true,
+    this.onTryAgain,
+  });
+
+  final ResultActions actions;
+  final bool playAgain;
+
+  /// Set when "Try saving again" is the main action.
+  final VoidCallback? onTryAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final splash = actions.reduceMotion ? NoSplash.splashFactory : null;
+    final filled = FilledButton.styleFrom(splashFactory: splash);
+    final outlined = OutlinedButton.styleFrom(splashFactory: splash);
+    final help = actions.playAgainHelp;
+    // With no play left the way back takes the focus of the disabled button.
+    final backIsMain = playAgain && actions.onPlayAgain == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            if (onTryAgain != null)
+              FocusRing(
+                child: FilledButton.icon(
+                  key: trySavingAgainKey,
+                  focusNode: actions.mainFocus,
+                  style: filled,
+                  onPressed: onTryAgain,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(l10n.trySavingAgain),
+                ),
+              ),
+            if (playAgain)
+              FocusRing(
+                child: FilledButton.icon(
+                  key: playAgainKey,
+                  focusNode: backIsMain ? null : actions.mainFocus,
+                  style: filled,
+                  onPressed: actions.onPlayAgain,
+                  icon: const Icon(Icons.replay),
+                  label: Text(l10n.playAgain),
+                ),
+              ),
+            FocusRing(
+              child: OutlinedButton.icon(
+                focusNode: backIsMain ? actions.mainFocus : null,
+                style: outlined,
+                onPressed: actions.onBack,
+                icon: const Icon(Icons.arrow_back),
+                label: Text(l10n.backToSongs),
+              ),
+            ),
+            if (developmentTexts && actions.onExport != null)
+              FocusRing(
+                child: OutlinedButton.icon(
+                  key: exportRecordingKey,
+                  style: outlined,
+                  onPressed: actions.onExport,
+                  icon: const Icon(Icons.download),
+                  label: Text(l10n.exportRecording),
+                ),
+              ),
+          ],
+        ),
+        if (playAgain && help != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              help,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        if (developmentTexts && actions.exported)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Semantics(liveRegion: true, child: Text(l10n.exportDone)),
+          ),
+      ],
+    );
+  }
+}
+
+/// The summary of a finished play (requirements 15.1, 15.2, 15.4, 8.1, 18.5):
+/// score, rank, accuracy, hit rate, best combo, the two options the play used
+/// and, for a play that jumped, that it is not eligible for leaderboards. It
+/// sits in the place of the side panel, never over the player.
+///
+/// [result] is the replay of the recorded play (the server's one in a game with
+/// a server session), so [PlayResult.settings] are the options the play used
+/// (18.3), whatever the options are now.
+class ResultsSummary extends StatelessWidget {
+  const ResultsSummary({
+    required this.result,
+    required this.actions,
+    super.key,
+  });
+
+  final PlayResult result;
+  final ResultActions actions;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toString();
-    final splash = reduceMotion ? NoSplash.splashFactory : null;
     final integer = NumberFormat.decimalPattern(locale);
     final settings = result.settings;
     String state(bool on) => on ? l10n.optionOn : l10n.optionOff;
@@ -79,10 +318,7 @@ class ResultsSummary extends StatelessWidget {
       key: resultsSummaryKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          header: true,
-          child: Text(l10n.resultsTitle, style: theme.textTheme.titleLarge),
-        ),
+        const _ResultsTitle(),
         const SizedBox(height: AppSpacing.sm),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,45 +390,7 @@ class ResultsSummary extends StatelessWidget {
           _SeekedStatement(text: l10n.resultsSeeked),
         ],
         const SizedBox(height: AppSpacing.md),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            FocusRing(
-              child: FilledButton.icon(
-                key: playAgainKey,
-                focusNode: playAgainFocus,
-                style: FilledButton.styleFrom(splashFactory: splash),
-                onPressed: onPlayAgain,
-                icon: const Icon(Icons.replay),
-                label: Text(l10n.playAgain),
-              ),
-            ),
-            FocusRing(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(splashFactory: splash),
-                onPressed: onBack,
-                icon: const Icon(Icons.arrow_back),
-                label: Text(l10n.backToSongs),
-              ),
-            ),
-            if (onExport != null)
-              FocusRing(
-                child: OutlinedButton.icon(
-                  key: exportRecordingKey,
-                  style: OutlinedButton.styleFrom(splashFactory: splash),
-                  onPressed: onExport,
-                  icon: const Icon(Icons.download),
-                  label: Text(l10n.exportRecording),
-                ),
-              ),
-          ],
-        ),
-        if (exported)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Semantics(liveRegion: true, child: Text(l10n.exportDone)),
-          ),
+        _Actions(actions: actions),
       ],
     );
   }
