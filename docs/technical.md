@@ -148,18 +148,22 @@ Checks outside the alarms:
 
 ### Creating the three SecureStrings
 
-The three parameters are created by the owner out of band, never by the template: `/typeoke/<env>/youtube/api-key`, `/typeoke/<env>/lrclib/api-key` and `/typeoke/<env>/voucher/hash-key`. They are standard-tier, encrypted with the project key, so create them after the stack exists (the key must exist) with the owner role. Put each value in a temporary file outside the repository and pass it with `file://`, so the value never reaches the shell history or the process list:
+The three parameters are never created by the template: `/typeoke/<env>/youtube/api-key`, `/typeoke/<env>/lrclib/api-key` and `/typeoke/<env>/voucher/hash-key`. They are standard-tier and encrypted with the project key.
+
+**YouTube key (`dev`).** It comes from the secret `YOUTUBE_API_KEY` of the GitHub environment `dev`: after `sam deploy`, `deploy-backend` writes it to the parameter and sets the five tags. An empty or `REPLACE_ME` secret writes nothing and leaves a notice; a value with spaces or line breaks fails the job. Every deployment writes a new parameter version, also when the value is the same (Parameter Store keeps the last 100). To rotate the key, update the secret, then rerun the latest `develop` deployment or merge a change; the function picks up the new value within 5 minutes.
+
+**LRCLIB key and voucher hash key.** The owner creates them out of band, after the stack exists (the key must exist), with the owner role. Put each value in a temporary file outside the repository and pass it with `file://`, so the value never reaches the shell history or the process list:
 
 ```bash
-aws ssm put-parameter --name /typeoke/<env>/youtube/api-key --type SecureString \
+aws ssm put-parameter --name /typeoke/<env>/lrclib/api-key --type SecureString \
   --key-id alias/kms-useast2-typeoke-data-<env> --value file://<path-to-temp-file> --region us-east-2
 ```
 
-Repeat for the other two names. Add `--overwrite` to replace an existing value (also needed after a key change). Write the file without a trailing newline (for example `printf %s "$VALUE" > <path-to-temp-file>`), or the newline becomes part of the secret. Delete the temporary file afterwards. The hash key is random and at least 32 bytes; it is generated locally and never printed. Changing it makes every unredeemed voucher unknown.
+Repeat for the voucher hash key. Add `--overwrite` to replace an existing value (also needed after a key change). Write the file without a trailing newline (for example `printf %s "$VALUE" > <path-to-temp-file>`), or the newline becomes part of the secret. Delete the temporary file afterwards. The hash key is random and at least 32 bytes; it is generated locally and never printed. Changing it makes every unredeemed voucher unknown.
 
 ### Dev teardown and re-creation
 
-Deleting the dev stack (`StatefulRetainPolicy` `Delete`) removes the table and schedules the key for deletion after the 7-day window. The three SecureStrings were created out of band, so they stay and become unreadable once the key is gone. After the stack is created again (a new key behind the same alias name), either put the three values again with the command above and `--overwrite`, or delete the three parameters. A new dev hash key invalidates every unredeemed dev voucher; issue new ones. Within the 7 days the deletion can still be cancelled (`kms:CancelKeyDeletion` by the deploy role, then `kms:EnableKey`, because the key stays `Disabled` after the cancel). In practice the stack that owned the alias is gone, so cancel only for a key someone needs back. Prod keeps the table and the key (`Retain`, 30-day window): do not delete the prod stack without a separate decision.
+Deleting the dev stack (`StatefulRetainPolicy` `Delete`) removes the table and schedules the key for deletion after the 7-day window. The three SecureStrings are not part of the stack, so they stay and become unreadable once the key is gone. After the stack is created again (a new key behind the same alias name), the deployment overwrites the YouTube key from the secret; put the other two values again with the command above and `--overwrite`, or delete those parameters. With the secret not set, delete the old YouTube parameter too. A new dev hash key invalidates every unredeemed dev voucher; issue new ones. Within the 7 days the deletion can still be cancelled (`kms:CancelKeyDeletion` by the deploy role, then `kms:EnableKey`, because the key stays `Disabled` after the cancel). In practice the stack that owned the alias is gone, so cancel only for a key someone needs back. Prod keeps the table and the key (`Retain`, 30-day window): do not delete the prod stack without a separate decision.
 
 ### First create fails with "invalid principal"
 

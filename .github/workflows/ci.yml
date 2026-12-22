@@ -274,6 +274,34 @@ jobs:
             echo "web_url=$web_url"
           } >>"$GITHUB_OUTPUT"
 
+      # CloudFormation cannot create a SecureString. The key is written on every deployment:
+      # comparing it first would need kms:Decrypt for the deploy role.
+      - name: Store the YouTube API key
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          exec 2> >(sed -E "$REDACT" >&2)
+          if [[ -z "$YOUTUBE_API_KEY" || "$YOUTUBE_API_KEY" == "REPLACE_ME" ]]; then
+            echo "::notice::The secret YOUTUBE_API_KEY is not set: new songs cannot be resolved until it is"
+            exit 0
+          fi
+          if [[ "$YOUTUBE_API_KEY" =~ [[:space:]] ]]; then
+            echo "::error::The secret YOUTUBE_API_KEY has spaces or line breaks; save it again without them"
+            exit 1
+          fi
+          name=/typeoke/dev/youtube/api-key
+          umask 077
+          file="$(mktemp "$RUNNER_TEMP/youtube-key.XXXXXX")"
+          trap 'rm -f "$file"' EXIT
+          printf '%s' "$YOUTUBE_API_KEY" >"$file"
+          aws ssm put-parameter --name "$name" --type SecureString --tier Standard --overwrite \
+            --key-id alias/kms-useast2-typeoke-data-dev --value "file://$file" >/dev/null
+          # put-parameter refuses --tags together with --overwrite.
+          aws ssm add-tags-to-resource --resource-type Parameter --resource-id "$name" --tags \
+            Key=team-owner,Value=nube-segura Key=project-name,Value=typeoke \
+            Key=app-name,Value=typeoke Key=repo-name,Value=typeoke Key=env-type,Value=dev
+          echo "The YouTube API key is stored"
+
       # Calls no function: the gateway refuses the request before it.
       - name: Smoke test
         env:
