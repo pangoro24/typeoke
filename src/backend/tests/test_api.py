@@ -128,7 +128,7 @@ def test_success_response_is_json() -> None:
 
 def test_unexpected_exception_answers_internal_error_without_its_text() -> None:
     def failing(_request: api.Request, _settings: settings.CommonSettings) -> api.Reply:
-        raise RuntimeError("arn:aws:dynamodb:us-east-1:ACCOUNT-FAKE:table/secret AccessDenied")
+        raise RuntimeError("arn:aws:dynamodb:us-east-2:ACCOUNT-FAKE:table/secret AccessDenied")
 
     result = api.handle(make_event(), failing, lambda: SETTINGS, tombstone_check=None)
     assert result["statusCode"] == 500

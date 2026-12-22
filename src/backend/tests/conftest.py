@@ -32,7 +32,7 @@ os.environ.update(
         "AWS_SHARED_CREDENTIALS_FILE": os.devnull,
         "AWS_ACCESS_KEY_ID": "testing",
         "AWS_SECRET_ACCESS_KEY": "testing",
-        "AWS_DEFAULT_REGION": "us-east-1",
+        "AWS_DEFAULT_REGION": "us-east-2",
         "AWS_EC2_METADATA_DISABLED": "true",
     }
 )
@@ -72,7 +72,7 @@ def moto_client_fixture() -> Iterator[Any]:
 
     properties = template_table_properties()
     with mock_aws():
-        client = boto3.client("dynamodb", region_name="us-east-1")
+        client = boto3.client("dynamodb", region_name="us-east-2")
         client.create_table(
             TableName=TEST_TABLE_NAME,
             AttributeDefinitions=properties["AttributeDefinitions"],
@@ -131,7 +131,7 @@ URL = f"https://www.youtube.com/watch?v={VIDEO_ID}"
 YOUTUBE_KEY = "fake-youtube-key-0123"
 LRCLIB_KEY = "fake-lrclib-key-4567"
 USER_AGENT = "typeoke-test/1"
-MODEL_ID = "arn:aws:bedrock:us-east-1:fake-account:application-inference-profile/fake"
+MODEL_ID = "arn:aws:bedrock:us-east-2:fake-account:application-inference-profile/fake"
 TITLE = "Fake Title"
 GOOD = {"artist": "Fake Artist", "track": "Fake Track", "language": "en", "isSong": True}
 USAGE = {"inputTokens": 120, "outputTokens": 30, "totalTokens": 150}

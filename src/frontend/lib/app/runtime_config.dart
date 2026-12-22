@@ -17,7 +17,7 @@ const String _regionDefine = String.fromEnvironment(
 );
 
 /// The only Region the app talks to.
-const String requiredRegion = 'us-east-1';
+const String requiredRegion = 'us-east-2';
 
 /// What the app does with the configuration it was built with.
 sealed class RuntimeConfig {

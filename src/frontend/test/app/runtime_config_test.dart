@@ -8,7 +8,7 @@ RuntimeConfig _resolve({
   required bool development,
   String url = _url,
   String client = _client,
-  String region = 'us-east-1',
+  String region = 'us-east-2',
 }) => RuntimeConfig.resolve(
   development: development,
   apiBaseUrl: url,
@@ -26,7 +26,7 @@ void main() {
         final config = _resolve(development: development) as ServerConfig;
         expect(config.apiBaseUrl, 'https://api.example.test');
         expect(config.cognitoClientId, _client);
-        expect(config.region, 'us-east-1');
+        expect(config.region, 'us-east-2');
       });
     }
   });
@@ -85,7 +85,7 @@ void main() {
       );
       expect(_problems(config), [
         'TYPEOKE_CLIENT_ID is malformed',
-        'TYPEOKE_REGION must be us-east-1',
+        'TYPEOKE_REGION must be us-east-2',
       ]);
     });
 

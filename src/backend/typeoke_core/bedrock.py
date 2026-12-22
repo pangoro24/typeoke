@@ -37,7 +37,7 @@ from typeoke_core.lyrics import (
     validate_model_output,
 )
 
-REGION = "us-east-1"
+REGION = "us-east-2"
 CALL_TIMEOUT_SECONDS = 5
 CONNECT_TIMEOUT_SECONDS = 2
 MAX_TOKENS = 150

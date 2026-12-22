@@ -22,7 +22,7 @@ def put_tombstone(table: str, sub: str, expires_at: int | None = None) -> None:
     item: dict[str, Any] = {"PK": {"S": f"USER#{sub}"}, "SK": {"S": "DELETED"}}
     if expires_at is not None:
         item["expiresAt"] = {"N": str(expires_at)}
-    boto3.client("dynamodb", region_name="us-east-1").put_item(TableName=table, Item=item)
+    boto3.client("dynamodb", region_name="us-east-2").put_item(TableName=table, Item=item)
 
 
 class Logic:
@@ -181,7 +181,7 @@ def test_a_verified_sub_is_the_only_value_given_to_the_check() -> None:
 def test_a_storage_error_leaves_no_upstream_text_in_the_logs(
     table_name: str, monkeypatch: pytest.MonkeyPatch, log_output: io.StringIO
 ) -> None:
-    upstream = "arn:aws:dynamodb:us-east-1:ACCOUNT-FAKE:table/secret AccessDenied"
+    upstream = "arn:aws:dynamodb:us-east-2:ACCOUNT-FAKE:table/secret AccessDenied"
 
     class Denied:
         def get_item(self, **_: object) -> None:
@@ -206,7 +206,7 @@ def test_isolation_first_test_writes_a_tombstone(table_name: str) -> None:
 
 def test_isolation_next_test_finds_the_table_empty(table_name: str) -> None:
     assert not db.is_deleted(SUB)
-    items = boto3.client("dynamodb", region_name="us-east-1").scan(TableName=table_name)
+    items = boto3.client("dynamodb", region_name="us-east-2").scan(TableName=table_name)
     assert items["Count"] == 0
 
 

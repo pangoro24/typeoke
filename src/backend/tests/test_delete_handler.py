@@ -48,7 +48,7 @@ def env_fixture(
 @pytest.fixture(autouse=True, name="pool")
 def pool_fixture(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """A user pool holding the signed-in player, addressed by ``USER_POOL_ID``."""
-    client = boto3.client("cognito-idp", region_name="us-east-1")
+    client = boto3.client("cognito-idp", region_name="us-east-2")
     pool_id: str = client.create_user_pool(PoolName="test-pool")["UserPool"]["Id"]
     client.admin_create_user(UserPoolId=pool_id, Username=SUB)
     monkeypatch.setenv("USER_POOL_ID", pool_id)
@@ -57,7 +57,7 @@ def pool_fixture(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 
 
 def usernames(pool_id: str) -> list[str]:
-    client = boto3.client("cognito-idp", region_name="us-east-1")
+    client = boto3.client("cognito-idp", region_name="us-east-2")
     return [user["Username"] for user in client.list_users(UserPoolId=pool_id)["Users"]]
 
 
@@ -409,8 +409,8 @@ def test_an_identity_failure_is_a_fixed_message_error(
     call: Callable[[str, str], None], moto_client: Any
 ) -> None:
     with pytest.raises(cognito_admin.IdentityError) as caught:
-        call("us-east-1_doesnotexist", SUB)
-    assert "us-east-1_doesnotexist" not in str(caught.value)
+        call("us-east-2_doesnotexist", SUB)
+    assert "us-east-2_doesnotexist" not in str(caught.value)
 
 
 @pytest.mark.parametrize(
@@ -436,7 +436,7 @@ def test_a_network_failure_is_an_identity_error(
 def test_a_sign_out_failure_deletes_nothing(
     moto_client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("USER_POOL_ID", "us-east-1_missing")
+    monkeypatch.setenv("USER_POOL_ID", "us-east-2_missing")
     seed(moto_client)
     assert_error(run(), 500, "DELETION_INCOMPLETE")
     assert "PLAN" in sort_keys(moto_client, USER)

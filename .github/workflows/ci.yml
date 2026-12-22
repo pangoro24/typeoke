@@ -13,12 +13,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Used by the flutter job (release output) and the security job (history). The
-# SHA-256 comes from the checksum file of the release.
-env:
-  GITLEAKS_VERSION: "8.30.1"
-  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
-
+# The checks of every job are in scripts/ci_local.sh, with the tool versions.
 jobs:
   python:
     name: python
@@ -31,24 +26,8 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.5"
-      - name: Sync the locked environment
-        run: uv --directory src/backend sync --locked
-      - name: Ruff lint
-        run: uv --directory src/backend run ruff check . ../../scripts
-      - name: Ruff format
-        run: uv --directory src/backend run ruff format --check . ../../scripts
-      - name: Mypy
-        run: uv --directory src/backend run mypy --strict
-      - name: Tests and overall coverage
-        run: uv --directory src/backend run pytest --cov --cov-fail-under=85
-      - name: Scoring modules coverage (100 %)
-        run: >-
-          uv --directory src/backend run coverage report
-          --include="typeoke_core/scoring.py,typeoke_core/timeline.py" --fail-under=100
-      - name: Dart Unicode tables match the generator (Unicode 16, Python 3.14)
-        run: uv --directory src/backend run python ../../scripts/generate_dart_unicode_tables.py --check
-      - name: Text files and content
-        run: python3 scripts/check_text_files.py
+      - name: Checks
+        run: bash scripts/ci_local.sh python
       - name: Upload the vector report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -61,18 +40,6 @@ jobs:
     name: iac
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      # Offline checks: the SDK reads empty files, so a tool that tries to reach AWS fails.
-      AWS_CONFIG_FILE: /dev/null
-      AWS_SHARED_CREDENTIALS_FILE: /dev/null
-      AWS_DEFAULT_REGION: us-east-1
-      SAM_CLI_TELEMETRY: "0"
-      # Released more than 14 days before they were pinned (aws-sam-cli 2026-11-11,
-      # checkov 2026-11-19; PyPI upload dates, checked 2026-12-06).
-      SAM_CLI_VERSION: "1.172.1"
-      CHECKOV_VERSION: "3.4.6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,24 +47,20 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.5"
-      - name: Sync the locked environment
-        run: uv --directory src/backend sync --locked
-      - name: cfn-lint
-        run: uv --directory src/backend run cfn-lint ../../template.yaml
-      - name: SAM validate
-        run: uvx --from "aws-sam-cli==${SAM_CLI_VERSION}" sam validate --lint --template-file template.yaml --region us-east-1
-      - name: checkov
-        run: uvx "checkov==${CHECKOV_VERSION}" --framework cloudformation --file template.yaml --compact --quiet --skip-download
-      - name: Template tests
-        run: uv --directory src/backend run pytest tests/infra --no-cov
+      - name: Checks
+        run: bash scripts/ci_local.sh iac
+
+  infra-scan:
+    name: infra-scan
+    uses: ./.github/workflows/infra-scan.yml
+    secrets:
+      CHECKOV_RULES_READ_TOKEN: ${{ secrets.CHECKOV_RULES_READ_TOKEN }}
+      CHECKOV_RULES_REPOSITORY: ${{ secrets.CHECKOV_RULES_REPOSITORY }}
 
   flutter:
     name: flutter
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: src/frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,37 +70,8 @@ jobs:
           channel: stable
           flutter-version: "3.50.1"
           cache: true
-      - name: Get dependencies
-        run: flutter pub get --enforce-lockfile
-      - name: Analyze
-        run: flutter analyze
-      - name: Format
-        run: dart format --output=none --set-exit-if-changed lib test
-      - name: Tests with coverage
-        run: flutter test --coverage
-      - name: Dart coverage limits
-        working-directory: .
-        run: python3 scripts/check_dart_coverage.py src/frontend/coverage/lcov.info --require-files
-      # The scoring tests run again in the browser (JavaScript numbers, the web target).
-      # The vector runner and the config file test read files with dart:io and are VM only.
-      - name: Scoring tests in Chrome
-        run: flutter test --platform chrome test/scoring
-      - name: Build web release
-        run: flutter build web --release --csp --no-web-resources-cdn
-      # flutter build web always copies the practice songs and the loader's source
-      # map; --strip removes them, then checks what would be published.
-      - name: Strip and check the release output
-        working-directory: .
-        run: python3 scripts/check_release_output.py --strip src/frontend/build/web
-      - name: Secrets in the release output (gitleaks)
-        working-directory: .
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/gitleaks.tar.gz" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict
-          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" dir --redact --no-banner --exit-code 1 src/frontend/build/web
+      - name: Checks
+        run: bash scripts/ci_local.sh flutter
       - name: Upload the vector report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -174,27 +108,13 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.5"
-      - name: Sync the locked environment
-        run: uv --directory src/backend sync --locked
-      - name: Plays exported by the game validate and score equal in Python
-        env:
-          REQUIRE_PLAY_EXPORTS: "1"
-        run: >-
-          uv --directory src/backend run pytest tests/test_vectors.py
-          -k "exported or exports" --no-cov
-      - name: Python and Dart ran the same vectors
-        run: >-
-          python3 scripts/check_vector_parity.py
-          build/vector-report-python.json build/vector-report-dart.json testdata/scoring/vectors
+      - name: Checks
+        run: bash scripts/ci_local.sh parity
 
   security:
     name: security
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      OSV_SCANNER_VERSION: "2.7.0"
-      OSV_SCANNER_SHA256: "160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b"
-      PIP_AUDIT_VERSION: "2.10.1"
     steps:
       # Full history: gitleaks scans every commit, not only the tip.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -204,30 +124,8 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.5"
-      # The release binaries are used instead of the vendor actions: the gitleaks
-      # action needs a license key for organization repositories and the osv-scanner
-      # action is a reusable workflow that needs extra permissions. The expected
-      # SHA-256 values above come from the checksum files of each release.
-      - name: Install gitleaks and osv-scanner
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/bin"
-          cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --retry 3 --output gitleaks.tar.gz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
-          tar -xzf gitleaks.tar.gz -C bin gitleaks
-          curl --fail --silent --show-error --location --retry 3 --output bin/osv-scanner \
-            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
-          echo "${OSV_SCANNER_SHA256}  bin/osv-scanner" | sha256sum --check --strict
-          chmod +x bin/gitleaks bin/osv-scanner
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Secrets in the full history (gitleaks)
-        run: gitleaks git --redact --no-banner --exit-code 1 .
-      - name: Python dependencies (pip-audit)
-        run: |
-          uv --directory src/backend export --frozen --no-emit-project --format requirements-txt \
-            --output-file "$RUNNER_TEMP/requirements.txt"
-          uvx "pip-audit==${PIP_AUDIT_VERSION}" --requirement "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
-      - name: Python and Dart lockfiles (osv-scanner)
-        run: osv-scanner scan source -L src/backend/uv.lock -L src/frontend/pubspec.lock
+      # The script downloads the release binaries of gitleaks and osv-scanner and checks their
+      # SHA-256: the gitleaks action needs a license key for organization repositories and the
+      # osv-scanner action is a reusable workflow that needs extra permissions.
+      - name: Checks
+        run: bash scripts/ci_local.sh security

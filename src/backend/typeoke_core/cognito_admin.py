@@ -12,7 +12,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from typeoke_core import call_budget
 
-REGION = "us-east-1"
+REGION = "us-east-2"
 USER_NOT_FOUND = "UserNotFoundException"
 
 CLIENT = boto3.client(

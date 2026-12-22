@@ -89,7 +89,7 @@ class FakeService {
 
   void expectHeaders(http.Request request) {
     if (request.url.toString() !=
-            'https://cognito-idp.us-east-1.amazonaws.com/' ||
+            'https://cognito-idp.us-east-2.amazonaws.com/' ||
         request.method != 'POST' ||
         request.headers['Content-Type'] != 'application/x-amz-json-1.1') {
       throw StateError('unexpected request');

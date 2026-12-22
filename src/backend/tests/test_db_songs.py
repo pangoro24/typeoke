@@ -30,7 +30,7 @@ def make_song() -> ResolvedSong:
 
 
 def raw_item(table: str, pk: str, sk: str) -> dict[str, Any]:
-    client = boto3.client("dynamodb", region_name="us-east-1")
+    client = boto3.client("dynamodb", region_name="us-east-2")
     item: dict[str, Any] = client.get_item(
         TableName=table, Key={"PK": {"S": pk}, "SK": {"S": sk}}
     ).get("Item", {})
@@ -89,7 +89,7 @@ def test_a_write_replaces_an_expired_entry(table_name: str) -> None:
 
 
 def test_a_stored_item_with_a_broken_shape_is_a_storage_error(table_name: str) -> None:
-    client = boto3.client("dynamodb", region_name="us-east-1")
+    client = boto3.client("dynamodb", region_name="us-east-2")
     client.put_item(
         TableName=table_name,
         Item={

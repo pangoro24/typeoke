@@ -28,7 +28,7 @@ def moto_ssm_fixture() -> Iterator[Any]:
     """One moto session for the module (starting it is the slow part)."""
     DEFAULT_PROVIDERS.clear()
     with mock_aws():
-        yield boto3.client("ssm", region_name="us-east-1")
+        yield boto3.client("ssm", region_name="us-east-2")
     DEFAULT_PROVIDERS.clear()
 
 

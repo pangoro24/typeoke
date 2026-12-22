@@ -24,7 +24,7 @@ from typeoke_core import plans
 
 issuer = load_script("issue_voucher")
 
-TABLE = "tb-useast1-typeoke-data-dev"
+TABLE = "tb-useast2-typeoke-data-dev"
 PARAMETER = "/typeoke/dev/voucher/hash-key"
 FAKE_KEY = "fake-test-hash-key-0123456789abcdef"
 CODE_LINE = re.compile(r"^Voucher code: ([0-9A-Z]{4}(?:-[0-9A-Z]{4}){3})$", re.MULTILINE)
@@ -36,7 +36,7 @@ def aws_fixture() -> Iterator[Any]:
     """One moto session with the table of the template under the dev name."""
     properties = template_table_properties()
     with mock_aws():
-        client = boto3.client("dynamodb", region_name="us-east-1")
+        client = boto3.client("dynamodb", region_name="us-east-2")
         client.create_table(
             TableName=TABLE,
             AttributeDefinitions=properties["AttributeDefinitions"],
@@ -49,7 +49,7 @@ def aws_fixture() -> Iterator[Any]:
 @pytest.fixture(name="table")
 def table_fixture(aws: Any) -> Iterator[Any]:
     """The empty table and the hash key parameter for one test."""
-    ssm = boto3.client("ssm", region_name="us-east-1")
+    ssm = boto3.client("ssm", region_name="us-east-2")
     ssm.put_parameter(Name=PARAMETER, Value=FAKE_KEY, Type="SecureString", Overwrite=True)
     yield aws
     ssm.delete_parameter(Name=PARAMETER)
@@ -164,7 +164,7 @@ def test_source_has_no_profile_account_or_default_key() -> None:
     assert "AKIA" not in source
     assert "ASIA" not in source
     regions = set(re.findall(r"\b[a-z]{2}-[a-z]+-\d\b", source))
-    assert regions == {"us-east-1"}
+    assert regions == {"us-east-2"}
     assert "arn:aws" not in source
 
 
@@ -290,7 +290,7 @@ def test_parameter_read_failure_exit_codes(
 
 
 def test_names_follow_the_template() -> None:
-    assert issuer.table_name("prod") == "tb-useast1-typeoke-data-prod"
+    assert issuer.table_name("prod") == "tb-useast2-typeoke-data-prod"
     assert issuer.parameter_name("prod") == "/typeoke/prod/voucher/hash-key"
 
 

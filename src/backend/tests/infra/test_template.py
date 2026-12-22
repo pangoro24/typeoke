@@ -52,11 +52,11 @@ FUNCTION_ROLE_IDS = ("ResolveRole", "SessionRole", "AccountRole", "VoucherRole",
 SUB_REF = re.compile(r"\$\{([A-Za-z0-9]+)(?:\.[A-Za-z0-9.]+)?\}")
 SECRET_NAME = re.compile(r"(SECRET|TOKEN|PASSWORD|API_KEY|HASH_KEY|PRIVATE)", re.IGNORECASE)
 PERMISSION_ARN = re.compile(
-    r"^arn:\$\{AWS::Partition\}:execute-api:(us-east-1|\$\{AWS::Region\}):\$\{AWS::AccountId\}"
+    r"^arn:\$\{AWS::Partition\}:execute-api:(us-east-2|\$\{AWS::Region\}):\$\{AWS::AccountId\}"
     r":\$\{[A-Za-z0-9]+\}/\$default/(?P<method>GET|POST|DELETE)(?P<path>/v1/[^ ]*)$"
 )
 PERMISSION_SUB = (
-    "arn:${AWS::Partition}:execute-api:us-east-1:${AWS::AccountId}:${HttpApi}/$default/"
+    "arn:${AWS::Partition}:execute-api:us-east-2:${AWS::AccountId}:${HttpApi}/$default/"
 )
 
 
@@ -510,7 +510,7 @@ def check_retain_policy(tpl: Template) -> list[str]:
 COGNITO_TAGS = {
     "team-owner": "nube-segura",
     "project-name": "typeoke",
-    "app-name": "typeoke-backend",
+    "app-name": "typeoke",
     "repo-name": "typeoke",
 }
 PASSWORD_POLICY = {
@@ -571,9 +571,9 @@ def check_cognito(tpl: Template) -> list[str]:
     pool = pools["UserPool"]
     p = props(pool)
     if is_sub_list(p.get("UserPoolName")) or sub_text(p.get("UserPoolName")) != (
-        "cgnp-useast1-typeoke-${Env}"
+        "cgnp-useast2-typeoke-${Env}"
     ):
-        problems.append("pool name must be cgnp-useast1-typeoke-${Env}")
+        problems.append("pool name must be cgnp-useast2-typeoke-${Env}")
     if p.get("UserPoolTier") != "LITE":
         problems.append("pool tier must be LITE")
     if p.get("DeletionProtection") != {"Fn::If": ["IsProd", "ACTIVE", "INACTIVE"]}:
@@ -611,8 +611,8 @@ def check_cognito(tpl: Template) -> list[str]:
         if res.get("DeletionPolicy") or res.get("UpdateReplacePolicy"):
             problems.append(f"{rid}: carries a retain policy (only the pool is stateful)")
     c = props(clients["UserPoolClient"])
-    if sub_text(c.get("ClientName")) != "cgnc-useast1-typeoke-web-${Env}":
-        problems.append("client name must be cgnc-useast1-typeoke-web-${Env}")
+    if sub_text(c.get("ClientName")) != "cgnc-useast2-typeoke-web-${Env}":
+        problems.append("client name must be cgnc-useast2-typeoke-web-${Env}")
     if c.get("UserPoolId") != {"Ref": "UserPool"}:
         problems.append("client must belong to UserPool")
     if c.get("GenerateSecret") is not False:
@@ -655,15 +655,15 @@ def check_authorizer(tpl: Template) -> list[str]:
         problems.append("authorizer must belong to HttpApi")
     if a.get("AuthorizerType") != "JWT":
         problems.append("authorizer type must be JWT")
-    if sub_text(a.get("Name")) != "apiga-useast1-typeoke-jwt-${Env}":
-        problems.append("authorizer name must be apiga-useast1-typeoke-jwt-${Env}")
+    if sub_text(a.get("Name")) != "apiga-useast2-typeoke-jwt-${Env}":
+        problems.append("authorizer name must be apiga-useast2-typeoke-jwt-${Env}")
     if a.get("IdentitySource") != ["$request.header.Authorization"]:
         problems.append("IdentitySource must be [$request.header.Authorization]")
     jwt = a.get("JwtConfiguration", {})
     issuer = sub_text(jwt.get("Issuer"))
     if issuer not in (
         "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}",
-        "https://cognito-idp.us-east-1.amazonaws.com/${UserPool}",
+        "https://cognito-idp.us-east-2.amazonaws.com/${UserPool}",
     ) or not isinstance(jwt.get("Issuer"), dict):
         problems.append("issuer must be the Cognito issuer of the pool built with Fn::Sub")
     if jwt.get("Audience") != [{"Ref": "UserPoolClient"}]:
@@ -737,6 +737,27 @@ def test_template_rule(tpl: Template, name: str) -> None:
     assert CHECKERS[name](tpl) == []
 
 
+def test_no_scan_exception_in_the_template() -> None:
+    assert "checkov" not in TEMPLATE_PATH.read_text(encoding="utf-8").lower()
+
+
+def test_owner_is_matched_by_permission_set_and_the_deploy_role_can_use_the_table_key(
+    tpl: Template,
+) -> None:
+    by_sid = {s["Sid"]: s for s in props(tpl["Resources"]["DataKey"])["KeyPolicy"]["Statement"]}
+    assert "role/${DeployRoleName}" in json.dumps(by_sid["DataPlaneDynamoDb"]["Principal"])
+    for sid in ("DataPlaneDynamoDbOwner", "DataPlaneDynamoDbOwnerGrants", "DataPlaneSsmOwner"):
+        arn = sub_text(by_sid[sid]["Condition"]["ArnLike"]["aws:PrincipalArn"])
+        assert arn.endswith(
+            "sso.amazonaws.com/*AWSReservedSSO_${OwnerPermissionSetName}_????????????????"
+        ), sid
+
+
+def test_names_supplied_by_the_deployment_have_no_default(tpl: Template) -> None:
+    for name in ("BoundaryPolicyName", "DeployRoleName", "OwnerPermissionSetName"):
+        assert "Default" not in tpl["Parameters"][name], name
+
+
 def test_absent_types_are_declared_pending(tpl: Template) -> None:
     """A checked type without resources must be listed with the task that adds it."""
     present = {r["Type"] for r in tpl["Resources"].values()}
@@ -776,7 +797,7 @@ def with_good_api(tpl: Template) -> Template:
     res["SessionFunction"] = {
         "Type": "AWS::Serverless::Function",
         "Properties": {
-            "FunctionName": {"Fn::Sub": "fnc-useast1-typeoke-session-${Env}"},
+            "FunctionName": {"Fn::Sub": "fnc-useast2-typeoke-session-${Env}"},
             "Runtime": "python3.14",
             "Architectures": ["arm64"],
             "Timeout": 25,
@@ -792,7 +813,7 @@ def with_good_api(tpl: Template) -> Template:
     res["SessionFnLogGroup"] = {
         "Type": "AWS::Logs::LogGroup",
         "Properties": {
-            "LogGroupName": {"Fn::Sub": "/aws/lambda/fnc-useast1-typeoke-session-${Env}"},
+            "LogGroupName": {"Fn::Sub": "/aws/lambda/fnc-useast2-typeoke-session-${Env}"},
             "RetentionInDays": {"Ref": "LogRetentionDays"},
         },
     }
@@ -980,7 +1001,7 @@ def bad_delete_extra_statement(t: Template) -> None:
         {
             "Effect": "Allow",
             "Action": "dynamodb:DeleteItem",
-            "Resource": "arn:aws:dynamodb:us-east-1:x:table/t",
+            "Resource": "arn:aws:dynamodb:us-east-2:x:table/t",
             "Condition": {"ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["*"]}},
         }
     )
@@ -1094,19 +1115,19 @@ BAD_COGNITO: list[Callable[[Template], None]] = [
     cognito_edit("UserPool", UserPoolTier="PLUS"),
     cognito_edit("UserPool", DeletionProtection="ACTIVE"),
     cognito_edit("UserPool", DeletionProtection={"Fn::If": ["IsProd", "INACTIVE", "ACTIVE"]}),
-    cognito_edit("UserPool", UserPoolName="cgnp-useast1-typeoke-prod"),
+    cognito_edit("UserPool", UserPoolName="cgnp-useast2-typeoke-prod"),
     cognito_edit("UserPool", LambdaConfig={"PreSignUp": "arn"}),
     cognito_edit(
         "UserPool",
-        UserPoolName={"Fn::Sub": ["cgnp-useast1-typeoke-${Env}", {"Env": "prod"}]},
+        UserPoolName={"Fn::Sub": ["cgnp-useast2-typeoke-${Env}", {"Env": "prod"}]},
     ),
     cognito_edit(
         "UserPoolClient",
-        ClientName={"Fn::Sub": ["cgnc-useast1-typeoke-web-${Env}", {"Env": "prod"}]},
+        ClientName={"Fn::Sub": ["cgnc-useast2-typeoke-web-${Env}", {"Env": "prod"}]},
     ),
     cognito_edit(
         "JwtAuthorizer",
-        Name={"Fn::Sub": ["apiga-useast1-typeoke-jwt-${Env}", {"Env": "prod"}]},
+        Name={"Fn::Sub": ["apiga-useast2-typeoke-jwt-${Env}", {"Env": "prod"}]},
     ),
     cognito_edit(
         "JwtAuthorizer",
@@ -1114,7 +1135,7 @@ BAD_COGNITO: list[Callable[[Template], None]] = [
             "Issuer": {
                 "Fn::Sub": [
                     "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}",
-                    {"UserPool": "us-east-1_attacker"},
+                    {"UserPool": "us-east-2_attacker"},
                 ]
             },
             "Audience": [{"Ref": "UserPoolClient"}],
@@ -1202,16 +1223,16 @@ BAD_COGNITO: list[Callable[[Template], None]] = [
     cognito_edit("UserPoolClient", AllowedOAuthFlows=["code"]),
     cognito_edit("UserPoolClient", CallbackURLs=["https://example.test/"]),
     cognito_edit("UserPoolClient", SupportedIdentityProviders=["Google"]),
-    cognito_edit("UserPoolClient", ClientName="cgnc-useast1-typeoke-web-prod"),
-    cognito_edit("UserPoolClient", UserPoolId="us-east-1_other"),
+    cognito_edit("UserPoolClient", ClientName="cgnc-useast2-typeoke-web-prod"),
+    cognito_edit("UserPoolClient", UserPoolId="us-east-2_other"),
     cognito_edit("JwtAuthorizer", AuthorizerType="REQUEST"),
     cognito_edit("JwtAuthorizer", IdentitySource=["$request.header.Other"]),
     cognito_edit("JwtAuthorizer", IdentitySource="$request.header.Authorization"),
-    cognito_edit("JwtAuthorizer", Name="apiga-useast1-typeoke-jwt-prod"),
+    cognito_edit("JwtAuthorizer", Name="apiga-useast2-typeoke-jwt-prod"),
     cognito_edit(
         "JwtAuthorizer",
         JwtConfiguration={
-            "Issuer": "https://cognito-idp.us-east-1.amazonaws.com/pool",
+            "Issuer": "https://cognito-idp.us-east-2.amazonaws.com/pool",
             "Audience": [{"Ref": "UserPoolClient"}],
         },
     ),
@@ -1334,6 +1355,12 @@ def overrides(env: str) -> dict[str, str]:
     return dict(item.split("=", 1) for item in raw)
 
 
+def effective(env: str) -> dict[str, str]:
+    """Parameter values in force: template defaults under the overrides of ``samconfig.toml``."""
+    params = load_template()["Parameters"]
+    return {n: str(d["Default"]) for n, d in params.items() if "Default" in d} | overrides(env)
+
+
 def tags(env: str) -> dict[str, str]:
     raw = load_samconfig()[env]["deploy"]["parameters"]["tags"]
     return dict(re.findall(r'([a-z-]+)="([^"]*)"', raw))
@@ -1341,11 +1368,11 @@ def tags(env: str) -> dict[str, str]:
 
 # Parameters without a default that the deployment supplies and samconfig does not hold.
 EXTERNAL = {
-    "dev": {"BoundaryPolicyName", "DeployRoleName", "OwnerRoleName", "AlertEmail"},
+    "dev": {"OwnerPermissionSetName", "BoundaryPolicyName", "DeployRoleName", "AlertEmail"},
     "prod": {
+        "OwnerPermissionSetName",
         "BoundaryPolicyName",
         "DeployRoleName",
-        "OwnerRoleName",
         "CorsAllowedOrigins",
         "AlertEmail",
     },
@@ -1385,7 +1412,7 @@ def test_samconfig_agrees_with_template(tpl: Template, env: str) -> None:
     section = load_samconfig()[env]["deploy"]["parameters"]
     assert values["Env"] == env
     assert tags(env)["env-type"] == env
-    assert section["stack_name"] == f"stk-useast1-typeoke-{env}"
+    assert section["stack_name"] == f"stk-useast2-typeoke-{env}"
     assert set(tags(env)) == {"team-owner", "project-name", "app-name", "repo-name", "env-type"}
     unknown = set(values) - set(params)
     assert not unknown, f"overrides for unknown parameters {sorted(unknown)}"
@@ -1428,8 +1455,7 @@ GUARD_MESSAGE = "Prod enforces the plan guard (GuardMode must be enforce)."
 
 def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> None:
     prod = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
-    prod |= overrides("prod") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
-    prod |= {"OwnerRoleName": "", "CorsAllowedOrigins": ""}
+    prod |= overrides("prod") | {"OwnerPermissionSetName": "", "CorsAllowedOrigins": ""}
     cost = [COST_REVIEW_MESSAGE]
     assert evaluate_rules(tpl, prod) == [f"ProdSettings: {m}" for m in CONC_01_MESSAGES + cost]
     for count, name in enumerate(("Resolve", "Voucher", "Session", "Account", "Delete"), start=1):
@@ -1444,8 +1470,7 @@ def test_prod_needs_a_reserved_concurrency_and_dev_does_not(tpl: Template) -> No
     prod["GuardMode"] = "log-only"
     assert evaluate_rules(tpl, prod) == [f"ProdSettings: {GUARD_MESSAGE}"]
     dev = {n: str(d["Default"]) for n, d in tpl["Parameters"].items() if "Default" in d}
-    dev |= overrides("dev") | {"BoundaryPolicyName": "", "DeployRoleName": ""}
-    dev |= {"OwnerRoleName": ""}
+    dev |= overrides("dev") | {"OwnerPermissionSetName": ""}
     assert dev["ResolveReservedConcurrency"] == "0"
     assert dev["VoucherReservedConcurrency"] == "0"
     for name in ("Session", "Account", "Delete"):
@@ -1502,10 +1527,13 @@ POWERTOOLS_ONLY = {"POWERTOOLS_SERVICE_NAME", "LOG_LEVEL"}
 FIVE_TAGS = {
     "team-owner": "nube-segura",
     "project-name": "typeoke",
-    "app-name": "typeoke-backend",
+    "app-name": "typeoke",
     "repo-name": "typeoke",
 }
-FOUNDATION_MODEL = "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0"
+DESTINATION_MODELS = [
+    "arn:${AWS::Partition}:bedrock:" + region + "::foundation-model/amazon.nova-micro-v1:0"
+    for region in ("us-east-1", "us-east-2", "us-west-2")
+]
 
 
 def resolve_function(tpl: Template) -> dict[str, Any]:
@@ -1515,7 +1543,7 @@ def resolve_function(tpl: Template) -> dict[str, Any]:
 def test_resolve_function_settings(tpl: Template) -> None:
     fn = tpl["Resources"]["ResolveFunction"]
     p = props(fn)
-    assert sub_text(p["FunctionName"]) == "fnc-useast1-typeoke-resolve-${Env}"
+    assert sub_text(p["FunctionName"]) == "fnc-useast2-typeoke-resolve-${Env}"
     assert p["Handler"] == "services.resolve.handler.lambda_handler"
     assert (p["Runtime"], p["Architectures"]) == ("python3.14", ["arm64"])
     assert (p["MemorySize"], p["Timeout"]) == (256, 25)
@@ -1572,55 +1600,29 @@ def test_resolve_environment_holds_no_secret(tpl: Template) -> None:
 
 
 def test_resolve_role_invokes_only_the_profile_and_the_model(tpl: Template) -> None:
-    statement = next(
-        s for s in statements(tpl["Resources"]["ResolveRole"]) if s["Sid"] == "InvokeModel"
-    )
-    assert statement["Action"] == "bedrock:InvokeModel"
-    resource = statement["Resource"]
-    assert resource[0] == {"Fn::GetAtt": ["ResolveInferenceProfile", "InferenceProfileArn"]}
-    assert [sub_text(r) for r in resource[1:]] == [
-        "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-micro-v1:0"
-    ]
-    assert len(resource) == 2
-    assert "ResolveInferenceProfile" in refs(tpl["Resources"]["ResolveRole"])
+    by_sid = {s["Sid"]: s for s in statements(tpl["Resources"]["ResolveRole"])}
+    profile = {"Fn::GetAtt": ["ResolveInferenceProfile", "InferenceProfileArn"]}
+    assert by_sid["InvokeModel"]["Action"] == "bedrock:InvokeModel"
+    assert by_sid["InvokeModel"]["Resource"] == profile
+    destinations = by_sid["InvokeModelDestinations"]
+    assert destinations["Action"] == "bedrock:InvokeModel"
+    assert [sub_text(r) for r in destinations["Resource"]] == DESTINATION_MODELS
+    assert destinations["Condition"] == {"StringEquals": {"bedrock:InferenceProfileArn": profile}}
 
 
 def test_inference_profile(tpl: Template) -> None:
     res = tpl["Resources"]["ResolveInferenceProfile"]
     assert res["Type"] == "AWS::Bedrock::ApplicationInferenceProfile"
     p = props(res)
-    assert sub_text(p["InferenceProfileName"]) == "bdrp-useast1-typeoke-resolve-${Env}"
-    assert p["ModelSource"] == {"CopyFrom": {"Ref": "InferenceProfileSourceArn"}}
+    assert sub_text(p["InferenceProfileName"]) == "bdrp-useast2-typeoke-resolve-${Env}"
+    assert sub_text(p["ModelSource"]["CopyFrom"]) == (
+        "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}"
+        ":inference-profile/us.amazon.nova-micro-v1:0"
+    )
     tags_found = {t["Key"]: t["Value"] for t in p["Tags"]}
     assert {k: v for k, v in tags_found.items() if k != "env-type"} == FIVE_TAGS
     assert tags_found["env-type"] == {"Ref": "Env"}
     assert len(p["Tags"]) == 5
-    source = tpl["Parameters"]["InferenceProfileSourceArn"]
-    assert source["Default"] == FOUNDATION_MODEL
-    pattern = source["AllowedPattern"]
-    assert re.search(pattern, FOUNDATION_MODEL)
-    # Only the model the role can invoke (review 3.6 M1): the system-profile fallback is out
-    # until the owner decides and the role and boundary change.
-    for bad in (
-        "arn:aws:bedrock:us-east-1:" + "1" * 12 + ":inference-profile/us.amazon.nova-micro-v1:0",
-        "arn:aws:bedrock:us-east-1::inference-profile/us.amazon.nova-micro-v1:0",
-        "arn:aws:bedrock:us-west-2::foundation-model/amazon.nova-micro-v1:0",
-        "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0",
-        "arn:aws:bedrock:us-east-1::foundation-model/*",
-        FOUNDATION_MODEL + "x",
-        " " + FOUNDATION_MODEL,
-    ):
-        assert not re.search(pattern, bad), bad
-    # The role invokes exactly the foundation model the pattern allows.
-    statement = next(
-        s for s in statements(tpl["Resources"]["ResolveRole"]) if s["Sid"] == "InvokeModel"
-    )
-    allowed = sub_text(statement["Resource"][1]).replace("${AWS::Partition}", "aws")
-    assert allowed.replace("${AWS::Region}", "us-east-1") == FOUNDATION_MODEL
-    description = " ".join(source["Description"].split())
-    assert "before the first successful deploy" in description  # review 3.6 M2
-    assert "owner decision" in description
-    assert "NOT VERIFIED" in description
 
 
 def test_output_mode_default_is_forced_tool_use(tpl: Template) -> None:
@@ -1685,7 +1687,7 @@ def test_resolve_route_integration_permission_and_throttling(tpl: Template) -> N
     assert tpl["Parameters"]["ResolveRateLimit"]["Default"] == 1
     assert tpl["Parameters"]["ResolveBurstLimit"]["Default"] == 2
     for env in ("dev", "prod"):  # set per environment in samconfig.toml (review 3.6 L3)
-        assert (overrides(env)["ResolveRateLimit"], overrides(env)["ResolveBurstLimit"]) == (
+        assert (effective(env)["ResolveRateLimit"], effective(env)["ResolveBurstLimit"]) == (
             "1",
             "2",
         )
@@ -1740,7 +1742,7 @@ def voucher_function(tpl: Template) -> dict[str, Any]:
 def test_voucher_function_settings(tpl: Template) -> None:
     fn = tpl["Resources"]["VoucherFunction"]
     p = props(fn)
-    assert sub_text(p["FunctionName"]) == "fnc-useast1-typeoke-voucher-${Env}"
+    assert sub_text(p["FunctionName"]) == "fnc-useast2-typeoke-voucher-${Env}"
     assert p["Handler"] == "services.voucher.handler.lambda_handler"
     assert (p["Runtime"], p["Architectures"]) == ("python3.14", ["arm64"])
     assert (p["MemorySize"], p["Timeout"]) == (256, 15)
@@ -1790,17 +1792,16 @@ def test_voucher_environment_matches_the_settings_code(
 def test_voucher_role_actions_and_resources_are_exact(tpl: Template) -> None:
     role = tpl["Resources"]["VoucherRole"]
     by_sid = {s["Sid"]: s for s in statements(role)}
-    assert set(by_sid) == {"Logs", "Table", "Secrets", "Tracing"}
+    assert set(by_sid) == {"Logs", "Table", "TableUserWrite", "Secrets", "Tracing"}
     table = by_sid["Table"]
+    assert as_list(by_sid["TableUserWrite"]["Action"]) == ["dynamodb:PutItem"]
     assert set(table["Action"]) == {
         "dynamodb:GetItem",
-        "dynamodb:PutItem",
         "dynamodb:UpdateItem",
-        "dynamodb:ConditionCheckItem",
     }
     assert sub_text(table["Resource"]) == (
         "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}"
-        ":table/tb-useast1-typeoke-data-${Env}"
+        ":table/tb-useast2-typeoke-data-${Env}"
     )
     assert table["Condition"] == {
         "ForAllValues:StringLike": {"dynamodb:LeadingKeys": ["USER#*", "VOUCHER#*"]}
@@ -2013,7 +2014,7 @@ ACCOUNT_ENV = SESSION_ENV - {"GUARD_MODE"}
 DELETE_ENV = ACCOUNT_ENV - {"MAX_PLAN_DAILY_SESSIONS"}
 TABLE_ARN_SUB = (
     "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}"
-    ":table/tb-useast1-typeoke-data-${Env}"
+    ":table/tb-useast2-typeoke-data-${Env}"
 )
 # function id -> (memory, timeout, handler module, environment, routes)
 NEW_FUNCTIONS: dict[str, tuple[int, int, str, set[str], dict[str, str]]] = {
@@ -2049,7 +2050,7 @@ def test_new_function_settings_environment_and_routes(tpl: Template, fid: str) -
     memory, timeout, module, env, routes = NEW_FUNCTIONS[fid]
     p = props(tpl["Resources"][f"{fid}Function"])
     name = fid.lower()
-    assert sub_text(p["FunctionName"]) == f"fnc-useast1-typeoke-{name}-${{Env}}"
+    assert sub_text(p["FunctionName"]) == f"fnc-useast2-typeoke-{name}-${{Env}}"
     assert p["Handler"] == f"{module}.lambda_handler"
     assert (p["MemorySize"], p["Timeout"]) == (memory, timeout)
     assert p["Role"] == {"Fn::GetAtt": [f"{fid}Role", "Arn"]}
@@ -2267,7 +2268,7 @@ def test_play_and_account_routes_have_their_own_override(tpl: Template) -> None:
 
 def test_route_throttling_values_per_environment_and_aggregate(tpl: Template) -> None:
     for env in ("dev", "prod"):
-        values = overrides(env)
+        values = effective(env)
         assert (values["StageRateLimit"], values["StageBurstLimit"]) == ("1", "2"), env
         assert (values["PlayRouteRateLimit"], values["PlayRouteBurstLimit"]) == ("1", "3"), env
         limits = effective_route_limits(tpl, env)
@@ -2332,7 +2333,7 @@ ALARM_CONDITION = {
     "ArnLike": {
         "aws:SourceArn": {
             "Fn::Sub": "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}"
-            ":alarm:alrm-useast1-typeoke-*-${Env}"
+            ":alarm:alrm-useast2-typeoke-*-${Env}"
         }
     },
 }
@@ -2351,14 +2352,14 @@ def check_alerts(tpl: Template) -> list[str]:
         for field in ("AlarmActions", "OKActions"):
             if p.get(field) != [TOPIC]:
                 problems.append(f"{aid}: {field} must be only the alert topic")
-        expected = f"alrm-useast1-typeoke-{ALARM_NAMES.get(aid, '?')}-${{Env}}"
+        expected = f"alrm-useast2-typeoke-{ALARM_NAMES.get(aid, '?')}-${{Env}}"
         if p.get("AlarmName") != {"Fn::Sub": expected}:
             problems.append(f"{aid}: AlarmName must be {expected}")
     topic = tpl["Resources"].get("AlertTopic", {})
     topic_props = props(topic)
     if topic_props.get("KmsMasterKeyId") != {"Fn::GetAtt": ["DataKey", "Arn"]}:
         problems.append("AlertTopic: KmsMasterKeyId must be the project CMK")
-    if topic_props.get("TopicName") != {"Fn::Sub": "sns-useast1-typeoke-alerts-${Env}"}:
+    if topic_props.get("TopicName") != {"Fn::Sub": "sns-useast2-typeoke-alerts-${Env}"}:
         problems.append("AlertTopic: wrong name")
     policy = props(tpl["Resources"].get("AlertTopicPolicy", {}))
     if policy.get("Topics") != [TOPIC]:
@@ -2506,7 +2507,7 @@ def test_alert_email_is_a_noecho_parameter_without_default_and_no_literal_exists
 def test_budget_notifies_at_80_and_100_percent_of_actual_cost(tpl: Template) -> None:
     budget = props(tpl["Resources"]["MonthlyBudget"])
     data = budget["Budget"]
-    assert data["BudgetName"] == {"Fn::Sub": "bdg-useast1-typeoke-monthly-${Env}"}
+    assert data["BudgetName"] == {"Fn::Sub": "bdg-useast2-typeoke-monthly-${Env}"}
     assert data["BudgetType"] == "COST"
     assert data["TimeUnit"] == "MONTHLY"
     assert data["BudgetLimit"] == {"Amount": {"Ref": "BudgetAmount"}, "Unit": "USD"}
@@ -2532,16 +2533,13 @@ def test_budget_notifies_at_80_and_100_percent_of_actual_cost(tpl: Template) -> 
 
 
 @pytest.mark.parametrize("env", ["dev", "prod"])
-def test_cost_values_are_set_per_environment_in_samconfig(tpl: Template, env: str) -> None:
-    values = overrides(env)
+def test_cost_values_per_environment(tpl: Template, env: str) -> None:
+    values = effective(env)
     assert values["BudgetAmount"] == "10"
     assert values["BedrockInputTokensPerDay"] == "100000"
     assert values["BedrockOutputTokensPerDay"] == "20000"
     for name in ("BudgetAmount", "BedrockInputTokensPerDay", "BedrockOutputTokensPerDay"):
-        assert "Default" not in tpl["Parameters"][name]
-    for name in ("TableMaxReadRequestUnits", "TableMaxWriteRequestUnits"):
-        assert "Default" not in tpl["Parameters"][name]
-        assert name in values
+        assert name not in overrides(env)  # equal in dev and prod: the template default
     assert values["TableMaxReadRequestUnits"] == "200"
     assert values["TableMaxWriteRequestUnits"] == "1000"
 
@@ -2664,10 +2662,10 @@ def test_dev_has_no_prod_only_resource_and_prod_has_all(tpl: Template) -> None:
 def test_backup_resources_follow_the_design(tpl: Template) -> None:
     prod = render(tpl, "prod")["Resources"]
     vault = props(prod["BackupVault"])
-    assert vault["BackupVaultName"] == {"Fn::Sub": "bkv-useast1-typeoke-data-${Env}"}
+    assert vault["BackupVaultName"] == {"Fn::Sub": "bkv-useast2-typeoke-data-${Env}"}
     assert set(vault["BackupVaultTags"]) == set(tags("prod"))
     plan = props(prod["BackupPlan"])["BackupPlan"]
-    assert plan["BackupPlanName"] == {"Fn::Sub": "bkp-useast1-typeoke-data-${Env}"}
+    assert plan["BackupPlanName"] == {"Fn::Sub": "bkp-useast2-typeoke-data-${Env}"}
     (rule,) = plan["BackupPlanRule"]
     assert rule["Lifecycle"] == {"DeleteAfterDays": 35}
     assert rule["TargetBackupVault"] == {"Ref": "BackupVault"}
@@ -2678,7 +2676,7 @@ def test_backup_resources_follow_the_design(tpl: Template) -> None:
     assert selection["BackupSelection"]["IamRoleArn"] == {"Fn::GetAtt": ["BackupRole", "Arn"]}
     assert selection["BackupSelection"]["Resources"] == [{"Fn::GetAtt": ["DataTable", "Arn"]}]
     role = props(prod["BackupRole"])
-    assert role["RoleName"] == {"Fn::Sub": "iamr-useast1-typeoke-backup-${Env}"}
+    assert role["RoleName"] == {"Fn::Sub": "iamr-useast2-typeoke-backup-${Env}"}
     for rid in ("BackupVault", "BackupPlan", "BackupSelection", "BackupRole"):
         assert tpl["Resources"][rid]["Condition"] == "IsProd"
     for rid in ("BackupVault",):
@@ -2753,12 +2751,12 @@ def test_alert_topic_allow_is_scoped_by_alarm_arn(tpl: Template) -> None:
     pattern = sub_text(allow["Condition"]["ArnLike"]["aws:SourceArn"])
     assert pattern == (
         "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}"
-        ":alarm:alrm-useast1-typeoke-*-${Env}"
+        ":alarm:alrm-useast2-typeoke-*-${Env}"
     )
     # Every alarm name of the template matches the pattern (nothing is locked out).
     for alarm in resources(tpl, "AWS::CloudWatch::Alarm").values():
         name = sub_text(props(alarm)["AlarmName"]).replace("${Env}", "dev")
-        assert fnmatch.fnmatchcase(name, "alrm-useast1-typeoke-*-dev"), name
+        assert fnmatch.fnmatchcase(name, "alrm-useast2-typeoke-*-dev"), name
     # No reference to an alarm: the policy cannot create a cycle.
     assert not refs(tpl["Resources"]["AlertTopicPolicy"]) & set(
         resources(tpl, "AWS::CloudWatch::Alarm")
