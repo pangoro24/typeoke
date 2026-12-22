@@ -5,9 +5,14 @@ while the official YouTube player plays the video. The scoring rules are written
 once, implemented in Python (authoritative) and in Dart (live in the browser),
 and proven equal by shared golden test vectors.
 
-This repository holds the baseline: layout, automatic checks, decision records,
-the scoring rule book and a game screen playable in a desktop browser against two
-local fixture songs. There is no cloud resource and no backend API yet.
+This repository holds the game and its backend: a Flutter web app with sign-in,
+song lookup from a YouTube link, plans and vouchers, server-scored plays, history
+and account deletion; a Python backend (five AWS Lambda functions behind an HTTP
+API, DynamoDB, Cognito, Amazon Bedrock) and its AWS SAM template; the automatic
+checks, decision records and the scoring rule book. **The backend is built and
+tested but not deployed**: no AWS resource exists yet (the first deployment is
+spec 003), so the app runs today only against a simulated server in development
+builds (see "Running the app against the simulated server").
 
 ## Prerequisites
 
@@ -27,7 +32,7 @@ ones the CI runs.
 ### Python
 
 The project lives in `src/backend` (Python 3.14, the newest AWS Lambda runtime
-at the time of writing; no runtime dependencies; dev tools pinned in `uv.lock`).
+at the time of writing; runtime dependencies (boto3, Powertools) and dev tools are pinned in `uv.lock`).
 Run these in WSL from the repository root; `--directory src/backend` makes `uv`
 use that project and its `src/backend/.venv`.
 
@@ -63,6 +68,24 @@ Notes:
   environment with a Windows one.
 - The helper scripts in `scripts/` are checked by `ruff` (explicit `../../scripts`
   argument), `mypy` (the `files` setting in `pyproject.toml`) and coverage.
+
+### Backend
+
+The backend lives in `src/backend`: `services/<function>/handler.py` (resolve,
+session, account, voucher, delete), shared code in `typeoke_core/` and its tests in
+`tests/`. The infrastructure is `template.yaml` with the per-environment values in
+`samconfig.toml`. The tests use simulated AWS services (moto) and stubbed network
+calls, so they need no credentials and no internet. All Python checks above cover
+the backend. Run one test file or a keyword while working:
+
+```
+uv --directory src/backend run pytest tests/test_plans.py --no-cov
+uv --directory src/backend run pytest -k voucher --no-cov
+```
+
+The contract of the seven routes is `docs/openapi.yaml` (tied to the code by
+`tests/test_openapi_contract.py`); the module map and environment variables are in
+[docs/technical.md](docs/technical.md).
 
 ### Voucher issuing
 
@@ -202,7 +225,9 @@ python3 scripts/check_vector_parity.py build/vector-report-python.json build/vec
 
 The `iac` job of the CI checks `template.yaml` without AWS credentials (the SDK reads
 empty files, so a tool that tries to reach AWS fails). SAM CLI 1.172.1 and checkov 3.4.6
-are pinned in the job. Local equivalents (WSL, from the repository root):
+are pinned in the job: cfn-lint, `sam validate --lint`, checkov and the template tests
+in `src/backend/tests/infra` (names, policies, throttling, parameters, rules). Nothing
+is deployed by the CI. Local equivalents (WSL, from the repository root):
 
 ```
 export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_REGION=us-east-1 SAM_CLI_TELEMETRY=0
@@ -243,17 +268,25 @@ osv-scanner scan source -L src/backend/uv.lock -L src/frontend/pubspec.lock
 
 The second `gitleaks` line scans the working tree including untracked files.
 
-## Running the game against the fixture songs
+## Running the app against the simulated server
 
-The two fixture songs are in `src/frontend/assets/fixtures/` and are read from the
-application bundle; no server of the project is needed. The page needs internet access to
-load the official YouTube player. Use a desktop browser (Chrome was measured) with a
-window of at least 1280 x 720.
+No backend is deployed yet, so run the app as a development build
+(`--dart-define=TYPEOKE_DEV=true`). It replaces the server with a simulated one inside the
+page: the account `simulated.player@example.com` accepts any non-empty password, and a
+"Simulated server" chip in the top bar selects a scenario (free plan with plays left or none,
+Pro or Max plan, first sign-in with a temporary password, password reset, a refused start,
+a result that fails to save, a rejected play, an expiring sign-in, voucher errors, a
+deletion that fails once). The simulated answers use the same codes as the real API. The
+page needs internet access to load the official YouTube player, and a song link you paste
+is checked only by the simulated server. A "Practice songs" section on the Play screen
+lists the two fixture songs in `src/frontend/assets/fixtures/`; they use no server session
+and nothing is counted or saved. Use a desktop browser (Chrome was measured) with a window
+of at least 1280 x 720.
 
-The app asks for a sign-in. No backend is deployed yet, so run it as a development build
-(`--dart-define=TYPEOKE_DEV=true`): it uses a simulated server, where the account
-`simulated.player@example.com` accepts any non-empty password. A build without that define
-and without the server values shows a configuration error.
+A release build (without `TYPEOKE_DEV`) has none of this. It needs three build values,
+`--dart-define=TYPEOKE_API_URL=<https url>`, `--dart-define=TYPEOKE_CLIENT_ID=<client id>`
+and `--dart-define=TYPEOKE_REGION=us-east-1`; without them it shows "This build is not
+configured".
 
 From `src/frontend` (Flutter serves the page on a local port):
 
@@ -283,11 +316,12 @@ uv run --project src/backend python scripts/generate_fixture.py --write src/fron
 
 ## Known limitations
 
-- No deployed backend: sign-in and the account screens run only against the simulated server
-  of development builds. Game settings are not stored; a page reload returns to English and
-  the default options.
-- Fixtures only: two local practice songs with synthetic lyrics; there is no song search or
-  URL input.
+- No deployed backend: sign-in, song lookup, plays, history, vouchers and the account screens
+  run only against the simulated server of development builds. Facts that need a real
+  deployment are listed in `docs/architecture.md`, "Open for spec 003". Game settings are not
+  stored; a page reload returns to English and the default options.
+- Invited players only, songs up to 5 minutes in English or Spanish with time-synced lyrics;
+  the practice songs (development builds only) have synthetic lyrics.
 - Desktop browsers with a physical keyboard. Measured in Chrome on Windows; Firefox was not
   measured. No mobile app.
 - The stack viability check did not pass all criteria on Chrome (frame rate, resume
@@ -295,13 +329,14 @@ uv run --project src/backend python scripts/generate_fixture.py --write src/fron
   measurements stay "not reliable" or provisional because the manual run will not be done
   (decision of 2026-12-04). See `docs/adr/0001-frontend-stack-flutter-web.md` and
   `docs/stack-performance-review-001.md`.
-- No cloud resource is deployed.
+- No cloud resource is deployed; the template and its checks are offline.
 
 ## Documentation
 
 - [Functional description](docs/functional.md)
 - [Technical description](docs/technical.md)
-- [Architecture](docs/architecture.md)
+- [Architecture](docs/architecture.md) (resource inventory, cost, open items for the first deployment)
+- [API contract](docs/openapi.yaml)
 - [Scoring rule book](docs/scoring.md)
 - [Decision records](docs/adr/README.md)
 
