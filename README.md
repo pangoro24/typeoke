@@ -237,7 +237,7 @@ python3 scripts/check_vector_parity.py build/vector-report-python.json build/vec
 The `iac` job checks `template.yaml` without AWS credentials (the SDK reads empty files, so
 a tool that tries to reach AWS fails): cfn-lint, `sam validate --lint` (SAM CLI pinned in
 `scripts/ci_local.sh`) and the template tests in `src/backend/tests/infra` (names, policies,
-throttling, parameters, rules). Nothing is deployed by the CI.
+throttling, parameters, rules). The `iac` job deploys nothing.
 
 ```
 bash scripts/ci_local.sh iac
@@ -359,8 +359,38 @@ uv run --project src/backend python scripts/generate_fixture.py --write src/fron
 ## Branching model
 
 Gitflow. Work happens on short-lived branches merged into `develop` by pull
-request. `develop` will deploy the `dev` environment from spec 003. `main` is
+request. `develop` deploys the `dev` environment (see "Deployment to dev"). `main` is
 reserved for `prod` and deploys nothing yet.
+
+## Deployment to dev
+
+A push to `develop` deploys `dev` (`us-east-2`) from `.github/workflows/ci.yml`, only after
+every check job is green, `infra-scan` included. Pull requests deploy nothing. Four jobs:
+
+| Job | Does |
+|---|---|
+| `build-backend` | `ci_local.sh sam-build`, without AWS access |
+| `deploy-backend` | account check, `sam deploy` with the values of `samconfig.toml` plus the secrets, smoke test of the API (401 and CORS) |
+| `build-web` | `ci_local.sh web-release` with the API address, client id and Region of the stack, without AWS access |
+| `deploy-web` | account check, upload, invalidation, smoke test (403 outside the country list, private bucket, content types) |
+
+Settings in GitHub. Secrets of the environment `dev` (its branch rule allows only `develop`):
+`ROLE_ARN`, `AWS_ACCOUNT_ID`, `ALERT_EMAIL`, `OWNER_PERMISSION_SET_NAME`,
+`BOUNDARY_POLICY_NAME`, `DEPLOY_ROLE_NAME`, `ARTIFACTS_BUCKET_PARAMETER`. Repository secrets: `CHECKOV_RULES_REPOSITORY`,
+`CHECKOV_RULES_READ_TOKEN`. The log is public: keep secrets in `env:` of the workflow and upload
+no packaged template, change set or stack output.
+
+The artifacts bucket of the account is read from SSM at run time (prefix `typeoke/dev`). The country list is the
+`AllowedCountries` parameter of the template (`PA`); `deploy-web` compares it with its own
+`EXPECTED_COUNTRIES`, so change both together.
+
+After the first deployment: create the three SecureStrings and confirm the alert email
+subscription (see the runbook in [docs/technical.md](docs/technical.md)). The workflow
+`destroy-dev` (started by hand) lists the stack by default and removes it when the mode is
+`destroy` and the repository name is typed as confirmation.
+
+Do not rerun an old `develop` run: it redeploys that older commit, template included. Roll back
+with a revert pull request.
 
 ## Legal notice
 

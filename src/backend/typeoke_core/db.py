@@ -24,7 +24,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from typeoke_core import call_budget, sessions, settings
-from typeoke_core.lyrics import ResolvedSong, SongSummary
+from typeoke_core.lyrics import ResolvedSong, SongSummary, is_refused_lookup
 from typeoke_core.models import (
     PlaySettings,
     Timeline,
@@ -248,9 +248,16 @@ def put_song(video_id: str, song: ResolvedSong, now: datetime) -> bool:
 
 
 def put_negative(video_id: str, code: str, now: datetime) -> bool:
-    """Store a negative outcome for ``negative_cache_seconds``; the first writer wins."""
+    """Store a negative outcome; the first writer wins.
+
+    A metadata refusal lives ``refused_lookup_cache_seconds`` (the video can be fixed by its
+    owner), any other outcome ``negative_cache_seconds``.
+    """
+    limits = settings.limits()
+    refused = is_refused_lookup(code)
+    ttl = limits.refused_lookup_cache_seconds if refused else limits.negative_cache_seconds
     item: dict[str, Any] = {"outcome": {"S": code}}
-    return _put_entry(video_id, item, now, settings.limits().negative_cache_seconds)
+    return _put_entry(video_id, item, now, ttl)
 
 
 def _put_entry(video_id: str, item: dict[str, Any], now: datetime, ttl_seconds: int) -> bool:
@@ -335,6 +342,37 @@ def _count_today(sub: str, now: datetime, field: str, limit: int | None) -> bool
     except BotoCoreError as error:
         raise StorageError("table write failed") from error
     return True
+
+
+@dataclass(frozen=True, slots=True)
+class DayLookups:
+    """The lookup counters of the ``DAY#`` item: new songs and refused videos."""
+
+    resolutions: int
+    refused: int
+
+
+def lookups_today(sub: str, now: datetime) -> DayLookups:
+    """Both lookup counters of the player on the UTC day of ``now``, in one read."""
+    try:
+        response = CLIENT.get_item(
+            TableName=settings.table_name(),
+            Key=_today(sub, now).as_item(),
+            ConsistentRead=True,
+            ProjectionExpression="resolutions, refusedLookups",
+        )
+        item = response.get("Item", {})
+        return DayLookups(
+            int(item.get("resolutions", {"N": "0"})["N"]),
+            int(item.get("refusedLookups", {"N": "0"})["N"]),
+        )
+    except (ClientError, BotoCoreError, KeyError, ValueError) as error:
+        raise StorageError("table read failed") from error
+
+
+def record_refused_lookup(sub: str, now: datetime) -> None:
+    """Count one refused lookup on the day item (atomic); the limit is checked before YouTube."""
+    _count_today(sub, now, "refusedLookups", None)
 
 
 def resolutions_today(sub: str, now: datetime) -> int:

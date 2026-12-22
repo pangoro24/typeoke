@@ -2,6 +2,7 @@
 # The checks of the CI jobs: the workflows call this script, so local and CI runs are the same.
 # Usage, from any folder: bash scripts/ci_local.sh <job>
 #   python | iac | infra-scan | flutter | parity (after python and flutter) | security
+# Deployment builds (used by ci.yml): sam-build | web-release (needs API_URL, CLIENT_ID, REGION)
 # Linux (WSL on Windows), except flutter, which also runs from Git Bash. One job at a time per
 # call; independent jobs may be started side by side if the machine has the memory.
 set -euo pipefail
@@ -67,6 +68,30 @@ job_iac() {
   uvb run cfn-lint ../../template.yaml
   uvx --from "aws-sam-cli==${SAM_CLI_VERSION}" sam validate --lint --template-file template.yaml --region us-east-2
   uvb run pytest tests/infra --no-cov
+}
+
+# Packages the functions into build/sam (not a hidden folder, so it can be an artifact).
+job_sam_build() {
+  export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
+  export AWS_DEFAULT_REGION=us-east-2 SAM_CLI_TELEMETRY=0
+  uvx --from "aws-sam-cli==${SAM_CLI_VERSION}" sam build --template-file template.yaml --build-dir build/sam
+}
+
+# The web build that is published. API_URL, CLIENT_ID and REGION come from the stack outputs.
+job_web_release() {
+  : "${API_URL:?}" "${CLIENT_ID:?}" "${REGION:?}"
+  cd src/frontend
+  flutter pub get --enforce-lockfile
+  flutter build web --release --csp --no-web-resources-cdn \
+    --dart-define="TYPEOKE_API_URL=$API_URL" \
+    --dart-define="TYPEOKE_CLIENT_ID=$CLIENT_ID" \
+    --dart-define="TYPEOKE_REGION=$REGION"
+  cd ../..
+  "$PYTHON" scripts/check_release_output.py --strip src/frontend/build/web
+  "$PYTHON" scripts/set_page_origins.py src/frontend/build/web \
+    --api-origin "$API_URL" --cognito-origin "https://cognito-idp.${REGION}.amazonaws.com"
+  need_gitleaks
+  gitleaks dir --redact --no-banner --exit-code 1 src/frontend/build/web
 }
 
 # The team rules scan. RULES_DIR: a copy of the rules repository at the commit of the workflow.
@@ -135,8 +160,10 @@ job_security() {
 case "${1:-}" in
   python | iac | flutter | parity | security) "job_$1" ;;
   infra-scan) job_infra_scan ;;
+  sam-build) job_sam_build ;;
+  web-release) job_web_release ;;
   *)
-    echo "usage: bash scripts/ci_local.sh python|iac|infra-scan|flutter|parity|security" >&2
+    echo "usage: bash scripts/ci_local.sh python|iac|infra-scan|flutter|parity|security|sam-build|web-release" >&2
     exit 2
     ;;
 esac

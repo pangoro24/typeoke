@@ -9,6 +9,10 @@ Counting (4.14, 4.16): the counter is read before any external call, incremented
 Bedrock call (atomically, below the limit) and decremented again when the attempt ends in
 ``UPSTREAM_UNAVAILABLE`` or, after the increment, in ``INTERNAL_ERROR`` (owner, 2026-12-07).
 A cache hit and an attempt that stops before Bedrock never count.
+
+YouTube quota (003 6.1-6.3): a video refused by its metadata is remembered for a short time and
+counted in a second day counter; either counter at its limit answers ``RESOLVE_LIMIT`` before
+YouTube. An upstream failure is neither remembered nor counted.
 """
 
 import time
@@ -94,8 +98,11 @@ class _Attempt:
             _emit("UpstreamUnavailable", error.upstream or "unknown")
             self.give_back()
             return
-        if lyrics.is_negative_cached(error.code):
+        refused = lyrics.is_refused_lookup(error.code)
+        if refused or lyrics.is_negative_cached(error.code):
             db.put_negative(video_id, error.code, self.request.now)
+        if refused:
+            db.record_refused_lookup(self.request.sub, self.request.now)
         if self.counted:
             _emit("ResolutionCounted")
 
@@ -132,8 +139,12 @@ def _resolve(request: api.Request, config: settings.ResolveSettings, url: str) -
         return api.Reply(cached.summary.to_json())
     if isinstance(cached, db.NegativeResult):
         raise ResolveError(cached.code)
-    limit = settings.limits().resolutions_per_day
-    if db.resolutions_today(request.sub, request.now) >= limit:
+    limits = settings.limits()
+    used = db.lookups_today(request.sub, request.now)
+    if (
+        used.resolutions >= limits.resolutions_per_day
+        or used.refused >= limits.refused_lookups_per_day
+    ):
         raise ResolveError("RESOLVE_LIMIT")
     attempt = _Attempt(request, config)
     try:

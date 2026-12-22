@@ -32,8 +32,10 @@ class Limits:
     free_plays_per_day: int
     pro_plays_per_day: int
     resolutions_per_day: int
+    refused_lookups_per_day: int
     voucher_failed_attempts_per_day: int
     negative_cache_seconds: int
+    refused_lookup_cache_seconds: int
     lyrics_cache_seconds: int
     session_grace_seconds: int
     session_cleanup_seconds: int

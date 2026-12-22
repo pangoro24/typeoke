@@ -80,8 +80,8 @@ paths:
                   - {$ref: "#/components/schemas/ErrorSongNotIdentified"}
         "429":
           description: |
-            The daily limit of new songs was reached (`RESOLVE_LIMIT`), or the gateway or
-            function throttled the request. A gateway 429 has no `{code, message}` body.
+            The daily limit of new songs, or of refused lookups of videos not in the cache, was
+            reached (`RESOLVE_LIMIT`), or the gateway or function throttled the request. A gateway 429 has no `{code, message}` body.
           content:
             application/json:
               schema:

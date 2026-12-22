@@ -1,0 +1,130 @@
+# Removes the dev deployment, started by hand. The default mode only lists the stack resources.
+# The three SecureString parameters are not part of the stack: the owner deletes them.
+name: destroy-dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: plan lists the stack resources, destroy deletes them
+        type: choice
+        options: [plan, destroy]
+        default: plan
+        required: true
+      confirm:
+        description: Repository name, required to destroy
+        type: string
+        default: ""
+        required: false
+
+permissions: {}
+
+# The log is public. Every step that calls AWS passes its errors through this filter: ARNs,
+# account and organization identifiers and the suffix of Identity Center roles.
+env:
+  REDACT: |-
+    s/arn:aws[a-z-]*:[^[:space:]"',]*/arn:[redacted]/g
+    s/[0-9]{12}/************/g
+    s/(^|[^A-Za-z0-9-])(o-[a-z0-9]{10,32}|ou-[a-z0-9]{4,32}-[a-z0-9]{8,32}|r-[a-z0-9]{4,32}|p-[A-Za-z0-9_]{8,128})/\1[redacted-id]/g
+    s/(AWSReservedSSO_[A-Za-z0-9+=,.@_-]*)_[0-9a-f]{16}/\1_[redacted]/g
+
+# Shared with the deployment jobs: never two at once, and a newer run does not replace a
+# teardown that is waiting.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  destroy:
+    name: destroy-dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: dev
+    permissions:
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      STACK_NAME: stk-useast2-typeoke-dev
+      # Not read by any step: referencing it hides the role name in AWS error messages.
+      DEPLOY_ROLE_NAME: ${{ secrets.DEPLOY_ROLE_NAME }}
+    steps:
+      - name: Check the confirmation
+        if: inputs.mode == 'destroy'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+        run: |
+          if [[ "$CONFIRM" != "$REPOSITORY_NAME" ]]; then
+            echo "::error::To destroy, confirm must equal the repository name"
+            exit 1
+          fi
+
+      # Fails before any other step when the role belongs to another account.
+      - name: AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.ROLE_ARN }}
+          allowed-account-ids: ${{ secrets.AWS_ACCOUNT_ID }}
+          mask-aws-account-id: true
+          aws-region: us-east-2
+
+      # No physical IDs: this log is public.
+      - name: List the stack resources
+        run: |
+          exec 2> >(sed -E "$REDACT" >&2)
+          aws cloudformation list-stack-resources --stack-name "$STACK_NAME" \
+            --query 'StackResourceSummaries[].[LogicalResourceId, ResourceType, ResourceStatus]' \
+            --output text
+
+      # A versioned bucket is deleted only when every version and delete marker is gone.
+      - name: Empty the web bucket
+        if: inputs.mode == 'destroy'
+        run: |
+          exec 2> >(sed -E "$REDACT" >&2)
+          bucket="$(aws cloudformation list-stack-resources --stack-name "$STACK_NAME" \
+            --query "StackResourceSummaries[?LogicalResourceId=='WebBucket' && ResourceStatus!='DELETE_COMPLETE'].PhysicalResourceId" \
+            --output json | jq -r '.[0] // empty')"
+          if [[ -z "$bucket" ]]; then
+            echo "The stack has no web bucket"
+            exit 0
+          fi
+          echo "::add-mask::$bucket"
+          page="$RUNNER_TEMP/page.json"
+          batch="$RUNNER_TEMP/batch.json"
+          errors="$RUNNER_TEMP/errors.txt"
+          while true; do
+            # One page holds at most 1000 entries, the limit of one delete request.
+            if ! aws s3api list-object-versions --bucket "$bucket" --no-paginate --output json \
+              >"$page" 2>"$errors"; then
+              if grep -q NoSuchBucket "$errors"; then
+                echo "The web bucket does not exist"
+                break
+              fi
+              cat "$errors" >&2
+              exit 1
+            fi
+            jq -s '{Objects: [.[] | (.Versions // [])[], (.DeleteMarkers // [])[] | {Key, VersionId}], Quiet: true}' \
+              "$page" >"$batch"
+            if [[ "$(jq '.Objects | length' "$batch")" == "0" ]]; then
+              echo "The web bucket is empty"
+              break
+            fi
+            # A partial failure ends with exit code 0, so the answer is checked.
+            failed="$(aws s3api delete-objects --bucket "$bucket" --delete "file://$batch" \
+              --query 'Errors[].Code' --output json)"
+            if [[ -n "$failed" && "$failed" != "null" ]]; then
+              echo "::error::Some objects could not be deleted: $failed"
+              exit 1
+            fi
+          done
+
+      - name: Delete the stack
+        if: inputs.mode == 'destroy'
+        run: |
+          exec 2> >(sed -E "$REDACT" >&2)
+          aws cloudformation delete-stack --stack-name "$STACK_NAME"
+          aws cloudformation wait stack-delete-complete --stack-name "$STACK_NAME"
+          echo "Stack deleted. The key is removed after its 7-day waiting period."

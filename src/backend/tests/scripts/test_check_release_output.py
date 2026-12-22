@@ -118,6 +118,7 @@ class Tree:
         """What `flutter build web --release` really leaves behind."""
         put(self.build, f"assets/{FIXTURE_ASSET}", json.dumps({"video_id": "vid_1234567"}))
         put(self.build, "flutter.js.map", "{}")
+        put(self.build, "flutter.js", "a();\n//# sourceMappingURL=flutter.js.map\n")
         write_manifest(self.build, FULL_MANIFEST)
 
     def run(self, *extra: str) -> int:
@@ -141,6 +142,7 @@ def test_clean_release_tree_passes(tree: Tree, capsys: pytest.CaptureFixture[str
     [
         (f"assets/{FIXTURE_ASSET}", "{}", "fixture file"),
         ("main.dart.js.map", "{}", "source map"),
+        ("flutter.js", "a();\n//# sourceMappingURL=flutter.js.map\n", "source map"),
         ("main.dart.js", "//# sourceMappingURL=data:application/json;base64,e30=", "source map"),
         ("main.dart.js", 'x="en-song"', "fixture"),
         ("main.dart.js", 'x="vid_1234567"', "fixture"),
@@ -188,6 +190,7 @@ def test_strip_removes_fixtures_maps_and_manifest_entries(tree: Tree) -> None:
 
     assert not (tree.build / "assets" / "assets" / "fixtures").exists()
     assert not (tree.build / "flutter.js.map").exists()
+    assert (tree.build / "flutter.js").read_bytes() == b"a();\n"
     data = (tree.build / "assets" / "AssetManifest.bin").read_bytes()
     assert data == encode(CLEAN_MANIFEST)
     wrapped = json.loads((tree.build / "assets" / "AssetManifest.bin.json").read_text("utf-8"))
