@@ -478,7 +478,8 @@ def redeem_voucher(
 
     ``seen_plan`` is the ``get_plan`` result the ``grant`` was decided from (``None`` when
     there was no plan item). The voucher is marked used (``usedBy``, ``usedAt``) only while it
-    exists, is unused and its deadline is strictly after ``now``; the ``PLAN`` item is written
+    exists, is unused (neither ``usedBy`` nor ``usedAt``; ``usedAt`` outlives account deletion)
+    and its deadline is strictly after ``now``; the ``PLAN`` item is written
     from ``grant`` only while it is still ``seen_plan``; and the ``USER#<sub>`` /
     ``VOUCHER#<hmac>`` link used by account deletion is written. The link has no ``expiresAt``
     on purpose: it must outlive TTL until deletion removes it. When a condition fails nothing is
@@ -493,7 +494,7 @@ def redeem_voucher(
                 "Key": voucher_key(voucher_hmac).as_item(),
                 "UpdateExpression": "SET #used_by = :sub, #used_at = :now",
                 "ConditionExpression": "attribute_exists(PK) AND attribute_not_exists(#used_by) "
-                "AND #redeem_by > :now",
+                "AND attribute_not_exists(#used_at) AND #redeem_by > :now",
                 "ExpressionAttributeNames": {
                     "#used_by": "usedBy",
                     "#used_at": "usedAt",

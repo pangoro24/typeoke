@@ -207,6 +207,7 @@ def test_hmac_is_the_same_with_and_without_hyphens_and_depends_on_the_key() -> N
         None,
         {},
         {**_voucher(), "usedBy": "someone"},
+        {**_voucher(), "usedAt": NOW_EPOCH - 5},
         _voucher(plan="free"),
         _voucher(plan="gold"),
         _voucher(plan=1),

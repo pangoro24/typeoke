@@ -121,6 +121,27 @@ def test_a_voucher_redeems_only_once(table_name: str, moto_client: Any) -> None:
     assert voucher is not None and voucher["usedBy"] == SUB
 
 
+def test_a_voucher_stays_used_after_the_account_that_redeemed_it_is_detached(
+    table_name: str, moto_client: Any
+) -> None:
+    put_voucher(moto_client, NOW + timedelta(days=3))
+    assert db.redeem_voucher(SUB, HMAC, grant(), NOW, None) is OK
+    assert db.detach_voucher(HMAC) is True
+    voucher = db.get_voucher(HMAC)
+    assert voucher is not None and "usedBy" not in voucher and "usedAt" in voucher
+    assert isinstance(plans.redeem_decision(voucher, None, False, NOW), plans.RedeemInvalid)
+    assert db.redeem_voucher(OTHER, HMAC, grant(), NOW, None) is INVALID
+    assert db.get_plan(OTHER) is None
+
+
+def test_a_voucher_item_with_used_at_but_no_used_by_is_invalid(
+    table_name: str, moto_client: Any
+) -> None:
+    put_voucher(moto_client, NOW + timedelta(days=3), usedAt={"N": "1000"})
+    assert db.redeem_voucher(SUB, HMAC, grant(), NOW, None) is INVALID
+    assert db.get_plan(SUB) is None
+
+
 class RedeemingFirst:
     """A client that completes a rival redemption right before the first transaction."""
 
