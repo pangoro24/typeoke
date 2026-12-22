@@ -18,7 +18,7 @@ import '../support/song_fixtures.dart';
 const ServerConfig _server = ServerConfig(
   apiBaseUrl: 'https://api.example.test',
   cognitoClientId: 'abc123DEF456',
-  region: 'us-east-1',
+  region: 'us-east-2',
 );
 
 class _Requests {
@@ -109,7 +109,7 @@ void main() {
       final storage = FakeRefreshTokenStorage()..value = 'refresh-1';
       await _pump(tester, _build(_server, requests, storage: storage));
       expect(requests.urls, [
-        Uri.parse('https://cognito-idp.us-east-1.amazonaws.com/'),
+        Uri.parse('https://cognito-idp.us-east-2.amazonaws.com/'),
       ]);
       // The empty answer is not a session: the player signs in again.
       expect(find.byKey(SignInScreen.screenKey), findsOneWidget);

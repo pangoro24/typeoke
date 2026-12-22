@@ -12,7 +12,7 @@ from botocore.stub import Stubber
 from typeoke_core import bedrock
 from typeoke_core.lyrics import ResolveError
 
-MODEL_ID = "arn:aws:bedrock:us-east-1:fake-account:application-inference-profile/fake"
+MODEL_ID = "arn:aws:bedrock:us-east-2:fake-account:application-inference-profile/fake"
 GOOD = {"artist": "Fake Artist", "track": "Fake Track", "language": "en", "isSong": True}
 USAGE = {"inputTokens": 120, "outputTokens": 30, "totalTokens": 150}
 

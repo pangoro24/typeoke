@@ -46,7 +46,7 @@ except ImportError as error:  # pragma: no cover - depends on the interpreter us
     )
     raise SystemExit(2) from error
 
-REGION: Final = "us-east-1"
+REGION: Final = "us-east-2"
 ENVIRONMENTS: Final = ("dev", "prod")
 EXIT_OK: Final = 0
 EXIT_MISSING_PARAMETER: Final = 3
@@ -83,8 +83,8 @@ class IssueError(Exception):
 
 
 def table_name(env: str) -> str:
-    """Table name of the template: ``tb-useast1-typeoke-data-<env>`` (``DataTable``)."""
-    return f"tb-useast1-typeoke-data-{env}"
+    """Table name of the template: ``tb-useast2-typeoke-data-<env>`` (``DataTable``)."""
+    return f"tb-useast2-typeoke-data-{env}"
 
 
 def parameter_name(env: str) -> str:

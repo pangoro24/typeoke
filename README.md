@@ -26,8 +26,19 @@ builds (see "Running the app against the simulated server").
 
 ## Checks
 
-Run every check from the repository root before pushing. The commands are the
-ones the CI runs.
+Run every check from the repository root before pushing. `scripts/ci_local.sh <job>` runs
+the same commands as the CI job of that name (the workflows call it), with the tool versions
+pinned in it:
+
+```
+bash scripts/ci_local.sh python     # also: iac, flutter, parity, security, infra-scan
+```
+
+Run it in WSL, one job at a time; `flutter` also runs from Git Bash on Windows (uppercase
+drive path, see the Flutter section; set `PYTHON=py` if there is no `python3`). `parity` needs
+the files that `python` and `flutter` write in `build/`. `security` and `flutter` download the
+pinned scanners on Linux x64 when they are not installed. The sections below explain the
+commands; to run one alone, copy it from there.
 
 ### Python
 
@@ -90,9 +101,9 @@ The contract of the seven routes is `docs/openapi.yaml` (tied to the code by
 ### Voucher issuing
 
 `scripts/issue_voucher.py` issues one voucher with your own AWS credentials (from the
-environment; the Region is fixed to `us-east-1`). It reads the SecureString
+environment; the Region is fixed to `us-east-2`). It reads the SecureString
 `/typeoke/<env>/voucher/hash-key`, stores only the keyed hash of the code in the table
-`tb-useast1-typeoke-data-<env>` and prints the code once; no file is written:
+`tb-useast2-typeoke-data-<env>` and prints the code once; no file is written:
 
 ```bash
 uv --directory src/backend run python ../../scripts/issue_voucher.py --env dev --plan pro --days 30 [--redeem-within-days 30]
@@ -223,18 +234,23 @@ python3 scripts/check_vector_parity.py build/vector-report-python.json build/vec
 
 ### Infrastructure (IaC)
 
-The `iac` job of the CI checks `template.yaml` without AWS credentials (the SDK reads
-empty files, so a tool that tries to reach AWS fails). SAM CLI 1.172.1 and checkov 3.4.6
-are pinned in the job: cfn-lint, `sam validate --lint`, checkov and the template tests
-in `src/backend/tests/infra` (names, policies, throttling, parameters, rules). Nothing
-is deployed by the CI. Local equivalents (WSL, from the repository root):
+The `iac` job checks `template.yaml` without AWS credentials (the SDK reads empty files, so
+a tool that tries to reach AWS fails): cfn-lint, `sam validate --lint` (SAM CLI pinned in
+`scripts/ci_local.sh`) and the template tests in `src/backend/tests/infra` (names, policies,
+throttling, parameters, rules). Nothing is deployed by the CI.
 
 ```
-export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_DEFAULT_REGION=us-east-1 SAM_CLI_TELEMETRY=0
-uv --directory src/backend run cfn-lint ../../template.yaml
-uvx --from "aws-sam-cli==1.172.1" sam validate --lint --template-file template.yaml --region us-east-1
-uvx "checkov==3.4.6" --framework cloudformation --file template.yaml --compact --quiet --skip-download
-uv --directory src/backend run pytest tests/infra --no-cov
+bash scripts/ci_local.sh iac
+```
+
+The `infra-scan` job scans the template with the custom Checkov rules of the team, which live
+in a private repository; factory checks are not run and exceptions exist only there. The
+workflow `.github/workflows/infra-scan.yml` pins the commit of the rules and needs the
+repository secrets `CHECKOV_RULES_REPOSITORY` and `CHECKOV_RULES_READ_TOKEN`. With access to the rules, run it on a copy of
+that repository at the same commit:
+
+```
+RULES_DIR=<copy of the rules repository> bash scripts/ci_local.sh infra-scan
 ```
 
 ### Security
@@ -285,7 +301,7 @@ of at least 1280 x 720.
 
 A release build (without `TYPEOKE_DEV`) has none of this. It needs three build values,
 `--dart-define=TYPEOKE_API_URL=<https url>`, `--dart-define=TYPEOKE_CLIENT_ID=<client id>`
-and `--dart-define=TYPEOKE_REGION=us-east-1`; without them it shows "This build is not
+and `--dart-define=TYPEOKE_REGION=us-east-2`; without them it shows "This build is not
 configured".
 
 From `src/frontend` (Flutter serves the page on a local port):

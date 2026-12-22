@@ -1,0 +1,61 @@
+# Scan of the template with the custom rules of the team, called by ci.yml. This repository is
+# public, so it cannot call the shared workflow of the private rules repository: it checks the
+# rules out at a pinned commit with a read token and runs the same tool in its own job.
+name: infra-scan
+
+on:
+  workflow_call:
+    secrets:
+      CHECKOV_RULES_READ_TOKEN:
+        description: Read-only token of the contents of the rules repository
+        required: true
+      CHECKOV_RULES_REPOSITORY:
+        description: Rules repository, as owner/name
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  RULES_COMMIT: 698ec0039d0ea1c6c3c3a5558e38c0a38069d579 # v1.2.1
+  RULES_DISPLAY: v1.2.1
+
+jobs:
+  infra-scan:
+    name: infra-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      # An empty repository input would make the next checkout take this repository instead.
+      - name: Require the rules repository
+        env:
+          RULES_REPOSITORY: ${{ secrets.CHECKOV_RULES_REPOSITORY }}
+        run: |
+          if [[ -z "${RULES_REPOSITORY//[[:space:]]/}" ]]; then
+            echo "::error::The secret CHECKOV_RULES_REPOSITORY is empty or not available"
+            exit 1
+          fi
+      - name: Check out the rules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ secrets.CHECKOV_RULES_REPOSITORY }}
+          ref: ${{ env.RULES_COMMIT }}
+          token: ${{ secrets.CHECKOV_RULES_READ_TOKEN }}
+          path: scan-rules
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.5"
+      - name: Scan with the custom rules
+        env:
+          RULES_DIR: ${{ github.workspace }}/scan-rules
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BASE_REF: ${{ github.base_ref }}
+          REPOSITORY: ${{ github.repository }}
+        run: bash app/scripts/ci_local.sh infra-scan

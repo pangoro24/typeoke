@@ -35,7 +35,7 @@ from typeoke_core.models import (
 )
 from typeoke_core.plans import RedeemGrant
 
-REGION = "us-east-1"
+REGION = "us-east-2"
 # Formats of docs/openapi.yaml: sessionId is settings.SUB_PATTERN, videoId is 11 characters.
 # The voucher segment is the HMAC-SHA256 of the code as lower-case hex (ADR 0010).
 VOUCHER_HMAC_PATTERN = re.compile(r"^[0-9a-f]{64}$")

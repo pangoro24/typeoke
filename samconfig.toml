@@ -1,111 +1,55 @@
 version = 0.1
 
 # Per-environment deployment values. No account id, e-mail or secret here (a CI text check
-# enforces it). Parameters without a default are NOT stored in this file:
-#   BoundaryPolicyName, DeployRoleName, OwnerRoleName (names of the account baseline),
-#   CorsAllowedOrigins for prod (https origin of the web hosting), AlertEmail (task 6.1).
-# SAM CLI reads one config file and does not merge samconfig.local.toml, so pass them on the
-# command line; --parameter-overrides on the command line replaces the list of this file, so
-# repeat the file values (see the [<env>.deploy.parameters] section) together with the extra ones:
-#   sam deploy --config-env dev --parameter-overrides \
-#     "Env=dev" \
-#     "LogLevel=DEBUG" \
-#     "LogRetentionDays=30" \
-#     "CorsAllowedOrigins=http://localhost:8080" \
-#     "GuardMode=enforce" \
-#     "MaxPlanDailySessions=100" \
-#     "StageRateLimit=1" \
-#     "StageBurstLimit=2" \
-#     "ResolveRateLimit=1" \
-#     "ResolveBurstLimit=2" \
-#     "StatefulRetainPolicy=Delete" \
-#     "BudgetAmount=10" \
-#     "BedrockInputTokensPerDay=100000" \
-#     "BedrockOutputTokensPerDay=20000" \
-#     "TableMaxReadRequestUnits=200" \
-#     "TableMaxWriteRequestUnits=1000" \
-#     "DeleteRateLimit=1" \
-#     "DeleteBurstLimit=2" \
-#     "PlayRouteRateLimit=1" \
-#     "PlayRouteBurstLimit=3" \
-#     "AlertEmail=<from the GitHub environment secret>" \
-#     "BoundaryPolicyName=<name>" \
-#     "DeployRoleName=<name>" \
-#     "OwnerRoleName=<name>"
-# (prod: same with its own section values and CorsAllowedOrigins=https://<origin>).
-# Alternative: a full copy named samconfig.local.toml (ignored by git) passed with
-#   sam deploy --config-file samconfig.local.toml --config-env dev
+# enforces it). Values equal in dev and prod are the defaults of the template and are not repeated.
+# Not stored in this file, passed by the deployment:
+#   AlertEmail (NoEcho), OwnerPermissionSetName, BoundaryPolicyName and DeployRoleName, from the
+#   GitHub environment secrets ALERT_EMAIL, OWNER_PERMISSION_SET_NAME, BOUNDARY_POLICY_NAME and
+#   DEPLOY_ROLE_NAME (the template has no default for them),
+#   CorsAllowedOrigins for prod (https origin of the web hosting),
+#   the artifacts bucket of the account baseline (--s3-bucket; its name is read from SSM).
+# --parameter-overrides on the command line replaces the list of this file, so repeat the file
+# values (see the [<env>.deploy.parameters] section) together with the extra ones:
+#   sam deploy --config-env dev --s3-bucket <name> --parameter-overrides \
+#     <every "Name=value" of the section> \
+#     "AlertEmail=<address>" "OwnerPermissionSetName=<name>" \
+#     "BoundaryPolicyName=<name>" "DeployRoleName=<name>"
 # Env, StatefulRetainPolicy and LogRetentionDays are cross-checked by the template Rules.
 
 [dev.deploy.parameters]
-stack_name = "stk-useast1-typeoke-dev"
-region = "us-east-1"
-resolve_s3 = true
+stack_name = "stk-useast2-typeoke-dev"
+region = "us-east-2"
 capabilities = "CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"
 confirm_changeset = true
-tags = "team-owner=\"nube-segura\" project-name=\"typeoke\" app-name=\"typeoke-backend\" repo-name=\"typeoke\" env-type=\"dev\""
+tags = "team-owner=\"nube-segura\" project-name=\"typeoke\" app-name=\"typeoke\" repo-name=\"typeoke\" env-type=\"dev\""
 parameter_overrides = [
   "Env=dev",
   "LogLevel=DEBUG",
   "LogRetentionDays=30",
   "CorsAllowedOrigins=http://localhost:8080",
-  "GuardMode=enforce",
-  "MaxPlanDailySessions=100",
-  "StageRateLimit=1",
-  "StageBurstLimit=2",
-  "ResolveRateLimit=1",
-  "ResolveBurstLimit=2",
-  "VoucherRateLimit=1",
-  "VoucherBurstLimit=2",
+  # First deployment: measure before refusing; back to enforce after the metrics review.
+  "GuardMode=log-only",
   "StatefulRetainPolicy=Delete",
-  "BudgetAmount=10",
-  "BedrockInputTokensPerDay=100000",
-  "BedrockOutputTokensPerDay=20000",
-  "DeleteRateLimit=1",
-  "DeleteBurstLimit=2",
-  "PlayRouteRateLimit=1",
-  "PlayRouteBurstLimit=3",
-  "TableMaxReadRequestUnits=200",
-  "TableMaxWriteRequestUnits=1000",
 ]
 
 [prod.deploy.parameters]
-stack_name = "stk-useast1-typeoke-prod"
-region = "us-east-1"
-resolve_s3 = true
+stack_name = "stk-useast2-typeoke-prod"
+region = "us-east-2"
 capabilities = "CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND"
 confirm_changeset = true
-tags = "team-owner=\"nube-segura\" project-name=\"typeoke\" app-name=\"typeoke-backend\" repo-name=\"typeoke\" env-type=\"prod\""
+tags = "team-owner=\"nube-segura\" project-name=\"typeoke\" app-name=\"typeoke\" repo-name=\"typeoke\" env-type=\"prod\""
 parameter_overrides = [
   "Env=prod",
   "LogLevel=INFO",
   "LogRetentionDays=90",
   "GuardMode=enforce",
-  "MaxPlanDailySessions=100",
-  # Prod starting values equal dev; review them before the prod deploy. Throttling is per route
-  # (no stage aggregate): Stage* is the default of a route without its own setting.
-  "StageRateLimit=1",
-  "StageBurstLimit=2",
-  "ResolveRateLimit=1",
-  "ResolveBurstLimit=2",
-  "VoucherRateLimit=1",
-  "VoucherBurstLimit=2",
   "StatefulRetainPolicy=Retain",
-  "BudgetAmount=10",
-  "BedrockInputTokensPerDay=100000",
-  "BedrockOutputTokensPerDay=20000",
-  "DeleteRateLimit=1",
-  "DeleteBurstLimit=2",
-  "PlayRouteRateLimit=1",
-  "PlayRouteBurstLimit=3",
-  "TableMaxReadRequestUnits=200",
-  "TableMaxWriteRequestUnits=1000",
-  # Prod deploy blocker 10 (HARD, enforced by the template Rules): the prod cost values above
-  # (BudgetAmount, BedrockInputTokensPerDay, BedrockOutputTokensPerDay, the throttling values
-  # and the two table ceilings) are the dev starting values, not decisions. Review them
-  # (budget against the expected prod traffic, token thresholds against the per-player caps,
-  # throttling and ceilings against dev measurements), edit the lines, then change this
-  # line to "yes". Until then the prod deploy is refused.
+  # Prod deploy blocker 10 (HARD, enforced by the template Rules): the cost values in force
+  # (BudgetAmount, BedrockInputTokensPerDay, BedrockOutputTokensPerDay, the throttling values and
+  # the two table ceilings, all template defaults) are the dev starting values, not decisions.
+  # Review them (budget against the expected prod traffic, token thresholds against the per-player
+  # caps, throttling and ceilings against dev measurements), add an override line here for each
+  # one that changes, then change this line to "yes". Until then the prod deploy is refused.
   "ProdCostLimitsReviewed=no",
   # Prod deploy blocker (CONC-01): add "ResolveReservedConcurrency=<n>" once the Lambda
   # concurrency quota is raised; the template Rules refuse prod while it is 0.

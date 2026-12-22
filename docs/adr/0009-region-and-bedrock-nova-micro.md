@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-06). Owner decisions E1 and E2 (2026-12-04); Region confirmed in the interview round of spec 002 (question Q3, 2026-12-04); Nova only by assumption A1 of spec 002 and constitution 1.1.0. Forced tool use on Nova Micro verified by task 3.4 (2026-12-07).
+Accepted (2026-12-06). Decision 1 (Region `us-east-1`) is superseded by [ADR 0013](0013-region-us-east-2-and-us-inference-profile.md) (2026-12-21); the profile source and the consequences about one Region change with it. Owner decisions E1 and E2 (2026-12-04); Region confirmed in the interview round of spec 002 (question Q3, 2026-12-04); Nova only by assumption A1 of spec 002 and constitution 1.1.0. Forced tool use on Nova Micro verified by task 3.4 (2026-12-07).
 
 ## Date
 

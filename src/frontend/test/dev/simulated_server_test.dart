@@ -52,7 +52,7 @@ class _Rig {
       config: const ServerConfig(
         apiBaseUrl: 'https://api.example.test',
         cognitoClientId: 'simclient',
-        region: 'us-east-1',
+        region: 'us-east-2',
       ),
       auth: auth,
       httpClient: server,
@@ -516,7 +516,7 @@ void main() {
         );
         expect(api.statusCode, 400);
         final cognito = await rig.server.post(
-          Uri.parse('https://cognito-idp.us-east-1.amazonaws.com/'),
+          Uri.parse('https://cognito-idp.us-east-2.amazonaws.com/'),
           headers: {'X-Amz-Target': 'AWSCognitoIdentityProviderService.Other'},
           body: 'not json',
         );

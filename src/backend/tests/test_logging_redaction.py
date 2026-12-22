@@ -272,7 +272,7 @@ def test_delete_logs_no_token_or_text(
     monkeypatch: pytest.MonkeyPatch,
     log_output: io.StringIO,
 ) -> None:
-    client = boto3.client("cognito-idp", region_name="us-east-1")
+    client = boto3.client("cognito-idp", region_name="us-east-2")
     pool_id = client.create_user_pool(PoolName="redaction-pool")["UserPool"]["Id"]
     try:
         client.admin_create_user(UserPoolId=pool_id, Username=PLAYER)

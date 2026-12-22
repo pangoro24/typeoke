@@ -43,7 +43,7 @@ class OfflineApi extends ApiClient {
         config: const ServerConfig(
           apiBaseUrl: 'https://api.example.test',
           cognitoClientId: clientId,
-          region: 'us-east-1',
+          region: 'us-east-2',
         ),
         auth: auth,
         httpClient: MockClient((_) => throw StateError('unexpected request')),

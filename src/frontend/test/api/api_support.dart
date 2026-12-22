@@ -112,7 +112,7 @@ class ApiEnv {
       config: const ServerConfig(
         apiBaseUrl: apiBase,
         cognitoClientId: clientId,
-        region: 'us-east-1',
+        region: 'us-east-2',
       ),
       auth: controller,
       httpClient: MockClient((request) async {
