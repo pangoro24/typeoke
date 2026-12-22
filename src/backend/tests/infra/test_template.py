@@ -752,6 +752,14 @@ def test_owner_is_matched_by_permission_set_and_the_deploy_role_can_use_the_tabl
         ), sid
 
 
+def test_deploy_role_may_only_encrypt_the_youtube_key_through_ssm(tpl: Template) -> None:
+    by_sid = {s["Sid"]: s for s in props(tpl["Resources"]["DataKey"])["KeyPolicy"]["Statement"]}
+    statement = by_sid["DataPlaneSsmDeploy"]
+    assert statement["Action"] == "kms:Encrypt"
+    context = statement["Condition"]["StringEquals"]["kms:EncryptionContext:PARAMETER_ARN"]
+    assert sub_text(context).endswith(":parameter/typeoke/${Env}/youtube/api-key")
+
+
 def test_names_supplied_by_the_deployment_have_no_default(tpl: Template) -> None:
     for name in ("BoundaryPolicyName", "DeployRoleName", "OwnerPermissionSetName"):
         assert "Default" not in tpl["Parameters"][name], name

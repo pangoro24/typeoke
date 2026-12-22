@@ -376,7 +376,9 @@ every check job is green, `infra-scan` included. Pull requests deploy nothing. F
 
 Settings in GitHub. Secrets of the environment `dev` (its branch rule allows only `develop`):
 `ROLE_ARN`, `AWS_ACCOUNT_ID`, `ALERT_EMAIL`, `OWNER_PERMISSION_SET_NAME`,
-`BOUNDARY_POLICY_NAME`, `DEPLOY_ROLE_NAME`, `ARTIFACTS_BUCKET_PARAMETER`. Repository secrets: `CHECKOV_RULES_REPOSITORY`,
+`BOUNDARY_POLICY_NAME`, `DEPLOY_ROLE_NAME`, `ARTIFACTS_BUCKET_PARAMETER`, `YOUTUBE_API_KEY`
+(the YouTube Data API key; while it is empty or `REPLACE_ME` the deployment goes on and new songs
+cannot be resolved). Repository secrets: `CHECKOV_RULES_REPOSITORY`,
 `CHECKOV_RULES_READ_TOKEN`. The log is public: keep secrets in `env:` of the workflow and upload
 no packaged template, change set or stack output.
 
@@ -384,7 +386,8 @@ The artifacts bucket of the account is read from SSM at run time (prefix `typeok
 `AllowedCountries` parameter of the template (`PA`); `deploy-web` compares it with its own
 `EXPECTED_COUNTRIES`, so change both together.
 
-After the first deployment: create the three SecureStrings and confirm the alert email
+After the first deployment: create the two SecureStrings that are made by hand (the YouTube one
+is written by `deploy-backend`) and confirm the alert email
 subscription (see the runbook in [docs/technical.md](docs/technical.md)). The workflow
 `destroy-dev` (started by hand) lists the stack by default and removes it when the mode is
 `destroy` and the repository name is typed as confirmation.

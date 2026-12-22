@@ -732,6 +732,19 @@ Resources:
               StringEquals:
                 kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
                 kms:CallerAccount: !Ref AWS::AccountId
+          # The deployment writes the YouTube key: a standard SecureString is one kms:Encrypt
+          # call with the parameter ARN as encryption context. No Decrypt for this role.
+          - Sid: DataPlaneSsmDeploy
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${DeployRoleName}
+            Action: kms:Encrypt
+            Resource: "*"
+            Condition:
+              StringEquals:
+                kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                kms:CallerAccount: !Ref AWS::AccountId
+                kms:EncryptionContext:PARAMETER_ARN: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/typeoke/${Env}/youtube/api-key
           - Sid: DataPlaneSsmOwner
             Effect: Allow
             Principal:
