@@ -11,8 +11,9 @@ import '../game/results_breakdown.dart';
 import '../l10n/app_localizations.dart';
 import '../scoring/models.dart';
 import 'api_error_text.dart';
+import 'result_popup.dart';
+import 'speed_name.dart';
 import 'theme.dart';
-import 'tier_popup.dart';
 
 /// Key of the results summary (it takes the place of the side panel).
 const Key resultsSummaryKey = ValueKey<String>('results-summary');
@@ -289,7 +290,7 @@ class _Actions extends StatelessWidget {
 }
 
 /// The summary of a finished play (requirements 15.1, 15.2, 15.4, 8.1, 18.5):
-/// score, rank, accuracy, hit rate, best combo, the two options the play used
+/// score, rank, accuracy, hit rate, best combo, the options and speed the play used
 /// and, for a play that jumped, that it is not eligible for leaderboards. It
 /// sits in the place of the side panel, never over the player.
 ///
@@ -382,6 +383,12 @@ class ResultsSummary extends StatelessWidget {
                   state(settings.caseInsensitive),
                 ),
               ),
+              Text(
+                l10n.resultsOptionValue(
+                  l10n.optionSpeed,
+                  speedName(settings.speedPct),
+                ),
+              ),
             ],
           ),
         ),
@@ -468,8 +475,8 @@ class _SeekedStatement extends StatelessWidget {
   }
 }
 
-/// The line by line list of a finished play (15.2): points, bonus and, for
-/// every scorable word, its tier and accuracy. It scrolls inside its own box;
+/// The line by line list of a finished play: one row per line with its result,
+/// accuracy, points and bonus. It scrolls inside its own box;
 /// when it has the keyboard focus the arrow keys and Page Up and Page Down
 /// scroll it (ui-brief: keyboard path).
 class ResultsBreakdown extends StatefulWidget {
@@ -558,8 +565,7 @@ class _ResultsBreakdownState extends State<ResultsBreakdown> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final line in widget.lines)
-                            _LineBlock(line: line),
+                          for (final line in widget.lines) _LineRow(line: line),
                         ],
                       ),
                     ),
@@ -574,8 +580,9 @@ class _ResultsBreakdownState extends State<ResultsBreakdown> {
   }
 }
 
-class _LineBlock extends StatelessWidget {
-  const _LineBlock({required this.line});
+/// One line: its number, text, result, accuracy, points and bonus.
+class _LineRow extends StatelessWidget {
+  const _LineRow({required this.line});
 
   final BreakdownLine line;
 
@@ -585,65 +592,28 @@ class _LineBlock extends StatelessWidget {
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toString();
     final integer = NumberFormat.decimalPattern(locale);
+    final number = integer.format(line.number);
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MergeSemantics(
-            child: Wrap(
-              spacing: AppSpacing.md,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.resultsLine(integer.format(line.number)),
-                  style: theme.textTheme.titleSmall,
-                ),
-                Text(l10n.resultsLinePoints(integer.format(line.points))),
-                if (line.bonus > 0)
-                  Text(l10n.resultsLineBonus(integer.format(line.bonus))),
-              ],
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: MergeSemantics(
+        child: Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              number,
+              semanticsLabel: l10n.resultsLine(number),
+              style: theme.textTheme.titleSmall,
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final word in line.words)
-                _WordCell(word: word, locale: locale),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WordCell extends StatelessWidget {
-  const _WordCell({required this.word, required this.locale});
-
-  final BreakdownWord word;
-  final String locale;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium;
-    return MergeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            word.text,
-            style: word.tier == Tier.miss
-                ? style?.copyWith(decoration: TextDecoration.lineThrough)
-                : style,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          TierChip(tier: word.tier),
-          const SizedBox(width: AppSpacing.xs),
-          Text(_percent(word.accuracy, locale), style: style),
-        ],
+            Text(line.text),
+            ResultChip(timing: line.timing),
+            Text(_percent(line.accuracy, locale)),
+            Text(l10n.resultsLinePoints(integer.format(line.points))),
+            if (line.bonus > 0)
+              Text(l10n.resultsPerfectLine(integer.format(line.bonus))),
+          ],
+        ),
       ),
     );
   }

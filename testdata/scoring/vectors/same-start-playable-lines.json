@@ -1,0 +1,135 @@
+{
+  "name": "same-start-playable-lines",
+  "description": "Lines 0 and 1 start at 10000, line 2 at 20000. Line 0 is ON_TIME only up to 10000, so at 10001 it is LATE: 10x3x3x80x100 / 30000 = 24. Line 1 (limit 20000) at the same time is ON_TIME: 30 + 50 (combo 1). Line 2 not sent. Score 104; max base 90; rank S: 10400 >= 8100.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abc",
+        "words": [
+          {
+            "text": "abc",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "def",
+        "words": [
+          {
+            "text": "def",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "ghi",
+        "words": [
+          {
+            "text": "ghi",
+            "expected_ms": 20000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10001,
+      "line": 0,
+      "text": "abc"
+    },
+    {
+      "type": "line",
+      "t": 10001,
+      "line": 1,
+      "text": "def"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 104,
+      "accuracy_bp": 6667,
+      "hit_rate_bp": 6667,
+      "max_combo": 2,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 3,
+      "hit_lines": 2,
+      "max_base_score": 90,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "LATE",
+          "accuracy": {
+            "num": 3,
+            "den": 3
+          },
+          "points": 24,
+          "bonus": 0
+        },
+        {
+          "line": 1,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 3
+          },
+          "points": 30,
+          "bonus": 50
+        },
+        {
+          "line": 2,
+          "timing": "MISS",
+          "accuracy": {
+            "num": 0,
+            "den": 1
+          },
+          "points": 0,
+          "bonus": 0
+        }
+      ]
+    }
+  }
+}

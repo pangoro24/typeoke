@@ -74,14 +74,14 @@ void main() {
         env.answerJson(resultJson);
         final result = await env.client.finishSession(
           sessionId: 'sess-1',
-          events: const [Commit(100, 0, 'hi')],
+          events: const [LineEvent(100, 0, 'hi')],
           clientResult: samplePlayResult,
         );
         expect(result, samplePlayResult);
         final call = env.calls.single;
         expect(call.request.url.path, '/v1/sessions/sess-1/finish');
         expect(call.body['events'], [
-          {'type': 'commit', 't': 100, 'word': 0, 'text': 'hi'},
+          {'type': 'line', 't': 100, 'line': 0, 'text': 'hi'},
         ]);
         expect(call.body['clientResult'], resultJson);
       },

@@ -1,39 +1,32 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../game/game_session.dart';
 import '../l10n/app_localizations.dart';
+import '../scoring/alignment.dart';
 import '../scoring/engine.dart';
 import '../scoring/models.dart';
-import 'dashed_border.dart';
+import '../scoring/text.dart';
+import 'result_popup.dart';
 import 'theme.dart';
-import 'tier_popup.dart';
+import 'time_bar.dart';
 
 /// Key of the lyric line [index] (a test finds the lanes by it).
 Key lyricLineKey(int index) => ValueKey<String>('lyric-line-$index');
 
-/// Key of the word with global index [index].
-Key lyricWordKey(int index) => ValueKey<String>('lyric-word-$index');
-
-/// Padding and outline of the current-word box, above and below the text.
-const double _currentWordChrome = 2 * AppSpacing.xs + 2 * 2;
-
-/// Height reserved under the current word for the typed letters.
-const double _typedRowHeight = 24;
-
-/// The four lyric lanes: the previous line faded, the current line and the next
-/// two lines (requirement 12.4). Every word shows its state (13.4, 16.2):
-/// pending (plain), current (boxed, bold, with a caret and the typed letters),
-/// locked (dashed box and a lock), hit (followed by the tier chip) and miss
-/// (struck through, followed by the MISS chip). A line more than the lead-in
-/// away from its start is marked "Not yet" with a lock (13.7). Lines are plain
-/// text; a lane with no line keeps its height so the layout does not jump.
+/// The four lyric lanes: the previous line faded with its result, the current
+/// line highlighted as a whole with a mark on each letter and its time bar, and
+/// the next two lines (requirements 4.1 to 4.3 of line typing). Lines with
+/// nothing to type are not shown; a lane with no line keeps its height so the
+/// layout does not jump.
 ///
-/// The view reads the session and its playhead; the parent rebuilds it when the
-/// session notifies or when the time moves a word to or from locked.
+/// The view reads the session; the parent rebuilds it when the session
+/// notifies, and [time] moves the bar.
 class LyricsView extends StatelessWidget {
   const LyricsView({
     required this.timeline,
     required this.session,
+    required this.time,
     required this.popup,
     required this.reduceMotion,
     super.key,
@@ -42,7 +35,10 @@ class LyricsView extends StatelessWidget {
   final Timeline timeline;
   final GameSession session;
 
-  /// True when the lanes change at once instead of sliding up (16.3).
+  /// The game playhead, updated on every frame of the game.
+  final ValueListenable<int> time;
+
+  /// True when the lanes change at once instead of sliding up.
   final bool reduceMotion;
 
   /// The popup slot, laid out at the right end of the panel.
@@ -54,22 +50,28 @@ class LyricsView extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final engine = session.engine;
-    final currentLine = _currentLine(engine);
-    final firstWords = <int>[];
-    var count = 0;
-    for (final line in timeline.lines) {
-      firstWords.add(count);
-      count += line.words.length;
-    }
-    final styles = <TextStyle?>[
-      theme.textTheme.titleMedium?.copyWith(color: colors.onSurfaceVariant),
-      theme.textTheme.headlineSmall?.copyWith(
-        color: colors.onSurface,
-        fontWeight: FontWeight.w500,
-      ),
-      theme.textTheme.titleMedium?.copyWith(color: colors.onSurface),
-      theme.textTheme.titleMedium?.copyWith(color: colors.onSurfaceVariant),
-    ];
+    // Before the start the lanes show what the play will open with.
+    final lines =
+        engine?.playableLines ??
+        (timeline.lines.isEmpty
+            ? const <PlayableLine>[]
+            : ScoringEngine(
+                timeline,
+                session.options,
+                session.config,
+              ).playableLines);
+    final currentIndex = engine?.currentLine?.index;
+    final current = engine == null
+        ? 0
+        : currentIndex == null
+        ? lines.length
+        : lines.indexWhere((line) => line.index == currentIndex);
+    PlayableLine? at(int position) =>
+        position >= 0 && position < lines.length ? lines[position] : null;
+    final near = theme.textTheme.titleMedium?.copyWith(color: colors.onSurface);
+    final far = theme.textTheme.titleMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
     return Semantics(
       container: true,
       label: l10n.lyricsLabel,
@@ -79,25 +81,28 @@ class LyricsView extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppSpacing.md),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _LaneSlide(
-                  line: currentLine,
+                  line: current,
                   reduceMotion: reduceMotion,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var lane = 0; lane < styles.length; lane++)
-                        _lane(
-                          context,
-                          index: currentLine - 1 + lane,
-                          lane: lane,
-                          style: styles[lane],
-                          firstWords: firstWords,
-                        ),
+                      _Lane(
+                        line: at(current - 1),
+                        style: far,
+                        result: engine?.results.lastOrNull,
+                      ),
+                      _currentLane(context, at(current)),
+                      _Lane(line: at(current + 1), style: near),
+                      _Lane(line: at(current + 2), style: far),
                     ],
                   ),
                 ),
@@ -111,47 +116,179 @@ class LyricsView extends StatelessWidget {
     );
   }
 
-  int _currentLine(ScoringEngine? engine) {
-    if (engine == null) return 0;
-    return engine.currentWord?.line ??
-        (timeline.lines.isEmpty ? 0 : timeline.lines.length - 1);
-  }
-
-  Widget _lane(
-    BuildContext context, {
-    required int index,
-    required int lane,
-    required TextStyle? style,
-    required List<int> firstWords,
-  }) {
-    final valid = index >= 0 && index < timeline.lines.length;
+  Widget _currentLane(BuildContext context, PlayableLine? line) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = theme.textTheme.headlineSmall;
     final scaler = MediaQuery.textScalerOf(context);
-    final lineHeight =
-        scaler.scale(style?.fontSize ?? 16) * (style?.height ?? 1.5);
-    // The current word is a box (padding and outline) with the typed letters
-    // under it; the lane keeps that height before the box appears.
-    final reserved = lane == 1
-        ? lineHeight + _currentWordChrome + scaler.scale(_typedRowHeight)
-        : lineHeight;
+    double height(TextStyle? text) =>
+        scaler.scale(text?.fontSize ?? 16) * (text?.height ?? 1.5);
+    // The height of the box of a one-line line with its time bar, so nothing
+    // below moves when the song arrives or after the last line was sent.
+    final reserved =
+        height(style) +
+        height(theme.textTheme.labelLarge) +
+        3 * AppSpacing.xs +
+        4;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: reserved),
-        child: valid
-            ? _LineView(
-                key: lyricLineKey(index),
-                line: timeline.lines[index],
-                lineIndex: index,
-                firstWord: firstWords[index],
-                session: session,
-                style: style,
-                faded: lane == 0,
-              )
-            : const SizedBox(width: double.infinity),
+        child: line == null
+            ? const SizedBox.shrink()
+            : DecoratedBox(
+                key: lyricLineKey(line.index),
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppSpacing.sm),
+                  border: Border.all(color: colors.primary, width: 2),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _MarkedLine(
+                        text: line.text,
+                        typed: session.typedText,
+                        settings: session.playSettings ?? session.options,
+                        style: style,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      // The bar repaints on every frame, the lyrics do not.
+                      RepaintBoundary(
+                        child: ValueListenableBuilder<int>(
+                          valueListenable: time,
+                          builder: (context, positionMs, _) => TimeBar(
+                            line: line,
+                            positionMs: session.engine == null
+                                ? null
+                                : positionMs,
+                            speedPct: session.options.speedPct,
+                            lateMarginMs: session.config.lateMarginMs,
+                            reduceMotion: reduceMotion,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
       ),
     );
   }
 }
+
+/// A lane of a line that is not the current one; [result] is shown beside the
+/// previous line.
+class _Lane extends StatelessWidget {
+  const _Lane({required this.line, required this.style, this.result});
+
+  final PlayableLine? line;
+  final TextStyle? style;
+  final LineResult? result;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = this.line;
+    final scaler = MediaQuery.textScalerOf(context);
+    final height = scaler.scale(style?.fontSize ?? 16) * (style?.height ?? 1.5);
+    final result = this.result;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        child: line == null
+            ? const SizedBox.shrink()
+            : Wrap(
+                key: lyricLineKey(line.index),
+                spacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(line.text, style: style),
+                  if (result != null) ResultChip(timing: result.timing),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// The current line with a mark on each letter: not typed yet (regular),
+/// right (bold), wrong or left out (a filled block, underlined). Spaces and
+/// punctuation are never marked. A screen reader hears the line when it
+/// changes, never the marks.
+class _MarkedLine extends StatelessWidget {
+  const _MarkedLine({
+    required this.text,
+    required this.typed,
+    required this.settings,
+    required this.style,
+  });
+
+  final String text;
+  final String typed;
+  final PlaySettings settings;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: '${l10n.currentLineLabel}: $text',
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(children: _spans(Theme.of(context).colorScheme)),
+        style: style,
+      ),
+    );
+  }
+
+  /// One span per run of letters with the same mark.
+  List<TextSpan> _spans(ColorScheme colors) {
+    final runes = text.runes.toList();
+    final marks = songLength(text) == 0
+        ? List<LetterState?>.filled(runes.length, null)
+        : markLetters(text, typed, settings);
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (var i = 1; i <= runes.length; i++) {
+      if (i < runes.length && marks[i] == marks[start]) continue;
+      spans.add(
+        TextSpan(
+          text: String.fromCharCodes(runes, start, i),
+          style: letterStyle(marks[start], colors),
+        ),
+      );
+      start = i;
+    }
+    return spans;
+  }
+}
+
+/// The look of a letter in the state [mark] (null for one that never counts).
+TextStyle letterStyle(LetterState? mark, ColorScheme colors) => switch (mark) {
+  null || LetterState.notTyped => TextStyle(
+    color: colors.onSurfaceVariant,
+    fontWeight: FontWeight.w400,
+  ),
+  LetterState.matches => TextStyle(
+    color: colors.onPrimaryContainer,
+    fontWeight: FontWeight.w700,
+  ),
+  LetterState.wrong => TextStyle(
+    color: wrongLetterText,
+    backgroundColor: wrongLetterFill,
+    decoration: TextDecoration.underline,
+    decorationColor: wrongLetterText,
+    decorationThickness: 2,
+  ),
+};
 
 /// How long the lanes take to slide up when the current line changes.
 const Duration lyricSlideDuration = Duration(milliseconds: 250);
@@ -215,256 +352,6 @@ class _LaneSlideState extends State<_LaneSlide>
         ),
         child: child,
       ),
-    );
-  }
-}
-
-class _LineView extends StatelessWidget {
-  const _LineView({
-    required this.line,
-    required this.lineIndex,
-    required this.firstWord,
-    required this.session,
-    required this.style,
-    required this.faded,
-    super.key,
-  });
-
-  final Line line;
-  final int lineIndex;
-  final int firstWord;
-  final GameSession session;
-  final TextStyle? style;
-  final bool faded;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final engine = session.engine;
-    final notYet = _notYet(engine);
-    final pending = style?.copyWith(color: colors.onSurfaceVariant);
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.start,
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.xs,
-      children: [
-        if (notYet)
-          _NotYetMark(label: l10n.lineNotYet, color: colors.onSurfaceVariant),
-        for (final (offset, word) in line.words.indexed)
-          _WordView(
-            key: lyricWordKey(firstWord + offset),
-            text: word.text,
-            index: firstWord + offset,
-            session: session,
-            style: style,
-            pendingStyle: pending,
-            faded: faded,
-          ),
-      ],
-    );
-  }
-
-  bool _notYet(ScoringEngine? engine) {
-    if (engine == null || session.phase != SessionPhase.playing) return false;
-    if (lineIndex == engine.currentWord?.line) return false;
-    final lead = session.config.leadInMs;
-    if (line.startMs - lead <= session.positionMs) return false;
-    final end = firstWord + line.words.length;
-    for (var i = firstWord; i < end; i++) {
-      if (engine.phaseOf(i) == WordPhase.upcoming) return true;
-    }
-    return false;
-  }
-}
-
-class _NotYetMark extends StatelessWidget {
-  const _NotYetMark({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme.labelLarge;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.lock_outline, size: 16, color: color),
-        const SizedBox(width: AppSpacing.xs),
-        Text(label, style: text?.copyWith(color: color)),
-      ],
-    );
-  }
-}
-
-class _WordView extends StatelessWidget {
-  const _WordView({
-    required this.text,
-    required this.index,
-    required this.session,
-    required this.style,
-    required this.pendingStyle,
-    required this.faded,
-    super.key,
-  });
-
-  final String text;
-  final int index;
-  final GameSession session;
-  final TextStyle? style;
-  final TextStyle? pendingStyle;
-  final bool faded;
-
-  @override
-  Widget build(BuildContext context) {
-    final engine = session.engine;
-    if (engine == null) return Text(text, style: pendingStyle);
-    return switch (engine.phaseOf(index)) {
-      WordPhase.notScorable ||
-      WordPhase.upcoming => Text(text, style: pendingStyle),
-      WordPhase.current => _CurrentWord(
-        text: text,
-        style: style,
-        typed: session.typedText,
-        locked: engine.isLocked(session.positionMs),
-      ),
-      WordPhase.resolved => _ResolvedWord(
-        text: text,
-        style: faded ? pendingStyle : style,
-        tier: engine.resultOf(index)?.tier ?? Tier.miss,
-      ),
-    };
-  }
-}
-
-class _ResolvedWord extends StatelessWidget {
-  const _ResolvedWord({
-    required this.text,
-    required this.style,
-    required this.tier,
-  });
-
-  final String text;
-  final TextStyle? style;
-  final Tier tier;
-
-  @override
-  Widget build(BuildContext context) {
-    final struck = tier == Tier.miss;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          text,
-          style: struck
-              ? style?.copyWith(decoration: TextDecoration.lineThrough)
-              : style,
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        TierChip(tier: tier),
-      ],
-    );
-  }
-}
-
-class _CurrentWord extends StatelessWidget {
-  const _CurrentWord({
-    required this.text,
-    required this.style,
-    required this.typed,
-    required this.locked,
-  });
-
-  final String text;
-  final TextStyle? style;
-  final String typed;
-  final bool locked;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final foreground = locked
-        ? colors.onSurfaceVariant
-        : colors.onPrimaryContainer;
-    final word = Text(
-      text,
-      style: style?.copyWith(color: foreground, fontWeight: FontWeight.w700),
-    );
-    final box = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (locked)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.lock, size: 16, color: foreground),
-                const SizedBox(width: AppSpacing.xs),
-                Flexible(child: word),
-              ],
-            )
-          else
-            word,
-          SizedBox(
-            height: MediaQuery.textScalerOf(context).scale(_typedRowHeight),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    typed,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                    style: Theme.of(context).textTheme.bodyLarge
-                        ?.copyWith(color: foreground),
-                  ),
-                ),
-                Container(
-                  width: 2,
-                  height: MediaQuery.textScalerOf(context).scale(16),
-                  color: foreground,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    return Semantics(
-      container: true,
-      label: '${locked ? l10n.wordLockedLabel : l10n.wordCurrentLabel}: $text',
-      excludeSemantics: true,
-      child: locked
-          ? CustomPaint(
-              foregroundPainter: DashedBorderPainter(
-                color: colors.onSurfaceVariant,
-                radius: AppSpacing.sm,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(AppSpacing.sm),
-                ),
-                child: box,
-              ),
-            )
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(AppSpacing.sm),
-                border: Border.all(color: colors.primary, width: 2),
-              ),
-              child: box,
-            ),
     );
   }
 }

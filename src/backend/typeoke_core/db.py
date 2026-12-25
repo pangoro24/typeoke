@@ -28,7 +28,6 @@ from typeoke_core.lyrics import ResolvedSong, SongSummary, is_refused_lookup
 from typeoke_core.models import (
     PlaySettings,
     Timeline,
-    parse_play_settings,
     play_settings_to_json,
     timeline_from_json,
     timeline_to_json,
@@ -648,7 +647,10 @@ def _text(value: str) -> dict[str, str]:
 
 def _settings_attribute(play_settings: PlaySettings) -> dict[str, Any]:
     return {
-        "M": {name: {"BOOL": flag} for name, flag in play_settings_to_json(play_settings).items()}
+        "M": {
+            name: _number(value) if type(value) is int else {"BOOL": value}
+            for name, value in play_settings_to_json(play_settings).items()
+        }
     }
 
 
@@ -871,10 +873,7 @@ def get_session(sub: str, session_id: str) -> dict[str, object] | None:
         for name, expected in _SESSION_SHAPE.items():
             if type(item.get(name)) is not expected:
                 raise ValueError("unexpected session attribute")
-        parsed = parse_play_settings(item.get("settings"))
-        if not isinstance(parsed, PlaySettings):
-            raise ValueError("unexpected session settings")
-        item["settings"] = parsed
+        item["settings"] = sessions.stored_play_settings(item.get("settings"))
         item["timeline"] = _timeline_from_blob(raw)
     except (KeyError, TypeError, ValueError, OSError, EOFError, ArithmeticError) as error:
         raise StorageError("stored session is not valid") from error

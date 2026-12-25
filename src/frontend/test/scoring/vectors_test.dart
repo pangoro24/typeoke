@@ -12,7 +12,7 @@ library;
 // and each other. The full JSON Schema validation (extra fields, wrong types) is done
 // by the Python runner; here the fields that are read are checked as they are used.
 // For a vector whose options are not both on, the twin (same timeline, events and
-// configuration with both options on) must not score any word higher (6.11).
+// configuration with both options on) must not score any line higher (6.11).
 //
 // The outcome of every vector is written to build/vector-report-dart.json at the
 // repository root (ignored by git) for the parity check of task 4.4.
@@ -31,6 +31,7 @@ final File _reportFile = File('../../build/vector-report-dart.json');
 const Map<String, Object?> _bothOnJson = {
   'accent_insensitive': true,
   'case_insensitive': true,
+  'speed_pct': 100,
 };
 
 typedef Problems = List<String>;
@@ -123,7 +124,7 @@ ParseOutcome<PlayResult> runEventByEvent(
   if (settings is! Accepted<PlaySettings>) {
     return Rejected((settings as Rejected<PlaySettings>).rejection);
   }
-  final events = parseEventLog(rawEvents, timeline.wordCount, config);
+  final events = parseEventLog(rawEvents, timeline.lines.length, config);
   if (events is! Accepted<List<Event>>) {
     return Rejected((events as Rejected<List<Event>>).rejection);
   }
@@ -133,9 +134,9 @@ ParseOutcome<PlayResult> runEventByEvent(
       engine.advanceTo(event.t);
     }
     final rejection = switch (event) {
-      Commit(:final t, :final word, :final text) => engine.commit(
+      LineEvent(:final t, :final line, :final text) => engine.sendLine(
         t,
-        word,
+        line,
         text,
       ),
       Pause(:final t) => engine.pause(t),
@@ -179,8 +180,7 @@ Problems twinProblems(
   Object? rawEvents,
   PlayResult own,
 ) {
-  if (own.settings ==
-      const PlaySettings(accentInsensitive: true, caseInsensitive: true)) {
+  if (own.settings.accentInsensitive && own.settings.caseInsensitive) {
     return const [];
   }
   final twin = replay(timeline, _bothOnJson, rawEvents, config);
@@ -191,9 +191,9 @@ Problems twinProblems(
   final other = twin.value;
   final problems = <String>[];
   if (own.maxBaseScore != other.maxBaseScore ||
-      own.scorableWords != other.scorableWords) {
+      own.scorableLines != other.scorableLines) {
     problems.add(
-      'twin: max_base_score or scorable_words depends on the play settings',
+      'twin: max_base_score or scorable_lines depends on the play settings',
     );
   }
   if (own.score > other.score) {
@@ -201,18 +201,16 @@ Problems twinProblems(
       'twin: score ${own.score} is above the both-on score ${other.score}',
     );
   }
-  final mine = [for (final line in own.lines) ...line.words];
-  final theirs = [for (final line in other.lines) ...line.words];
-  for (var i = 0; i < mine.length; i++) {
-    final (a, b) = (mine[i], theirs[i]);
+  for (var i = 0; i < own.lines.length; i++) {
+    final (a, b) = (own.lines[i], other.lines[i]);
     if (a.accuracy.num * b.accuracy.den > b.accuracy.num * a.accuracy.den) {
       problems.add(
-        'twin: word ${a.word} has more accuracy than with both options on',
+        'twin: line ${a.line} has more accuracy than with both options on',
       );
     }
     if (a.points > b.points) {
       problems.add(
-        'twin: word ${a.word} has more points than with both options on',
+        'twin: line ${a.line} has more points than with both options on',
       );
     }
   }

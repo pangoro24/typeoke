@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:typeoke_frontend/scoring/config.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
 
-const int words = 8;
+const int lines = 8;
 const Rejection malformed = Rejection(RejectionReason.malformedEventLog, 1);
 const Rejection badSettings = Rejection(
   RejectionReason.malformedPlaySettings,
@@ -20,17 +20,17 @@ const String _webWholeDouble =
     'a whole-number double is an integer in JavaScript numbers';
 
 const String specLog =
-    '[{"type":"commit","t":11300,"word":0,"text":"Hello"},'
+    '[{"type":"line","t":11300,"line":0,"text":"Hello"},'
     '{"type":"pause","t":14000},{"type":"resume","t":14000},'
     '{"type":"seek","t":26000,"from":26500}]';
 
 ParseOutcome<List<Event>> log(Object? value, [ScoringConfig? config]) =>
-    parseEventLog(value, words, config ?? defaultConfig);
+    parseEventLog(value, lines, config ?? defaultConfig);
 
 Map<String, Object?> commit([Map<String, Object?> changes = const {}]) => {
-  'type': 'commit',
+  'type': 'line',
   't': 100,
-  'word': 0,
+  'line': 0,
   'text': 'a',
   ...changes,
 };
@@ -44,7 +44,7 @@ void main() {
   group('event log', () {
     test('every event type round trips', () {
       const events = <Event>[
-        Commit(11300, 0, 'Hello'),
+        LineEvent(11300, 0, 'Hello'),
         Pause(14000),
         Resume(14000),
         Seek(26000, 26500),
@@ -58,7 +58,7 @@ void main() {
       expect(
         log(decodeJson(specLog)),
         const Accepted<List<Event>>([
-          Commit(11300, 0, 'Hello'),
+          LineEvent(11300, 0, 'Hello'),
           Pause(14000),
           Resume(14000),
           Seek(26000, 26500),
@@ -105,9 +105,10 @@ void main() {
       'resume with from': {'type': 'resume', 't': 1, 'from': 0},
       'seek without from': {'type': 'seek', 't': 1},
       'seek without t': {'type': 'seek', 'from': 1},
-      'commit without text': {'type': 'commit', 't': 1, 'word': 0},
-      'commit without word': {'type': 'commit', 't': 1, 'text': 'a'},
-      'commit without t': {'type': 'commit', 'word': 0, 'text': 'a'},
+      'line without text': {'type': 'line', 't': 1, 'line': 0},
+      'line without line': {'type': 'line', 't': 1, 'text': 'a'},
+      'line without t': {'type': 'line', 'line': 0, 'text': 'a'},
+      'old word commit': {'type': 'commit', 't': 1, 'word': 0, 'text': 'a'},
       't string': {'type': 'pause', 't': '1'},
       't fraction': {'type': 'pause', 't': 1.5},
       't whole double': {'type': 'pause', 't': 1.0},
@@ -118,18 +119,17 @@ void main() {
       'from negative': {'type': 'seek', 't': 1, 'from': -5},
       'from bool': {'type': 'seek', 't': 1, 'from': false},
       'from fraction': {'type': 'seek', 't': 1, 'from': 2.5},
-      'word bool': commit({'word': true}),
-      'word negative': commit({'word': -1}),
-      'word whole double': commit({'word': 1.0}),
-      'word at word count': commit({'word': words}),
-      'word far out': commit({'word': 99}),
+      'line bool': commit({'line': true}),
+      'line negative': commit({'line': -1}),
+      'line whole double': commit({'line': 1.0}),
+      'line at line count': commit({'line': lines}),
       'text empty': commit({'text': ''}),
       'text number': commit({'text': 5}),
       'text null': commit({'text': null}),
-      'text 65 chars': commit({'text': 'x' * 65}),
+      'text 301 chars': commit({'text': 'x' * 301}),
       'text high surrogate': commit({'text': 'a\u{D800}b'}),
       'text low surrogate': commit({'text': '\u{DFFF}'}),
-      'commit t negative': commit({'t': -1}),
+      'line t negative': commit({'t': -1}),
     };
     badEvents.forEach((name, event) {
       test(
@@ -159,23 +159,23 @@ void main() {
     });
 
     test('text limits are in code points', () {
-      final x64 = 'x' * 64;
-      final emoji64 = '\u{1F600}' * 64;
+      final longest = 'x' * 300;
+      final emojis = '\u{1F600}' * 300;
       expect(
         log([
-          commit({'text': x64}),
+          commit({'text': longest}),
         ]),
-        Accepted<List<Event>>([Commit(100, 0, x64)]),
+        Accepted<List<Event>>([LineEvent(100, 0, longest)]),
       );
       expect(
         log([
-          commit({'text': emoji64}),
+          commit({'text': emojis}),
         ]),
-        Accepted<List<Event>>([Commit(100, 0, emoji64)]),
+        Accepted<List<Event>>([LineEvent(100, 0, emojis)]),
       );
       expect(
         log([
-          commit({'text': '\u{1F600}' * 65}),
+          commit({'text': '\u{1F600}' * 301}),
         ]),
         rejectedAt(0),
       );
@@ -187,7 +187,7 @@ void main() {
         log([
           commit({'text': 'abc'}),
         ], config),
-        const Accepted<List<Event>>([Commit(100, 0, 'abc')]),
+        const Accepted<List<Event>>([LineEvent(100, 0, 'abc')]),
       );
       expect(
         log([
@@ -209,27 +209,30 @@ void main() {
 
     test('paired surrogates decode to a valid character', () {
       final paired = decodeJson(
-        '[{"type":"commit","t":1,"word":0,"text":"\\ud83d\\ude00"}]',
+        '[{"type":"line","t":1,"line":0,"text":"\\ud83d\\ude00"}]',
       );
       expect(
         log(paired),
-        const Accepted<List<Event>>([Commit(1, 0, '\u{1F600}')]),
+        const Accepted<List<Event>>([LineEvent(1, 0, '\u{1F600}')]),
       );
       final lone = decodeJson(
-        '[{"type":"commit","t":1,"word":0,"text":"\\ud83d"}]',
+        '[{"type":"line","t":1,"line":0,"text":"\\ud83d"}]',
       );
       expect(log(lone), rejectedAt(0));
     });
 
-    test('word index is checked against the timeline size', () {
-      ParseOutcome<List<Event>> parse(int word, int count) => parseEventLog(
+    test('the line index is checked against the timeline size', () {
+      ParseOutcome<List<Event>> parse(int line, int count) => parseEventLog(
         [
-          commit({'word': word}),
+          commit({'line': line}),
         ],
         count,
         defaultConfig,
       );
-      expect(parse(0, 1), const Accepted<List<Event>>([Commit(100, 0, 'a')]));
+      expect(
+        parse(0, 1),
+        const Accepted<List<Event>>([LineEvent(100, 0, 'a')]),
+      );
       expect(parse(1, 1), rejectedAt(0));
       expect(parse(0, 0), rejectedAt(0));
     });
@@ -264,8 +267,8 @@ void main() {
 
     test('events differ by type and fields', () {
       const all = <Event>[
-        Commit(1, 0, 'a'),
-        Commit(1, 1, 'a'),
+        LineEvent(1, 0, 'a'),
+        LineEvent(1, 1, 'a'),
         Pause(1),
         Resume(1),
         Seek(1, 2),
@@ -277,8 +280,8 @@ void main() {
         }
       }
       expect(
-        const Commit(1, 0, 'a').hashCode,
-        const Commit(1, 0, 'a').hashCode,
+        const LineEvent(1, 0, 'a').hashCode,
+        const LineEvent(1, 0, 'a').hashCode,
       );
       expect(const Pause(1).hashCode, const Pause(1).hashCode);
       expect(const Resume(1).hashCode, const Resume(1).hashCode);
@@ -298,6 +301,7 @@ void main() {
           expect(asJson, {
             'accent_insensitive': accent,
             'case_insensitive': caseFlag,
+            'speed_pct': 100,
           });
           expect(parsePlaySettings(clone(asJson)), Accepted(settings));
         });
@@ -317,22 +321,53 @@ void main() {
       );
     });
 
+    test('every offered speed round trips and distinguishes plays', () {
+      const base = PlaySettings(accentInsensitive: true, caseInsensitive: true);
+      for (final speed in speedPcts) {
+        final settings = base.copyWith(speedPct: speed);
+        expect(
+          parsePlaySettings(clone(playSettingsToJson(settings))),
+          Accepted(settings),
+        );
+        expect(settings == base, speed == 100);
+      }
+    });
+
     final malformedSettings = <String, Object?>{
       'null': null,
       'list': <Object?>[],
       'string': 'true',
-      'int': 0,
-      'bool': true,
       'empty': <String, Object?>{},
-      'only accent': {'accent_insensitive': true},
-      'only case': {'case_insensitive': true},
-      'case int': {'accent_insensitive': true, 'case_insensitive': 1},
-      'accent int': {'accent_insensitive': 0, 'case_insensitive': true},
-      'case string': {'accent_insensitive': true, 'case_insensitive': 'true'},
-      'case null': {'accent_insensitive': true, 'case_insensitive': null},
+      'only flags': {'accent_insensitive': true, 'case_insensitive': true},
+      'case int': {
+        'accent_insensitive': true,
+        'case_insensitive': 1,
+        'speed_pct': 100,
+      },
+      'speed not offered': {
+        'accent_insensitive': true,
+        'case_insensitive': true,
+        'speed_pct': 50,
+      },
+      'speed string': {
+        'accent_insensitive': true,
+        'case_insensitive': true,
+        'speed_pct': '100',
+      },
+      'speed bool': {
+        'accent_insensitive': true,
+        'case_insensitive': true,
+        'speed_pct': true,
+      },
+      'speed double': {
+        'accent_insensitive': true,
+        'case_insensitive': true,
+        'speed_pct': 75.5,
+      },
       'extra key': {
         'accent_insensitive': true,
         'case_insensitive': true,
+        'speed_pct': 100,
         'locale': 'es',
       },
     };
@@ -432,7 +467,7 @@ void main() {
       );
     });
 
-    test('an expected word over 10000 code points is invalid', () {
+    test('a line over 10000 code points is invalid', () {
       Map<String, Object?> oneWord(String text) => {
         'lines': [
           {
@@ -542,42 +577,29 @@ void main() {
   group('play result', () {
     const result = PlayResult(
       settings: PlaySettings(accentInsensitive: true, caseInsensitive: true),
-      score: 175,
-      accuracyBp: 7083,
-      hitRateBp: 7500,
+      score: 170,
+      accuracyBp: 6222,
+      hitRateBp: 6667,
       maxCombo: 2,
       rank: Rank.b,
       seeked: false,
-      scorableWords: 8,
-      hitWords: 6,
+      scorableLines: 3,
+      hitLines: 2,
       maxBaseScore: 260,
       lines: [
         LineResult(
           line: 0,
-          points: 94,
+          timing: Timing.onTime,
+          accuracy: Accuracy(13, 15),
+          points: 130,
           bonus: 0,
-          words: [
-            WordResult(
-              word: 0,
-              tier: Tier.perfect,
-              accuracy: Accuracy(5, 5),
-              points: 50,
-            ),
-          ],
         ),
-        LineResult(line: 1, points: 0, bonus: 0, words: []),
         LineResult(
           line: 2,
+          timing: Timing.miss,
+          accuracy: Accuracy(0, 1),
           points: 0,
           bonus: 0,
-          words: [
-            WordResult(
-              word: 6,
-              tier: Tier.miss,
-              accuracy: Accuracy(0, 1),
-              points: 0,
-            ),
-          ],
         ),
       ],
     );
@@ -592,39 +614,40 @@ void main() {
         'max_combo',
         'rank',
         'seeked',
-        'scorable_words',
-        'hit_words',
+        'scorable_lines',
+        'hit_lines',
         'max_base_score',
         'lines',
       ]);
       expect(asJson['settings'], {
         'accent_insensitive': true,
         'case_insensitive': true,
+        'speed_pct': 100,
       });
       final again = resultFromJson(clone(asJson));
       expect(again, result);
       expect(again.hashCode, result.hashCode);
       expect(again.lines.first.hashCode, result.lines.first.hashCode);
-      expect(
-        again.lines.first.words.first.hashCode,
-        result.lines.first.words.first.hashCode,
-      );
       expect(const Accuracy(1, 2).hashCode, const Accuracy(1, 2).hashCode);
     });
 
     test('equality distinguishes every field', () {
       final base = resultToJson(result);
       for (final change in <String, Object?>{
-        'score': 176,
+        'score': 171,
         'accuracy_bp': 1,
         'hit_rate_bp': 1,
         'max_combo': 3,
         'rank': 'A',
         'seeked': true,
-        'scorable_words': 9,
-        'hit_words': 5,
+        'scorable_lines': 9,
+        'hit_lines': 1,
         'max_base_score': 1,
-        'settings': {'accent_insensitive': false, 'case_insensitive': true},
+        'settings': {
+          'accent_insensitive': false,
+          'case_insensitive': true,
+          'speed_pct': 100,
+        },
         'lines': <Object?>[],
       }.entries) {
         final other = resultFromJson(
@@ -635,36 +658,32 @@ void main() {
       expect(result == Object(), isFalse);
     });
 
-    test('line and word results differ by field', () {
-      const word = WordResult(
-        word: 1,
-        tier: Tier.ok,
+    test('line results differ by field', () {
+      const line = LineResult(
+        line: 1,
+        timing: Timing.late,
         accuracy: Accuracy(1, 2),
         points: 3,
+        bonus: 0,
       );
-      for (final other in const [
-        WordResult(word: 2, tier: Tier.ok, accuracy: Accuracy(1, 2), points: 3),
-        WordResult(
-          word: 1,
-          tier: Tier.good,
-          accuracy: Accuracy(1, 2),
-          points: 3,
-        ),
-        WordResult(word: 1, tier: Tier.ok, accuracy: Accuracy(1, 3), points: 3),
-        WordResult(word: 1, tier: Tier.ok, accuracy: Accuracy(2, 2), points: 3),
-        WordResult(word: 1, tier: Tier.ok, accuracy: Accuracy(1, 2), points: 4),
-      ]) {
-        expect(word == other, isFalse);
-      }
-      expect(word == Object(), isFalse);
-      const line = LineResult(line: 1, points: 2, bonus: 3, words: [word]);
-      for (final other in const [
-        LineResult(line: 0, points: 2, bonus: 3, words: [word]),
-        LineResult(line: 1, points: 0, bonus: 3, words: [word]),
-        LineResult(line: 1, points: 2, bonus: 0, words: [word]),
-        LineResult(line: 1, points: 2, bonus: 3, words: []),
-      ]) {
-        expect(line == other, isFalse);
+      final base = resultToJson(result);
+      final json = (base['lines']! as List<Object?>)[0]! as Map;
+      for (final change in <String, Object?>{
+        'line': 1,
+        'timing': 'LATE',
+        'accuracy': {'num': 1, 'den': 2},
+        'points': 1,
+        'bonus': 50,
+      }.entries) {
+        final other = resultFromJson(
+          clone({
+            ...base,
+            'lines': [
+              {...json, change.key: change.value},
+            ],
+          }),
+        );
+        expect(other.lines.single == result.lines.first, isFalse);
       }
       expect(line == Object(), isFalse);
     });
@@ -697,21 +716,10 @@ void main() {
       'seeked number': changed(['seeked'], 0),
       'lines object': changed(['lines'], <String, Object?>{}),
       'line extra key': changed(['lines', 0, 'extra'], 1),
-      'line words null': changed(['lines', 0, 'words'], null),
-      'tier unknown': changed(['lines', 0, 'words', 0, 'tier'], 'BAD'),
-      'tier null': changed(['lines', 0, 'words', 0, 'tier'], null),
-      'accuracy missing den': changed(
-        ['lines', 0, 'words', 0, 'accuracy'],
-        {'num': 1},
-      ),
-      'accuracy den fraction': changed([
-        'lines',
-        0,
-        'words',
-        0,
-        'accuracy',
-        'den',
-      ], 1.0),
+      'timing unknown': changed(['lines', 0, 'timing'], 'PERFECT'),
+      'timing null': changed(['lines', 0, 'timing'], null),
+      'accuracy missing den': changed(['lines', 0, 'accuracy'], {'num': 1}),
+      'accuracy den fraction': changed(['lines', 0, 'accuracy', 'den'], 1.0),
     };
     invalid.forEach((name, value) {
       test(

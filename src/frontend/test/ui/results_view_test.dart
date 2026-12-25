@@ -26,32 +26,27 @@ class _Saver implements RecordingSaver {
       saved.add((fileName: fileName, json: json));
 }
 
-/// Plays the whole song: some words right, one typo, one never typed, and runs
-/// the video past the last line so the results view shows.
+/// Plays the whole song: a line right, one with a mistake sent with Enter, one
+/// never typed and the last one right, and runs the video past the last line so
+/// the results view shows.
 Future<void> finishPlay(
   WidgetTester tester,
   GameRig rig, {
   bool jump = false,
 }) async {
   await rig.start(tester);
-  for (final (at, word) in [
-    (11000, 'Hello'),
-    (12000, 'bright'),
-    (13000, 'moon'),
-    (21000, 'sk'),
-    (31000, 'new'),
-    (32000, 'day'),
-    (41000, 'end'),
-  ]) {
-    await rig.run(tester, at);
-    await typeText(tester, word);
-    await press(tester, LogicalKeyboardKey.space);
-    if (jump && at == 13000) {
-      rig.player.seek(rig.player.currentTimeMs + 3000);
-      await rig.run(tester, at + 100);
-    }
+  await rig.run(tester, 11000);
+  await typeText(tester, 'Hello bright moon');
+  if (jump) {
+    rig.player.seek(rig.player.currentTimeMs + 3000);
+    await rig.run(tester, 11100);
   }
-  await rig.run(tester, 50000);
+  await rig.run(tester, 21000);
+  await typeText(tester, 'sky');
+  await press(tester, LogicalKeyboardKey.enter);
+  await rig.run(tester, 41000);
+  await typeText(tester, 'end');
+  await rig.run(tester, 60000);
 }
 
 String _percent(num fraction) => (NumberFormat.percentPattern(
@@ -116,43 +111,36 @@ void main() {
       final lines = buildBreakdown(testTimeline, expected);
       expect(lines, hasLength(4));
       for (final line in lines) {
-        expect(_inBreakdown(find.text('Line ${line.number}')), findsOneWidget);
+        expect(_inBreakdown(find.text('${line.number}')), findsOneWidget);
+        expect(_inBreakdown(find.text(line.text)), findsOneWidget);
+        expect(_inBreakdown(find.text(_percent(line.accuracy))), findsWidgets);
         expect(_inBreakdown(find.text('${line.points} points')), findsWidgets);
         if (line.bonus > 0) {
           expect(
-            _inBreakdown(find.text('+${line.bonus} line bonus')),
-            findsWidgets,
-          );
-        } else {
-          expect(_inBreakdown(find.textContaining('line bonus')), findsWidgets);
-        }
-        for (final word in line.words) {
-          expect(_inBreakdown(find.text(word.text)), findsOneWidget);
-          expect(
-            _inBreakdown(find.text(_percent(word.accuracy))),
+            _inBreakdown(find.text('+${line.bonus} perfect line')),
             findsWidgets,
           );
         }
       }
-      final tiers = {
-        for (final line in expected.lines)
-          for (final word in line.words) word.tier.wire,
-      };
-      for (final tier in tiers) {
-        expect(_inBreakdown(find.text(tier)), findsWidgets);
+      expect(
+        {for (final line in lines) line.timing},
+        {Timing.onTime, Timing.miss},
+      );
+      for (final name in ['ON TIME', 'MISS']) {
+        expect(_inBreakdown(find.text(name)), findsWidgets);
       }
     });
 
-    testWidgets('names the two options the play used, not the current ones', (
-      tester,
-    ) async {
+    testWidgets('names the options and speed the play used', (tester) async {
       final rig = GameRig();
       await rig.pump(tester);
       await tester.tap(find.byType(Switch).first);
+      await tester.tap(find.text('0.90x'));
       await tester.pump();
       await finishPlay(tester, rig);
 
       expect(_inSummary(find.text('Options used')), findsOneWidget);
+      expect(_inSummary(find.text('Speed: 0.90x')), findsOneWidget);
       expect(_inSummary(find.text('Ignore accents: Off')), findsOneWidget);
       expect(_inSummary(find.text('Ignore letter case: On')), findsOneWidget);
     });
@@ -235,9 +223,8 @@ void main() {
       rig.restartClock();
       await rig.start(tester);
       await rig.run(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      expect(find.text('PERFECT'), findsWidgets);
+      await typeText(tester, 'Hello bright moon');
+      expect(find.text('ON TIME'), findsWidgets);
       expect(find.byKey(resultsSummaryKey), findsNothing);
     });
 
@@ -378,7 +365,7 @@ void main() {
 
       expect(find.text('Resultados'), findsOneWidget);
       expect(find.text('Jugar de nuevo'), findsOneWidget);
-      expect(find.text('Línea 1'), findsOneWidget);
+      expect(_inBreakdown(find.text('1')), findsOneWidget);
       expect(find.text('Línea por línea'), findsOneWidget);
     });
   });
@@ -427,19 +414,14 @@ void main() {
 
   group('the line by line list', () {
     final lines = [
-      for (var n = 1; n <= 12; n++)
+      for (var n = 1; n <= 40; n++)
         BreakdownLine(
           number: n,
+          text: 'words of the line',
+          timing: Timing.late,
+          accuracy: 0.5,
           points: n * 10,
           bonus: 0,
-          words: const [
-            BreakdownWord(
-              text: 'word',
-              tier: Tier.great,
-              points: 5,
-              accuracy: 0.5,
-            ),
-          ],
         ),
     ];
 
@@ -463,7 +445,7 @@ void main() {
     testWidgets('scrolls with the arrow keys and Page Up and Page Down when '
         'it has the focus', (tester) async {
       final scroll = await pumpList(tester);
-      Focus.of(tester.element(find.text('Line 1'))).requestFocus();
+      Focus.of(tester.element(find.text('1'))).requestFocus();
       await tester.pump();
 
       await press(tester, LogicalKeyboardKey.arrowDown);

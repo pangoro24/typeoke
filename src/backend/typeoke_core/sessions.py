@@ -26,14 +26,15 @@ from enum import StrEnum
 from typeoke_core import scoring
 from typeoke_core.config import DEFAULT_CONFIG, ScoringConfig
 from typeoke_core.models import (
-    Commit,
     Event,
+    LineEvent,
     PlayResult,
     PlaySettings,
     Rejection,
     Seek,
     Timeline,
     parse_event_log,
+    parse_play_settings,
     result_to_json,
 )
 from typeoke_core.settings import Limits
@@ -43,6 +44,8 @@ REASON_IMPLAUSIBLE_TYPING = "IMPLAUSIBLE_TYPING_SPEED"
 
 STATUS_STARTED = "started"
 STATUS_EXPIRED = "expired"
+# Plays and sessions stored before the speed could be chosen were played at 1x.
+LEGACY_SPEED_PCT = 100
 
 _PLAY_SORT_KEY = re.compile(r"^PLAY#\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z#[A-Za-z0-9-]{1,64}$")
 _TOKEN_CHARACTERS = re.compile(r"^[A-Za-z0-9_-]{1,160}$")
@@ -174,6 +177,24 @@ def history_status(play_item: Mapping[str, object], now: datetime) -> str:
     return status
 
 
+def stored_play_settings(stored: object) -> PlaySettings:
+    """The play settings of a stored session or play; one without a speed was played at 1x.
+
+    Raises ``ValueError`` for anything else that is not a valid settings object.
+    """
+    if not isinstance(stored, Mapping):
+        raise ValueError("stored settings are not a map")
+    values = {"speed_pct": LEGACY_SPEED_PCT, **stored}
+    speed = values["speed_pct"]
+    # DynamoDB returns the numbers of a map as ``Decimal``.
+    if type(speed) is Decimal and speed.is_finite() and speed == speed.to_integral_value():
+        values["speed_pct"] = int(speed)
+    parsed = parse_play_settings(values)
+    if isinstance(parsed, Rejection):
+        raise ValueError("stored settings are not valid")
+    return parsed
+
+
 # ------------------------------------------------------------------------ plausibility
 
 
@@ -195,34 +216,48 @@ def _positions(events: Sequence[Event]) -> tuple[list[int], int]:
     return positions, progress
 
 
-def _too_fast(events: Sequence[Event], positions: Sequence[int], limits: Limits) -> bool:
+def _too_fast(
+    events: Sequence[Event], positions: Sequence[int], limits: Limits, speed_pct: int
+) -> bool:
+    """Whether a window of real time holds more characters than a person can type.
+
+    ``positions`` are song time, which advances ``speed_pct`` / 100 as fast as real time. The
+    first line sent in a window is not counted: its text was typed before the window.
+    """
+    # The window in song time, times 100 to stay in integers.
+    window = limits.plausibility_window_ms * speed_pct
     typed = [
         (position, len(event.text))
         for event, position in zip(events, positions, strict=True)
-        if isinstance(event, Commit)
+        if isinstance(event, LineEvent)
     ]
     maximum = limits.plausibility_max_chars_per_second * limits.plausibility_window_ms
     first = 0
     chars = 0
     for position, length in typed:
         chars += length
-        while position - typed[first][0] >= limits.plausibility_window_ms:
+        while (position - typed[first][0]) * 100 >= window:
             chars -= typed[first][1]
             first += 1
-        if chars * 1000 > maximum:
+        if (chars - typed[first][1]) * 1000 > maximum:
             return True
     return False
 
 
 def plausibility(
-    events: Sequence[Event], started_at: datetime, finished_at: datetime, limits: Limits
+    events: Sequence[Event],
+    started_at: datetime,
+    finished_at: datetime,
+    limits: Limits,
+    speed_pct: int,
 ) -> str | None:
     """The rejection reason of the checks of 8.8 and A13, or ``None`` when the play is plausible.
 
     * the wall clock from start to finish is at least ``plausibility_min_wall_clock_percent``
       of the forward playhead progress minus ``plausibility_wall_clock_slack_ms``;
     * at most ``plausibility_max_chars_per_second`` typed characters in any window of
-      ``plausibility_window_ms`` (half open) of forward playhead progress.
+      ``plausibility_window_ms`` (half open) of real time (forward playhead progress divided by
+      the playback speed), not counting the first line sent in the window.
 
     Pause and resume sequences are not checked (``docs/scoring.md`` D11).
     """
@@ -233,7 +268,7 @@ def plausibility(
     required_x100 = progress * limits.plausibility_min_wall_clock_percent
     if wall_ms * 100 < required_x100 - limits.plausibility_wall_clock_slack_ms * 100:
         return REASON_IMPLAUSIBLE_DURATION
-    if _too_fast(events, positions, limits):
+    if _too_fast(events, positions, limits, speed_pct):
         return REASON_IMPLAUSIBLE_TYPING
     return None
 
@@ -259,7 +294,7 @@ def score_play(
     if isinstance(outcome, Rejection):
         return PlayRejection(outcome.reason.value, outcome.event_index)
     # The scoring accepted the log, so this second parse of the same value cannot reject it.
-    parsed = parse_event_log(events, timeline.word_count, config)
+    parsed = parse_event_log(events, len(timeline.lines), config)
     if isinstance(parsed, Rejection):
         raise RuntimeError("the event log was accepted by the scoring but rejected on re-parse")
     return ScoredPlay(outcome, parsed)
@@ -278,7 +313,8 @@ def evaluate_play(
     scored = score_play(timeline, settings, events, config)
     if isinstance(scored, PlayRejection):
         return scored
-    reason = plausibility(scored.events, started_at, finished_at, limits)
+    speed_pct = scored.result.settings.speed_pct
+    reason = plausibility(scored.events, started_at, finished_at, limits, speed_pct)
     if reason is not None:
         return PlayRejection(reason, None)
     return scored

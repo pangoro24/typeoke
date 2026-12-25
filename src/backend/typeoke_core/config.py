@@ -9,35 +9,25 @@ from dataclasses import asdict, dataclass, fields
 
 MAX_JSON_INT = 9007199254740991
 
-# Largest valid ``line_bonus``. Magnitude bound (docs/scoring.md section 1.6): a word is worth at
-# most 100 x 10000 x 100 x 1000 / 10^4 = 10^7 points, so with at most 10^6 scorable words and
-# one bonus per line (at most one line per word) the score stays below 10^6 x (10^7 + 10^6)
-# = 1.1 x 10^13, and ``score x 100`` of the rank below 1.1 x 10^15, under 2^53 (about 9 x 10^15).
+# Largest valid ``line_bonus``. Magnitude bound (docs/scoring.md section 1.6): a line is worth at
+# most 100 x 10000 x 100 x 1000 / 10^4 = 10^7 points, so with at most 10^6 playable lines and
+# one bonus per line the score stays below 10^6 x (10^7 + 10^6) = 1.1 x 10^13, and
+# ``score x 100`` of the rank below 1.1 x 10^15, under 2^53 (about 9 x 10^15).
 MAX_LINE_BONUS = 1_000_000
 
 _MAX_MS = 3_600_000
 _MAX_PCT = 1000
 _MAX_BASE_POINTS_PER_CHAR = 100
-_MAX_COMBO_STEP_WORDS = 1_000_000
-_MAX_TYPED_CHARS_LIMIT = 64
+_MAX_COMBO_STEP_LINES = 1_000_000
+_MAX_TYPED_CHARS_LIMIT = 1000
 
 _MS_KEYS = (
     "lead_in_ms",
-    "miss_window_ms",
-    "tier_perfect_limit_ms",
-    "tier_great_limit_ms",
-    "tier_good_limit_ms",
-    "tier_ok_limit_ms",
+    "late_margin_ms",
     "max_line_window_ms",
     "last_line_window_ms",
 )
-_TIER_PCT_KEYS = (
-    "tier_perfect_pct",
-    "tier_great_pct",
-    "tier_good_pct",
-    "tier_ok_pct",
-    "tier_early_pct",
-)
+_TIMING_PCT_KEYS = ("timing_on_time_pct", "timing_late_pct")
 _OTHER_PCT_KEYS = (
     "min_accuracy_pct",
     "base_points_per_char",
@@ -59,20 +49,13 @@ class ScoringConfig:
     """Every constant of the scoring rules, in the order of the table of section 2."""
 
     lead_in_ms: int = 1500
-    miss_window_ms: int = 3500
+    late_margin_ms: int = 3000
     min_accuracy_pct: int = 60
-    tier_perfect_limit_ms: int = 600
-    tier_great_limit_ms: int = 1200
-    tier_good_limit_ms: int = 2200
-    tier_ok_limit_ms: int = 3500
-    tier_perfect_pct: int = 100
-    tier_great_pct: int = 80
-    tier_good_pct: int = 55
-    tier_ok_pct: int = 30
-    tier_early_pct: int = 10
+    timing_on_time_pct: int = 100
+    timing_late_pct: int = 80
     base_points_per_char: int = 10
     combo_base_pct: int = 100
-    combo_step_words: int = 10
+    combo_step_lines: int = 4
     combo_step_pct: int = 25
     combo_cap_pct: int = 200
     combo_accuracy_pct: int = 80
@@ -86,7 +69,7 @@ class ScoringConfig:
     expected_time_pct: int = 90
     max_line_window_ms: int = 6000
     last_line_window_ms: int = 5000
-    max_typed_chars: int = 64
+    max_typed_chars: int = 300
 
     def __post_init__(self) -> None:
         values = asdict(self)
@@ -107,17 +90,10 @@ def _check_ranges(config: ScoringConfig) -> None:
     values = asdict(config)
     for key in _MS_KEYS:
         _require(0 <= values[key] <= _MAX_MS, f"{key} must be between 0 and {_MAX_MS}")
-    for key in _TIER_PCT_KEYS:
+    for key in _TIMING_PCT_KEYS:
         _require(0 <= values[key] <= 100, f"{key} must be between 0 and 100")
     for key in _OTHER_PCT_KEYS:
         _require(0 <= values[key] <= _MAX_PCT, f"{key} must be between 0 and {_MAX_PCT}")
-    _require(
-        config.tier_perfect_limit_ms
-        < config.tier_great_limit_ms
-        < config.tier_good_limit_ms
-        < config.tier_ok_limit_ms,
-        "the tier limits must be strictly increasing",
-    )
     _require(
         config.rank_s_pct > config.rank_a_pct > config.rank_b_pct > config.rank_c_pct,
         "the rank percentages must strictly decrease from S to C",
@@ -127,8 +103,8 @@ def _check_ranges(config: ScoringConfig) -> None:
         f"base_points_per_char must be between 1 and {_MAX_BASE_POINTS_PER_CHAR}",
     )
     _require(
-        1 <= config.combo_step_words <= _MAX_COMBO_STEP_WORDS,
-        f"combo_step_words must be between 1 and {_MAX_COMBO_STEP_WORDS}",
+        1 <= config.combo_step_lines <= _MAX_COMBO_STEP_LINES,
+        f"combo_step_lines must be between 1 and {_MAX_COMBO_STEP_LINES}",
     )
     _require(
         1 <= config.max_typed_chars <= _MAX_TYPED_CHARS_LIMIT,

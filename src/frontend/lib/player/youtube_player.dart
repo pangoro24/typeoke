@@ -3,7 +3,8 @@
 /// Browser only (`package:web`, `dart:js_interop`). It loads the official player
 /// script from the YouTube origin, shows the player as a platform view and
 /// forwards the documented API: `new YT.Player`, `getCurrentTime`, `playVideo`,
-/// `pauseVideo`, `cueVideoById`, `destroy` and the `onReady`,
+/// `pauseVideo`, `cueVideoById`, `getPlaybackRate`, `setPlaybackRate`, `destroy`
+/// and the `onReady`,
 /// `onStateChange` and `onError` events. It never touches audio or video data
 /// and never hides the controls.
 /// It holds no game logic: the mappings are in `game/player_clock.dart`, the
@@ -31,6 +32,8 @@ extension type _YtPlayer._(JSObject _) implements JSObject {
   external void pauseVideo();
   external void playVideo();
   external void cueVideoById(String videoId);
+  external double getPlaybackRate();
+  external void setPlaybackRate(double rate);
   external void destroy();
 }
 
@@ -99,6 +102,8 @@ class YoutubePlayer implements PlayerClock {
       pauseCall: () => _player?.pauseVideo(),
       cueCall: () => _player?.cueVideoById(videoId),
       destroyCall: () => _player?.destroy(),
+      readRate: () => ((_player?.getPlaybackRate() ?? 1) * 100).round(),
+      rateCall: (pct) => _player?.setPlaybackRate(pct / 100),
     );
   }
 
@@ -161,6 +166,12 @@ class YoutubePlayer implements PlayerClock {
 
   @override
   Future<void> get whenReady => _gate.whenReady;
+
+  @override
+  int get playbackRatePct => _gate.playbackRatePct;
+
+  @override
+  void setPlaybackRate(int pct) => _gate.setPlaybackRate(pct);
 
   @override
   void play() => _gate.play();

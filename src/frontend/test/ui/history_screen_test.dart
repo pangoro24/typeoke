@@ -52,6 +52,8 @@ void main() {
     expect(find.text('90.0%'), findsNWidgets(2));
     expect(find.text('Accents ignored'), findsNWidgets(2));
     expect(find.text('Case counted'), findsNWidgets(2));
+    expect(find.text('Speed 1x'), findsOneWidget);
+    expect(find.text('Speed 0.75x'), findsOneWidget);
     expect(find.text('Jumped'), findsOneWidget);
     expect(find.byIcon(Icons.fast_forward), findsOneWidget);
     expect(

@@ -1,0 +1,82 @@
+{
+  "name": "timeline-words-ignored",
+  "description": "The words array is empty although the text is not: the judging reads only start_ms and text. 10x6x6x100x100 / 60000 = 60, bonus 50; base 60; rank S.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abc def",
+        "words": []
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 15000,
+      "line": 0,
+      "text": "abc def"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 110,
+      "accuracy_bp": 10000,
+      "hit_rate_bp": 10000,
+      "max_combo": 1,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 1,
+      "hit_lines": 1,
+      "max_base_score": 60,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 6,
+            "den": 6
+          },
+          "points": 60,
+          "bonus": 50
+        }
+      ]
+    }
+  }
+}

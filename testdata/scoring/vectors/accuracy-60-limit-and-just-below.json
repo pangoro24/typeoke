@@ -1,22 +1,15 @@
 {
   "name": "accuracy-60-limit-and-just-below",
-  "description": "Accuracy against the 60 % MISS threshold, every commit at delta 0: 9/15 = 60 % exactly is accepted (9 x 100 >= 60 x 15, 900 >= 900), 8/15 = 53.3 % is just below and a MISS with 0 points (the accuracy is kept), hello/helxx is 3/5 = 60 % (accepted), hello/hexxx is 2/5 = 40 % (MISS). The word times are supplied (section 16 allows it) and do not follow the section 6 rule; they lie inside the line windows. Arithmetic: word 0 typed 'marvelousxxxxxx' delta 0 PERFECT(100) accuracy 9/15 combo 0(100): N = 10 x 15 x 9 x 100 x 100 = 13500000, D = 15 x 10000 = 150000, 13500000/150000 = 90.0000 -> 90; word 1 typed 'marvelouxxxxxxx': accuracy 8/15 below 60 % -> MISS, 0 points; word 2 typed 'helxx' delta 0 PERFECT(100) accuracy 3/5 combo 0(100): N = 10 x 5 x 3 x 100 x 100 = 1500000, D = 5 x 10000 = 50000, 1500000/50000 = 30.0000 -> 30; word 3 typed 'hexxx': accuracy 2/5 below 60 % -> MISS, 0 points.",
+  "description": "Line 0: abcxx for abcde is 3/5 = 60 %, accepted: 10x5x3x100x100 / 50000 = 30. Line 1: abcdxxx for abcdefg is 4/7 (400 < 420): MISS keeping 4/7 (criterion 2.2). Accuracy (3/5 + 4/7) / 2 = 41/70 = 5857 bp; base 120; rank D: 3000 < 4200.",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,52 +23,30 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
     "lines": [
       {
-        "start_ms": 15000,
-        "end_ms": 21000,
-        "text": "marvelousnesses",
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abcde",
         "words": [
           {
-            "text": "marvelousnesses",
+            "text": "abcde",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "abcdefg",
+        "words": [
+          {
+            "text": "abcdefg",
             "expected_ms": 20000
-          }
-        ]
-      },
-      {
-        "start_ms": 25000,
-        "end_ms": 31000,
-        "text": "marvelousnesses",
-        "words": [
-          {
-            "text": "marvelousnesses",
-            "expected_ms": 30000
-          }
-        ]
-      },
-      {
-        "start_ms": 35000,
-        "end_ms": 41000,
-        "text": "hello",
-        "words": [
-          {
-            "text": "hello",
-            "expected_ms": 40000
-          }
-        ]
-      },
-      {
-        "start_ms": 45000,
-        "end_ms": 50000,
-        "text": "hello",
-        "words": [
-          {
-            "text": "hello",
-            "expected_ms": 50000
           }
         ]
       }
@@ -83,113 +54,59 @@
   },
   "settings": {
     "accent_insensitive": true,
-    "case_insensitive": true
+    "case_insensitive": true,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "abcxx"
+    },
+    {
+      "type": "line",
       "t": 20000,
-      "word": 0,
-      "text": "marvelousxxxxxx"
-    },
-    {
-      "type": "commit",
-      "t": 30000,
-      "word": 1,
-      "text": "marvelouxxxxxxx"
-    },
-    {
-      "type": "commit",
-      "t": 40000,
-      "word": 2,
-      "text": "helxx"
-    },
-    {
-      "type": "commit",
-      "t": 50000,
-      "word": 3,
-      "text": "hexxx"
+      "line": 1,
+      "text": "abcdxxx"
     }
   ],
   "expected": {
     "result": {
       "settings": {
         "accent_insensitive": true,
-        "case_insensitive": true
+        "case_insensitive": true,
+        "speed_pct": 100
       },
-      "score": 120,
-      "accuracy_bp": 5333,
+      "score": 30,
+      "accuracy_bp": 5857,
       "hit_rate_bp": 5000,
       "max_combo": 0,
       "rank": "D",
       "seeked": false,
-      "scorable_words": 4,
-      "hit_words": 2,
-      "max_base_score": 400,
+      "scorable_lines": 2,
+      "hit_lines": 1,
+      "max_base_score": 120,
       "lines": [
         {
           "line": 0,
-          "points": 90,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 0,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 9,
-                "den": 15
-              },
-              "points": 90
-            }
-          ]
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 5
+          },
+          "points": 30,
+          "bonus": 0
         },
         {
           "line": 1,
+          "timing": "MISS",
+          "accuracy": {
+            "num": 4,
+            "den": 7
+          },
           "points": 0,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 1,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 8,
-                "den": 15
-              },
-              "points": 0
-            }
-          ]
-        },
-        {
-          "line": 2,
-          "points": 30,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 2,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 3,
-                "den": 5
-              },
-              "points": 30
-            }
-          ]
-        },
-        {
-          "line": 3,
-          "points": 0,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 3,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 2,
-                "den": 5
-              },
-              "points": 0
-            }
-          ]
+          "bonus": 0
         }
       ]
     }

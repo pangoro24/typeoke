@@ -15,13 +15,16 @@ class PlayerLoadGate implements PlayerClock {
   /// Starts the load timeout at once. [readTime] returns the player position in
   /// milliseconds; [playCall], [pauseCall], [cueCall] and [destroyCall]
   /// forward to the player (the destroy call must tolerate a player that was
-  /// never created).
+  /// never created); [readRate] and [rateCall] read and set the speed as a
+  /// percentage.
   PlayerLoadGate({
     required this.readTime,
     required this.playCall,
     required this.pauseCall,
     required this.cueCall,
     required this.destroyCall,
+    required this.readRate,
+    required this.rateCall,
   }) {
     _timeout = Timer(playerLoadTimeout, reportNotLoaded);
   }
@@ -40,6 +43,12 @@ class PlayerLoadGate implements PlayerClock {
 
   /// Forwards to the player's destroy.
   final void Function() destroyCall;
+
+  /// Returns the speed of the player as a percentage.
+  final int Function() readRate;
+
+  /// Forwards to the player's set speed, as a percentage.
+  final void Function(int pct) rateCall;
   final StreamController<PlayerState> _states = StreamController.broadcast();
   final StreamController<PlayerErrorReason> _errors =
       StreamController.broadcast();
@@ -97,6 +106,14 @@ class PlayerLoadGate implements PlayerClock {
 
   @override
   Future<void> get whenReady => _readyCompleter.future;
+
+  @override
+  int get playbackRatePct => _ready && !_disposed ? readRate() : 100;
+
+  @override
+  void setPlaybackRate(int pct) {
+    if (_ready && !_disposed) rateCall(pct);
+  }
 
   @override
   void play() {

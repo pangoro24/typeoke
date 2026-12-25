@@ -23,7 +23,7 @@ from tests.test_api import CLIENT_ID, SUB, make_event
 from tests.test_db_sessions import plays_counted, status_of
 from tests.test_db_songs import VIDEO_ID, make_song, raw_item
 from typeoke_core import api, call_budget, db, plans, sessions, settings
-from typeoke_core.models import Line, PlaySettings, Timeline, Word, timeline_from_json
+from typeoke_core.models import Line, PlaySettings, Timeline, timeline_from_json
 
 T0 = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 FUNCTION_TIMEOUT_SECONDS = 25  # template.yaml, session function
@@ -42,11 +42,13 @@ VECTOR = json.loads(VECTOR_PATH.read_text(encoding="utf-8"))
 TIMELINE = timeline_from_json(VECTOR["timeline"])
 EVENTS: list[dict[str, Any]] = VECTOR["events"]
 EXPECTED: dict[str, Any] = VECTOR["expected"]["result"]
-PLAY_SETTINGS = PlaySettings(accent_insensitive=True, case_insensitive=True)
-START_BODY = {
-    "videoId": VIDEO_ID,
-    "settings": {"accent_insensitive": True, "case_insensitive": True},
+PLAY_SETTINGS = PlaySettings(accent_insensitive=True, case_insensitive=True, speed_pct=100)
+SETTINGS_BODY: dict[str, object] = {
+    "accent_insensitive": True,
+    "case_insensitive": True,
+    "speed_pct": 100,
 }
+START_BODY = {"videoId": VIDEO_ID, "settings": SETTINGS_BODY}
 
 
 @pytest.fixture(autouse=True, name="env")
@@ -291,6 +293,11 @@ def test_8_11_a_new_start_closes_the_unfinished_play_as_abandoned(clock: Any) ->
         {"videoId": "short", "settings": START_BODY["settings"]},
         {"videoId": VIDEO_ID},
         {"videoId": VIDEO_ID, "settings": {"accent_insensitive": True}},
+        *(
+            {"videoId": VIDEO_ID, "settings": {**SETTINGS_BODY, "speed_pct": speed}}
+            for speed in (True, 90.0, 85, "100")
+        ),
+        {"videoId": VIDEO_ID, "settings": {"accent_insensitive": True, "case_insensitive": True}},
         {**START_BODY, "score": 1},
     ],
 )
@@ -322,8 +329,8 @@ def test_8_3_an_accepted_play_is_scored_stored_and_answered_in_full(
     status, body = finish_call()
     assert status == 200 and body == EXPECTED
     play = play_of()
-    assert play["status"] == {"S": "accepted"} and play["score"] == {"N": "175"}
-    assert total_item()["total"] == {"N": "175"}
+    assert play["status"] == {"S": "accepted"} and play["score"] == {"N": "170"}
+    assert total_item()["total"] == {"N": "170"}
     assert db.get_session(SUB, SESSION_ID)["finished"] is True  # type: ignore[index]
     assert metric_names(capsys) == []  # the client result matched: no parity metric
     assert "brigth" not in log_output.getvalue()
@@ -336,9 +343,9 @@ def test_8_3_and_8_12_a_forged_client_result_changes_nothing_and_counts_a_mismat
     clock(T0 + timedelta(seconds=40))
     forged = {**EXPECTED, "score": 999_999, "rank": "S"}
     status, body = finish_call(client=forged)
-    assert status == 200 and body["score"] == 175 and body["rank"] == "B"
-    assert play_of()["score"] == {"N": "175"}
-    assert total_item()["total"] == {"N": "175"}
+    assert status == 200 and body["score"] == 170 and body["rank"] == "B"
+    assert play_of()["score"] == {"N": "170"}
+    assert total_item()["total"] == {"N": "170"}
     assert metric_names(capsys) == ["ParityMismatch"]
     assert "999999" not in log_output.getvalue()
 
@@ -369,13 +376,17 @@ def test_8_10_the_summary_and_the_log_are_stored_without_text(clock: Any) -> Non
     play = play_of()
     assert {name: value for name, value in play.items() if name not in {"PK", "SK"}} == {
         "status": {"S": "accepted"},
-        "score": {"N": "175"},
+        "score": {"N": "170"},
         "rank": {"S": "B"},
-        "accuracyBp": {"N": "7083"},
-        "hitRateBp": {"N": "7500"},
+        "accuracyBp": {"N": "6222"},
+        "hitRateBp": {"N": "6667"},
         "maxCombo": {"N": "2"},
         "settings": {
-            "M": {"accent_insensitive": {"BOOL": True}, "case_insensitive": {"BOOL": True}}
+            "M": {
+                "accent_insensitive": {"BOOL": True},
+                "case_insensitive": {"BOOL": True},
+                "speed_pct": {"N": "100"},
+            }
         },
         "seeked": {"BOOL": False},
         "title": {"S": "Fake Title"},
@@ -414,7 +425,7 @@ def test_8_5_a_second_finish_is_refused_and_the_result_does_not_change(clock: An
     clock(T0 + timedelta(seconds=50))
     assert_error(finish_call(events=[]), 409, "SESSION_FINISHED")
     assert play_of() == before
-    assert total_item()["total"] == {"N": "175"}
+    assert total_item()["total"] == {"N": "170"}
 
 
 def test_8_6_a_present_expired_session_is_410_and_the_play_stays_started(clock: Any) -> None:
@@ -458,15 +469,15 @@ def test_8_6_finish_order_01_a_retry_of_an_accepted_play_after_the_deadline_is_4
     clock(DEADLINE + timedelta(seconds=1))
     assert_error(finish_call(), 410, "SESSION_EXPIRED")
     assert play_of() == stored
-    assert total_item()["total"] == {"N": "175"}
+    assert total_item()["total"] == {"N": "170"}
 
 
 @pytest.mark.parametrize(
     ("events", "reason"),
     [
         ([{"type": "pause", "t": 5}, {"type": "pause", "t": 4}], "NON_MONOTONIC_TIME"),
-        ([{"type": "commit", "t": 5, "word": 1, "text": "x"}], "INCONSISTENT_WORD_INDEX"),
-        ([{"type": "commit"}], "MALFORMED_EVENT_LOG"),
+        ([{"type": "line", "t": 9000, "line": 1, "text": "x"}], "INCONSISTENT_WORD_INDEX"),
+        ([{"type": "commit", "t": 5, "word": 0, "text": "x"}], "MALFORMED_EVENT_LOG"),
         ("not a list", "MALFORMED_EVENT_LOG"),
     ],
 )
@@ -505,14 +516,13 @@ def test_8_7_and_12_2_a_play_finished_too_soon_is_rejected_with_an_audit_line(
 
 
 def test_8_8_typing_faster_than_the_configured_speed_is_rejected(
-    clock: Any, monkeypatch: pytest.MonkeyPatch, log_output: io.StringIO
+    clock: Any, log_output: io.StringIO
 ) -> None:
     begin()
     clock(T0 + timedelta(seconds=40))
-    strict = replace(settings.load_limits(), plausibility_max_chars_per_second=1)
-    monkeypatch.setattr(settings, "limits", lambda: strict)
+    fast = [EVENTS[0], {"type": "line", "t": 18_500, "line": 1, "text": "sky up" + "!" * 250}]
     reason = "IMPLAUSIBLE_TYPING_SPEED"
-    assert_error(finish_call(), 422, "PLAY_REJECTED", reason=reason)
+    assert_error(finish_call(events=fast), 422, "PLAY_REJECTED", reason=reason)
     assert play_of()["reason"] == {"S": reason}
     assert any(r["message"] == "play_rejected" for r in log_records(log_output))
     assert "brigth" not in log_output.getvalue()
@@ -539,7 +549,7 @@ def test_8_9_the_event_count_limit_of_the_configuration_is_applied(
 ) -> None:
     begin()
     clock(T0 + timedelta(seconds=40))
-    monkeypatch.setattr(settings, "limits", lambda: replace(settings.load_limits(), max_events=2))
+    monkeypatch.setattr(settings, "limits", lambda: replace(settings.load_limits(), max_events=1))
     assert_error(finish_call(), 400, "VALIDATION_ERROR")
     assert log_item() == {}
 
@@ -638,12 +648,14 @@ def test_a_finish_never_returns_lyric_text(clock: Any) -> None:
 
 def test_a_play_started_and_finished_through_the_handlers(clock: Any) -> None:
     db.put_song(VIDEO_ID, make_song(), T0)
-    session_id = start_call()[1]["sessionId"]
+    chosen = {**SETTINGS_BODY, "speed_pct": 75}
+    session_id = start_call({"videoId": VIDEO_ID, "settings": chosen})[1]["sessionId"]
     clock(T0 + timedelta(seconds=60))
-    commits = [{"type": "commit", "t": 10_000, "word": 0, "text": "hello"}]
-    status, body = finish_call(session_id, events=commits)
-    assert status == 200 and body["settings"] == START_BODY["settings"]
+    lines = [{"type": "line", "t": 10_000, "line": 0, "text": "hello"}]
+    status, body = finish_call(session_id, events=lines)
+    assert status == 200 and body["settings"] == chosen
     assert play_of(session_id)["status"] == {"S": "accepted"}
+    assert play_of(session_id)["settings"]["M"]["speed_pct"] == {"N": "75"}
     assert total_item()["total"] == {"N": str(body["score"])}
 
 
@@ -651,18 +663,13 @@ def test_a_play_started_and_finished_through_the_handlers(clock: Any) -> None:
 
 
 def _long_timeline() -> Timeline:
-    """300 seconds: 100 lines of 50 one-letter words, 60 ms apart (5000 words)."""
-    lines = []
-    for number in range(100):
-        base = number * 3000
-        words = tuple(Word("a", base + index * 60) for index in range(50))
-        lines.append(Line(base, base + 3000, " ".join("a" for _ in words), words))
-    return Timeline(tuple(lines))
+    """300 seconds: 100 lines of 25 characters, 3 s apart."""
+    return Timeline(tuple(Line(n * 3000, n * 3000 + 3000, "a" * 25, ()) for n in range(100)))
 
 
 @pytest.mark.parametrize(
     ("label", "text", "status"),
-    [("5000 plausible events", "a", 200), ("largest body, fast typing", "a" * 40, 422)],
+    [("5000 plausible events", "a" * 25, 200), ("largest text, fast typing", "a" * 300, 422)],
 )
 def test_finishing_a_300_second_play_with_the_largest_log_is_measured(
     clock: Any,
@@ -675,9 +682,10 @@ def test_finishing_a_300_second_play_with_the_largest_log_is_measured(
     """Records the wall time of one finish (not a gate; the function budget is 1024 MB, 10 s)."""
     begin(timeline=_long_timeline())
     clock(T0 + timedelta(seconds=300))
-    events = [
-        {"type": "commit", "t": index * 60, "word": index, "text": text} for index in range(5000)
-    ]
+    events: list[dict[str, object]] = []
+    for number in range(100):
+        events.append({"type": "line", "t": number * 3000, "line": number, "text": text})
+        events += [{"type": "pause", "t": number * 3000}] * 49
     size = len(json.dumps({"events": events, "clientResult": {}}))
     assert size < settings.limits().max_finish_body_bytes
     started = time.perf_counter()

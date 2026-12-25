@@ -1,18 +1,21 @@
 /// One play of one song: the scoring engine, the sync clock and the typing buffer.
 ///
-/// The session is the game logic behind the game screen (requirements 13, 14,
-/// 15 and 18). It has no widgets and no timers: the screen calls [tick] on
-/// every frame, and the player and the injected wall clock drive everything
-/// else, so a test plays a whole song deterministically.
+/// The session is the game logic behind the game screen (line typing and
+/// playback speed, and section 5 of `docs/scoring.md`). It has no widgets and no
+/// timers: the screen calls [GameSession.tick] on every frame, and the player
+/// and the injected wall clock drive everything else, so a test plays a whole
+/// song deterministically.
 ///
-/// Life of a play (Amendment 1): the two player options can change while the
-/// play has not started; when playback starts they are fixed as the play
-/// settings, the engine is created with them, and they cannot change until the
-/// play ends or is discarded (18.2, 18.3). The play ends when the video ends or
-/// the playhead passes the end of the last line by more than the miss window;
-/// the displayed result is then the `replay` of the recorded play settings and
-/// event log from the start (15.3, 18.4). Leaving before the end discards the
-/// play with no result. Nothing is stored or sent (15.6, 18.6).
+/// Life of a play: the player options (accents, letter case, speed) can change
+/// while the play has not started; when playback starts they are fixed as the
+/// play settings, the engine is created with them, and they cannot change until
+/// the play ends or is discarded. The unsent text is sent by itself when it is
+/// correct, with Enter, at the closing time of its line or when the video ends,
+/// and is discarded by a jump. The play ends when the video ends or the playhead
+/// passes the closing time of the last line; the displayed result is then the
+/// `replay` of the recorded play settings and event log from the start. Leaving
+/// before the end, or a video that refuses the speed, discards the play with no
+/// result. Nothing is stored or sent from here.
 library;
 
 import 'dart:async';
@@ -24,6 +27,7 @@ import '../app/build_flags.dart';
 import '../scoring/config.dart';
 import '../scoring/engine.dart';
 import '../scoring/models.dart';
+import '../scoring/text.dart';
 import 'player_clock.dart';
 import 'sync_clock.dart';
 import 'typing_buffer.dart';
@@ -47,7 +51,7 @@ enum SessionPhase {
 class GameSession extends ChangeNotifier {
   /// Creates a session in the [SessionPhase.ready] phase.
   ///
-  /// [options] are the initial values of the two options (the defaults of the
+  /// [options] are the initial values of the player options (the defaults of the
   /// configuration when null, A33). [exportEnabled] defaults to the
   /// development flag, so it is false in a release build.
   GameSession({
@@ -106,8 +110,10 @@ class GameSession extends ChangeNotifier {
   SessionPhase _phase = SessionPhase.ready;
   bool _paused = false;
   PlayResult? _result;
-  WordResult? _lastWordResult;
-  ExpectedWord? _watchedWord;
+  LineResult? _lastLineResult;
+  PlayableLine? _watchedLine;
+  int? _endMs;
+  bool _speedRefused = false;
 
   /// Phase of the play.
   SessionPhase get phase => _phase;
@@ -118,7 +124,7 @@ class GameSession extends ChangeNotifier {
   /// The game playhead in milliseconds.
   int get positionMs => _clock?.positionMs ?? 0;
 
-  /// The text typed for the current word.
+  /// The unsent text of the current line.
   String get typedText => _buffer.text;
 
   /// The scoring engine of the running or finished play; null before the
@@ -137,8 +143,13 @@ class GameSession extends ChangeNotifier {
   /// must read [playSettings] (or `result.settings`), never [options] (18.5).
   bool get optionsEditable => !_optionsFixed && _phase != SessionPhase.playing;
 
-  /// The result of the last word the player committed, null before the first.
-  WordResult? get lastWordResult => _lastWordResult;
+  /// The result of the last line that was sent, null before the first. Lines
+  /// that expire without a send are only in `engine.results`.
+  LineResult? get lastLineResult => _lastLineResult;
+
+  /// True once the video did not take the chosen speed: the play is then
+  /// discarded, and the screen stops the video and offers to play at 1x.
+  bool get speedRefused => _speedRefused;
 
   /// The displayed result: the replay of the recorded play; null until the
   /// play ends and after a discard.
@@ -152,24 +163,22 @@ class GameSession extends ChangeNotifier {
   // ---------------------------------------------------------------- options
 
   /// Sets the accent option; returns false when the play is running.
-  bool setAccentInsensitive(bool value) => _setOptions(
-    PlaySettings(
-      accentInsensitive: value,
-      caseInsensitive: _options.caseInsensitive,
-    ),
-  );
+  bool setAccentInsensitive(bool value) =>
+      _setOptions(_options.copyWith(accentInsensitive: value));
 
   /// Sets the letter case option; returns false when the play is running.
-  bool setCaseInsensitive(bool value) => _setOptions(
-    PlaySettings(
-      accentInsensitive: _options.accentInsensitive,
-      caseInsensitive: value,
-    ),
-  );
+  bool setCaseInsensitive(bool value) =>
+      _setOptions(_options.copyWith(caseInsensitive: value));
+
+  /// Sets the playback speed; returns false when the play is running or [pct]
+  /// is not one of [speedPcts].
+  bool setSpeed(int pct) =>
+      speedPcts.contains(pct) && _setOptions(_options.copyWith(speedPct: pct));
 
   bool _setOptions(PlaySettings next) {
     if (!optionsEditable) return false;
     _options = next;
+    _clock?.targetSpeedPct = next.speedPct;
     notifyListeners();
     return true;
   }
@@ -190,31 +199,42 @@ class GameSession extends ChangeNotifier {
 
   // ----------------------------------------------------------------- typing
 
-  /// Types one character; pasted text and characters beyond the limit are
-  /// ignored, and nothing is taken before the play starts or after it ends.
-  /// Returns whether the character was taken.
-  bool type(String input) {
-    if (_phase != SessionPhase.playing) return false;
-    final taken = _buffer.append(input);
-    if (taken) notifyListeners();
-    return taken;
-  }
-
-  /// Deletes the last typed character; never touches a committed word.
-  bool backspace() {
-    if (_phase != SessionPhase.playing) return false;
-    final deleted = _buffer.backspace();
-    if (deleted) notifyListeners();
-    return deleted;
-  }
-
-  /// Space or Enter: commits the typed text to the current word.
+  /// Types one character of the current line, open or still locked. Pasted text,
+  /// characters beyond the limit and leading spaces or punctuation are ignored,
+  /// and nothing is taken before the play starts or after it ends. Returns
+  /// whether the character was taken; a text that becomes correct is sent.
   ///
-  /// Nothing happens, and the typed text stays, with an empty buffer (6.9),
-  /// before the play starts, while paused or while the current word is locked
-  /// before the lead-in of its line (A30). Returns the result of the word, or
-  /// null when nothing was committed.
-  WordResult? commit() {
+  /// [offset] is the cursor, in UTF-16 units of [typedText] (the end when
+  /// null). A text that is already right waits for its line to open: what is
+  /// typed on top of it is ignored.
+  bool type(String input, [int? offset]) =>
+      _edit(() => !_waitsToBeSent() && _buffer.insert(input, offset));
+
+  /// Deletes the unsent characters from [start] to [end] (UTF-16 units of
+  /// [typedText]), or the last one when they are null; never touches a line
+  /// already sent.
+  bool backspace([int? start, int? end]) =>
+      _edit(() => _buffer.delete(start, end));
+
+  bool _edit(bool Function() change) {
+    if (_phase != SessionPhase.playing) return false;
+    final at = positionMs;
+    _advance(at);
+    final changed = change();
+    if (changed) {
+      _sendIfCorrect(at);
+      notifyListeners();
+    }
+    _noteLineChange();
+    return changed;
+  }
+
+  /// Enter: sends the unsent text as it is.
+  ///
+  /// Nothing happens, and the text stays, with nothing typed, before the play
+  /// starts, while paused or while the current line is locked. Returns the result
+  /// of the line sent by this call, or null when nothing was sent.
+  LineResult? enter() {
     final engine = _engine;
     if (_phase != SessionPhase.playing ||
         engine == null ||
@@ -222,25 +242,22 @@ class GameSession extends ChangeNotifier {
         _paused) {
       return null;
     }
+    final previous = _lastLineResult;
     final at = positionMs;
-    engine.advanceTo(at);
-    final word = engine.currentWord;
-    if (word == null || engine.isLocked(at)) {
-      _noteWordChange();
-      return null;
+    // The catch-up may already send the text.
+    _advance(at);
+    final line = engine.currentLine;
+    if (line != null && !_buffer.isEmpty && !engine.isLocked(at)) {
+      _send(line, at);
     }
-    _require(engine.commit(at, word.index, _buffer.text));
-    _buffer.clear();
-    _lastWordResult = engine.resultOf(word.index);
-    _noteWordChange();
-    notifyListeners();
-    return _lastWordResult;
+    _noteLineChange();
+    return identical(previous, _lastLineResult) ? null : _lastLineResult;
   }
 
   // ------------------------------------------------------------------- time
 
-  /// Advances the game to the current playhead; call it on every frame.
-  /// Expires late words (catch-up) and ends the play when it is over.
+  /// Advances the game to the current playhead; call it on every frame. Sends
+  /// what is due, expires closed lines and ends the play when it is over.
   ///
   /// Throws [StateError] if the engine refuses an event of the game or the
   /// replay rejects the recorded play: an invariant break that should not
@@ -250,15 +267,18 @@ class GameSession extends ChangeNotifier {
     final clock = _clock;
     if (!_isOpen || clock == null) return;
     final at = clock.update();
-    final engine = _engine;
-    if (_phase != SessionPhase.playing || engine == null) return;
-    engine.advanceTo(at);
-    final lines = timeline.lines;
-    if (lines.isNotEmpty && at > lines.last.endMs + config.missWindowMs) {
+    if (_speedRefused) {
+      discard();
+      return;
+    }
+    if (_phase != SessionPhase.playing) return;
+    _advance(at);
+    final end = _endMs;
+    if (end != null && at > end) {
       _finish();
       return;
     }
-    _noteWordChange();
+    _noteLineChange();
   }
 
   /// Leaves the play before its end: no result, nothing kept (15.5).
@@ -269,6 +289,7 @@ class GameSession extends ChangeNotifier {
     _result = null;
     _paused = false;
     _buffer.clear();
+    _clock?.targetSpeedPct = null;
     notifyListeners();
   }
 
@@ -319,6 +340,7 @@ class GameSession extends ChangeNotifier {
 
   void _follow() {
     final clock = _clock = SyncClock(_player, _nowMs);
+    clock.targetSpeedPct = _options.speedPct;
     _syncSubscription = clock.events.listen(_onSync);
     _stateSubscription = _player.states.listen(_onPlayerState);
   }
@@ -330,21 +352,31 @@ class GameSession extends ChangeNotifier {
     if (!_isOpen) return;
     switch (event) {
       case SyncResumed(:final positionMs):
+        _paused = false;
         if (_phase == SessionPhase.ready) {
           _start(positionMs);
         } else {
+          _sendAtClosing(positionMs);
           _require(_engine?.resume(positionMs));
         }
-        _paused = false;
       case SyncPaused(:final positionMs):
         if (_phase != SessionPhase.playing) return;
+        _sendAtClosing(positionMs);
         _require(_engine?.pause(positionMs));
         _paused = true;
       case SyncSeek(:final fromMs, :final toMs):
         if (_phase != SessionPhase.playing) return;
+        _sendAtClosing(fromMs);
+        _buffer.clear();
         _require(_engine?.seek(toMs, fromMs));
+      case SyncSpeedRefused():
+        // Acted on by the next tick: the listeners must not reach the player
+        // while the clock is still reporting.
+        _speedRefused = true;
+        return;
     }
-    _noteWordChange();
+    _sendIfCorrect(positionMs);
+    _noteLineChange();
     notifyListeners();
   }
 
@@ -357,15 +389,85 @@ class GameSession extends ChangeNotifier {
   void _start(int positionMs) {
     final settings = _options;
     _playSettings = settings;
-    _engine = ScoringEngine(timeline, settings, config)..advanceTo(positionMs);
+    final engine = _engine = ScoringEngine(timeline, settings, config)
+      ..advanceTo(positionMs);
+    _endMs = engine.playableLines.lastOrNull?.closingMs;
     _phase = SessionPhase.playing;
-    _watchedWord = _engine?.currentWord;
+    _watchedLine = engine.currentLine;
+  }
+
+  /// Brings the game to the playhead [at]: first the text of a line that closed
+  /// on the way is sent, then the engine advances, then a correct text of a line
+  /// that opened is sent.
+  void _advance(int at) {
+    _sendAtClosing(at);
+    _engine?.advanceTo(at);
+    _sendIfCorrect(at);
+  }
+
+  /// Unsent text of a line whose closing time the playhead reached is sent with
+  /// that time, before the engine sees a later one (section 5.2, rule 4).
+  void _sendAtClosing(int at) {
+    final line = _engine?.currentLine;
+    if (!_paused && line != null && !_buffer.isEmpty && at >= line.closingMs) {
+      _send(line, line.closingMs);
+    }
+  }
+
+  bool _isRight(PlayableLine line, PlaySettings settings) =>
+      normalize(_buffer.text, settings) == normalize(line.text, settings);
+
+  /// True while the unsent text is right and its line is still locked.
+  bool _waitsToBeSent() {
+    final engine = _engine;
+    final line = engine?.currentLine;
+    final settings = _playSettings;
+    return line != null &&
+        settings != null &&
+        engine!.isLocked(positionMs) &&
+        _isRight(line, settings);
+  }
+
+  /// Automatic send of a correct text while its line is open.
+  void _sendIfCorrect(int at) {
+    final engine = _engine;
+    final line = engine?.currentLine;
+    final settings = _playSettings;
+    if (_paused ||
+        _buffer.isEmpty ||
+        line == null ||
+        settings == null ||
+        engine!.isLocked(at) ||
+        !_isRight(line, settings)) {
+      return;
+    }
+    _send(line, at);
+  }
+
+  void _send(PlayableLine line, int t) {
+    final engine = _engine!;
+    _require(engine.sendLine(t, line.index, _buffer.text));
+    _buffer.clear();
+    _lastLineResult = engine.resultOf(line.index);
+    notifyListeners();
   }
 
   void _finish() {
     final engine = _engine;
     final settings = _playSettings;
     if (engine == null || settings == null) return;
+    if (_speedRefused) {
+      discard();
+      return;
+    }
+    // The video ended: what is still unsent counts, if its line is open.
+    final at = positionMs;
+    _paused = false;
+    _advance(at);
+    final line = engine.currentLine;
+    if (line != null && !_buffer.isEmpty && !engine.isLocked(at)) {
+      _send(line, at);
+    }
     final outcome = replay(
       timeline,
       playSettingsToJson(settings),
@@ -377,17 +479,17 @@ class GameSession extends ChangeNotifier {
     }
     _result = outcome.value;
     _phase = SessionPhase.ended;
-    _paused = false;
     _buffer.clear();
+    _clock?.targetSpeedPct = null;
     notifyListeners();
   }
 
-  /// Notifies the listeners when the current word moved without an event of
-  /// the player (a word expired).
-  void _noteWordChange() {
-    final word = _engine?.currentWord;
-    if (!identical(word, _watchedWord)) {
-      _watchedWord = word;
+  /// Notifies the listeners when the current line moved without an event of the
+  /// player (a line expired).
+  void _noteLineChange() {
+    final line = _engine?.currentLine;
+    if (!identical(line, _watchedLine)) {
+      _watchedLine = line;
       notifyListeners();
     }
   }

@@ -1,4 +1,4 @@
-"""Text handling, word accuracy, tiers, points, combo and line bonus of ``docs/scoring.md``.
+"""Text handling, line accuracy, timing, points, combo and line bonus of ``docs/scoring.md``.
 
 Sections 3, 4 and 7 to 14. The replay of section 13 is a step function over events.
 
@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from typeoke_core.config import DEFAULT_CONFIG, ScoringConfig
 from typeoke_core.models import (
     Accuracy,
-    Commit,
     Event,
+    LineEvent,
     LineResult,
     PlayResult,
     PlaySettings,
@@ -23,17 +23,17 @@ from typeoke_core.models import (
     Rejection,
     RejectionReason,
     Seek,
-    Tier,
     Timeline,
-    WordResult,
+    Timing,
     parse_event_log,
     parse_play_settings,
 )
 
-# Section 16: longest expected word, counted under the longest form (section 1.6): accent
-# option off, case option on.
-MAX_EXPECTED_WORD_CHARS = 10000
-LONGEST_FORM = PlaySettings(accent_insensitive=False, case_insensitive=True)
+# Section 16: longest expected line (and timeline word), counted under the longest form
+# (section 1.6): accent option off, case option on.
+MAX_EXPECTED_LINE_CHARS = 10000
+MAX_EXPECTED_WORD_CHARS = MAX_EXPECTED_LINE_CHARS
+LONGEST_FORM = PlaySettings(accent_insensitive=False, case_insensitive=True, speed_pct=100)
 
 # Section 3.1: not the whitespace of the standard library.
 _WHITESPACE_CODES = (
@@ -51,7 +51,7 @@ _WHITESPACE_CODES = (
 )
 _WHITESPACE_CHARS = frozenset(chr(code) for code in _WHITESPACE_CODES)
 
-_SONG_SETTINGS = PlaySettings(accent_insensitive=True, case_insensitive=True)
+_SONG_SETTINGS = PlaySettings(accent_insensitive=True, case_insensitive=True, speed_pct=100)
 
 
 def split_words(text: str) -> list[str]:
@@ -99,22 +99,41 @@ def song_normalize(text: str) -> str:
     return normalize(text, _SONG_SETTINGS)
 
 
-def is_scorable(word: str) -> bool:
-    """A word is scorable when its song-normalized text is not empty (section 1.9)."""
-    return song_normalize(word) != ""
+def is_scorable(text: str) -> bool:
+    """A word, or a whole line (then: playable, section 1.9), with something to type."""
+    return song_normalize(text) != ""
 
 
 def levenshtein(left: str, right: str) -> int:
-    """Edit distance over code points: insertion, deletion and substitution cost 1."""
+    """Edit distance over code points: insertion, deletion and substitution cost 1.
+
+    Bit-parallel form (Myers 1999, Hyyro 2003): one step of big integer operations per code
+    point of the shorter text, which keeps whole lines fast in pure Python.
+    """
     if len(left) < len(right):
         left, right = right, left
-    previous = list(range(len(right) + 1))
-    for i, a in enumerate(left, start=1):
-        current = [i]
-        for j, b in enumerate(right, start=1):
-            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a != b)))
-        previous = current
-    return previous[-1]
+    if not right:
+        return len(left)
+    positions: dict[str, int] = {}
+    for index, char in enumerate(left):
+        positions[char] = positions.get(char, 0) | (1 << index)
+    mask = (1 << len(left)) - 1
+    last = 1 << (len(left) - 1)
+    plus, minus, distance = mask, 0, len(left)
+    for char in right:
+        equal = positions.get(char, 0)
+        diagonal = (((equal & plus) + plus) ^ plus) | equal
+        up = minus | (mask & ~(diagonal | plus))
+        down = plus & diagonal
+        if up & last:
+            distance += 1
+        elif down & last:
+            distance -= 1
+        up = (up << 1) | 1
+        vertical = equal | minus
+        plus = ((down << 1) | (mask & ~(vertical | up))) & mask
+        minus = up & vertical & mask
+    return distance
 
 
 def _candidate(expected: str, typed: str, settings: PlaySettings) -> Accuracy:
@@ -125,12 +144,12 @@ def _candidate(expected: str, typed: str, settings: PlaySettings) -> Accuracy:
     return Accuracy(length - levenshtein(e, t), length)
 
 
-def word_accuracy(expected: str, typed: str, settings: PlaySettings) -> Accuracy:
+def line_accuracy(expected: str, typed: str, settings: PlaySettings) -> Accuracy:
     """Accuracy of a typed text: the lower of the play pair and the song pair (section 4).
 
     The ratios are compared by cross-multiplication. The play pair is selected only when it is
     strictly lower; in every other case the song pair is returned, so equal ratios with
-    different denominators report the song pair. ``expected`` must be scorable.
+    different denominators report the song pair. ``expected`` must have something to type.
     """
     play = _candidate(expected, typed, settings)
     song = _candidate(expected, typed, _SONG_SETTINGS)
@@ -147,37 +166,16 @@ def round_half_up(numerator: int, denominator: int) -> int:
     return (2 * numerator + denominator) // (2 * denominator)
 
 
-# --------------------------------------------------------------------------- tiers
+# -------------------------------------------------------------------------- timing
 
 
-def timing_tier(delta_ms: int, config: ScoringConfig = DEFAULT_CONFIG) -> Tier:
-    """Tier of a commit by its delta, ``playhead - expected_ms`` (section 7).
-
-    Every limit belongs to the better tier. Beyond the OK limit the sign decides: early is
-    EARLY, late is MISS.
-    """
-    magnitude = abs(delta_ms)
-    if magnitude <= config.tier_perfect_limit_ms:
-        return Tier.PERFECT
-    if magnitude <= config.tier_great_limit_ms:
-        return Tier.GREAT
-    if magnitude <= config.tier_good_limit_ms:
-        return Tier.GOOD
-    if magnitude <= config.tier_ok_limit_ms:
-        return Tier.OK
-    return Tier.EARLY if delta_ms < 0 else Tier.MISS
-
-
-def tier_pct(tier: Tier, config: ScoringConfig = DEFAULT_CONFIG) -> int:
-    """Timing multiplier of a tier as an integer percentage (MISS gives 0)."""
+def timing_pct(timing: Timing, config: ScoringConfig = DEFAULT_CONFIG) -> int:
+    """Timing multiplier as an integer percentage (MISS gives 0)."""
     return {
-        Tier.PERFECT: config.tier_perfect_pct,
-        Tier.GREAT: config.tier_great_pct,
-        Tier.GOOD: config.tier_good_pct,
-        Tier.OK: config.tier_ok_pct,
-        Tier.EARLY: config.tier_early_pct,
-        Tier.MISS: 0,
-    }[tier]
+        Timing.ON_TIME: config.timing_on_time_pct,
+        Timing.LATE: config.timing_late_pct,
+        Timing.MISS: 0,
+    }[timing]
 
 
 def meets_accuracy_pct(accuracy: Accuracy, pct: int) -> bool:
@@ -185,95 +183,68 @@ def meets_accuracy_pct(accuracy: Accuracy, pct: int) -> bool:
     return accuracy.num * 100 >= pct * accuracy.den
 
 
-def commit_tier(delta_ms: int, accuracy: Accuracy, config: ScoringConfig = DEFAULT_CONFIG) -> Tier:
-    """Tier of a commit (section 8, steps 2 and 3).
-
-    An accuracy below ``min_accuracy_pct`` is a MISS whatever the timing is; otherwise the
-    tier comes from the delta (and may still be MISS when the commit is too late).
-    """
-    if not meets_accuracy_pct(accuracy, config.min_accuracy_pct):
-        return Tier.MISS
-    return timing_tier(delta_ms, config)
-
-
 # --------------------------------------------------------------------------- combo
 
 
 def combo_multiplier_pct(combo: int, config: ScoringConfig = DEFAULT_CONFIG) -> int:
-    """Combo multiplier for the combo count before the word (section 9, A7)."""
-    steps = combo // config.combo_step_words
+    """Combo multiplier for the combo count before the line (section 9)."""
+    steps = combo // config.combo_step_lines
     return min(config.combo_cap_pct, config.combo_base_pct + steps * config.combo_step_pct)
 
 
 def next_combo(
-    combo: int, tier: Tier, accuracy: Accuracy, config: ScoringConfig = DEFAULT_CONFIG
+    combo: int, timing: Timing, accuracy: Accuracy, config: ScoringConfig = DEFAULT_CONFIG
 ) -> int:
-    """Combo after a commit (section 9): MISS resets, a clean fast word adds one, else unchanged."""
-    if tier is Tier.MISS:
+    """Combo after a line (section 9): MISS resets, an accurate line adds one, else unchanged."""
+    if timing is Timing.MISS:
         return 0
-    if tier in (Tier.PERFECT, Tier.GREAT, Tier.GOOD) and meets_accuracy_pct(
-        accuracy, config.combo_accuracy_pct
-    ):
-        return combo + 1
-    return combo
+    return combo + 1 if meets_accuracy_pct(accuracy, config.combo_accuracy_pct) else combo
 
 
 # --------------------------------------------------------------------------- points
 
 
-def word_points(
+def line_points(
     expected_length: int,
     accuracy: Accuracy,
-    tier: Tier,
+    timing: Timing,
     combo: int,
     config: ScoringConfig = DEFAULT_CONFIG,
 ) -> int:
-    """Points of a scored word, one rounding half up (section 8).
+    """Points of a line without its bonus, one rounding half up (section 8).
 
-    ``expected_length`` is ``Lexp``, the length of the expected word under the song
+    ``expected_length`` is ``Lexp``, the length of the expected line under the song
     normalization; ``accuracy`` is the selected pair ``(L - d, L)``; ``combo`` is the combo
-    before the word. A MISS gives 0.
+    before the line. A MISS gives 0.
     """
     numerator = (
         config.base_points_per_char
         * expected_length
         * accuracy.num
-        * tier_pct(tier, config)
+        * timing_pct(timing, config)
         * combo_multiplier_pct(combo, config)
     )
     return round_half_up(numerator, accuracy.den * 100 * 100)
 
 
-# ----------------------------------------------------------------------- line bonus
-
-
-def line_bonus(results: Sequence[WordResult], config: ScoringConfig = DEFAULT_CONFIG) -> int:
-    """Bonus of a line whose scorable words all have a result (section 10).
-
-    Given when there is at least one word and every one is not a MISS and meets
-    ``combo_accuracy_pct``; the bonus is never multiplied. Tier does not matter otherwise.
-    """
-    if results and all(
-        result.tier is not Tier.MISS
-        and meets_accuracy_pct(result.accuracy, config.combo_accuracy_pct)
-        for result in results
-    ):
-        return config.line_bonus
-    return 0
+def line_bonus(timing: Timing, accuracy: Accuracy, config: ScoringConfig = DEFAULT_CONFIG) -> int:
+    """Bonus of a line ON_TIME with accuracy 1, never multiplied (section 10)."""
+    perfect = timing is Timing.ON_TIME and accuracy.num == accuracy.den
+    return config.line_bonus if perfect else 0
 
 
 # ------------------------------------------------------------------------- replay
 
 
 @dataclass(frozen=True, slots=True)
-class _PlanWord:
-    """A scorable word of the timeline with the values the replay needs."""
+class _PlanLine:
+    """A playable line of the timeline with its limits (section 7), all inclusive."""
 
     index: int
-    line: int
     text: str
-    expected_ms: int
-    line_start_ms: int
+    opens_ms: int
+    on_time_until_ms: int
+    closes_ms: int
     base_length: int
 
 
@@ -281,17 +252,15 @@ class _PlanWord:
 class ReplayState:
     """State of a replay between two events (section 13, step 2).
 
-    Scorable words are resolved strictly in order, so the current word is
+    Playable lines are resolved strictly in order, so the current line is
     ``plan[len(results)]``. Created by ``start_replay``; changed only by ``advance_to`` and
     ``step``; read by ``finish``.
     """
 
     settings: PlaySettings
     config: ScoringConfig
-    plan: tuple[_PlanWord, ...]
-    line_ranges: tuple[range, ...]
-    results: list[WordResult] = field(default_factory=list)
-    bonuses: dict[int, int] = field(default_factory=dict)
+    plan: tuple[_PlanLine, ...]
+    results: list[LineResult] = field(default_factory=list)
     combo: int = 0
     max_combo: int = 0
     seeked: bool = False
@@ -301,76 +270,79 @@ class ReplayState:
 def start_replay(
     timeline: Timeline, settings: PlaySettings, config: ScoringConfig = DEFAULT_CONFIG
 ) -> ReplayState:
-    """Initial state of a replay.
+    """Initial state of a replay. Only the start and the text of each line are read.
 
-    A scorable word without an expected time, or an expected word of more than 10000 code
-    points (section 16), is a caller error and raises ``ValueError``.
+    A line of more than 10000 code points (section 16) is a caller error and raises
+    ``ValueError``.
     """
-    plan: list[_PlanWord] = []
-    line_ranges: list[range] = []
-    index = 0
-    for line_index, line in enumerate(timeline.lines):
-        first = len(plan)
-        for word in line.words:
-            if len(normalize(word.text, LONGEST_FORM)) > MAX_EXPECTED_WORD_CHARS:
-                raise ValueError(
-                    f"word {index} has more than {MAX_EXPECTED_WORD_CHARS} code points"
-                )
-            base_length = len(song_normalize(word.text))
-            if base_length > 0:
-                if word.expected_ms is None:
-                    raise ValueError(f"scorable word {index} has no expected time")
-                plan.append(
-                    _PlanWord(
-                        index, line_index, word.text, word.expected_ms, line.start_ms, base_length
-                    )
-                )
-            index += 1
-        line_ranges.append(range(first, len(plan)))
-    return ReplayState(settings, config, tuple(plan), tuple(line_ranges))
+    playable: list[tuple[int, int, str, int]] = []
+    for index, line in enumerate(timeline.lines):
+        if len(normalize(line.text, LONGEST_FORM)) > MAX_EXPECTED_LINE_CHARS:
+            raise ValueError(f"line {index} has more than {MAX_EXPECTED_LINE_CHARS} code points")
+        base_length = len(song_normalize(line.text))
+        if base_length > 0:
+            playable.append((index, line.start_ms, line.text, base_length))
+    plan: list[_PlanLine] = []
+    for position, (index, start_ms, text, base_length) in enumerate(playable):
+        if position + 1 < len(playable):
+            on_time_until = playable[position + 1][1]
+        else:
+            on_time_until = start_ms + config.last_line_window_ms
+        plan.append(
+            _PlanLine(
+                index=index,
+                text=text,
+                opens_ms=start_ms - config.lead_in_ms,
+                on_time_until_ms=on_time_until,
+                closes_ms=on_time_until + config.late_margin_ms,
+                base_length=base_length,
+            )
+        )
+    return ReplayState(settings, config, tuple(plan))
 
 
-def _resolve(state: ReplayState, result: WordResult, combo: int) -> None:
-    """Record the result of the current word, set the combo and decide the line bonus."""
-    position = len(state.results)
-    line = state.plan[position].line
+def _resolve(state: ReplayState, result: LineResult, combo: int) -> None:
+    """Record the result of the current line and set the combo."""
     state.results.append(result)
     state.combo = combo
     state.max_combo = max(state.max_combo, combo)
-    line_range = state.line_ranges[line]
-    if position == line_range[-1]:
-        state.bonuses[line] = line_bonus(state.results[line_range.start :], state.config)
 
 
 def _resolve_miss(state: ReplayState) -> None:
-    """The current word becomes a MISS with accuracy (0, 1) and 0 points (sections 11, 14.1)."""
-    word = state.plan[len(state.results)]
-    _resolve(state, WordResult(word.index, Tier.MISS, Accuracy(0, 1), 0), 0)
+    """The current line becomes a MISS with accuracy (0, 1) and 0 points (sections 11, 14.1)."""
+    line = state.plan[len(state.results)]
+    _resolve(state, LineResult(line.index, Timing.MISS, Accuracy(0, 1), 0, 0), 0)
 
 
 def advance_to(state: ReplayState, time_ms: int) -> None:
-    """Expire, in word order, every current word more than ``miss_window_ms`` late (section 11)."""
+    """Expire, in line order, every current line whose closing time has passed (section 11)."""
     plan = state.plan
-    while (
-        len(state.results) < len(plan)
-        and time_ms - plan[len(state.results)].expected_ms > state.config.miss_window_ms
-    ):
+    while len(state.results) < len(plan) and time_ms > plan[len(state.results)].closes_ms:
         _resolve_miss(state)
 
 
-def _apply_commit(state: ReplayState, commit: Commit) -> RejectionReason | None:
+def _apply_line(state: ReplayState, event: LineEvent) -> RejectionReason | None:
     position = len(state.results)
     if position == len(state.plan):
         return RejectionReason.INCONSISTENT_WORD_INDEX
-    word = state.plan[position]
-    locked = commit.t < word.line_start_ms - state.config.lead_in_ms
-    if commit.word != word.index or locked:
+    line = state.plan[position]
+    if event.line != line.index or event.t < line.opens_ms:
         return RejectionReason.INCONSISTENT_WORD_INDEX
-    accuracy = word_accuracy(word.text, commit.text, state.settings)
-    tier = commit_tier(commit.t - word.expected_ms, accuracy, state.config)
-    points = word_points(word.base_length, accuracy, tier, state.combo, state.config)
-    combo = next_combo(state.combo, tier, accuracy, state.config)
-    _resolve(state, WordResult(word.index, tier, accuracy, points), combo)
+    accuracy = line_accuracy(line.text, event.text, state.settings)
+    if not meets_accuracy_pct(accuracy, state.config.min_accuracy_pct):
+        timing = Timing.MISS
+    elif event.t <= line.on_time_until_ms:
+        timing = Timing.ON_TIME
+    else:
+        timing = Timing.LATE
+    result = LineResult(
+        line.index,
+        timing,
+        accuracy,
+        line_points(line.base_length, accuracy, timing, state.combo, state.config),
+        line_bonus(timing, accuracy, state.config),
+    )
+    _resolve(state, result, next_combo(state.combo, timing, accuracy, state.config))
     return None
 
 
@@ -386,18 +358,18 @@ def step(state: ReplayState, event: Event) -> RejectionReason | None:
         return RejectionReason.NON_MONOTONIC_TIME
     state.previous_time = event.t
     advance_to(state, max(origin, event.t))
-    if isinstance(event, Commit):
-        return _apply_commit(state, event)
+    if isinstance(event, LineEvent):
+        return _apply_line(state, event)
     if isinstance(event, Seek):
         state.seeked = True
     return None
 
 
 def rank_for(
-    score: int, max_base_score: int, scorable_words: int, config: ScoringConfig = DEFAULT_CONFIG
+    score: int, max_base_score: int, scorable_lines: int, config: ScoringConfig = DEFAULT_CONFIG
 ) -> Rank:
     """Rank by integer comparison with the maximum base score (section 14.4, D20)."""
-    if scorable_words == 0:
+    if scorable_lines == 0:
         return Rank.D
     for rank, pct in (
         (Rank.S, config.rank_s_pct),
@@ -410,7 +382,7 @@ def rank_for(
     return Rank.D
 
 
-def _accuracy_bp(results: Sequence[WordResult]) -> int:
+def _accuracy_bp(results: Sequence[LineResult]) -> int:
     """Average accuracy in basis points from the exact sum of the ratios (section 14.3)."""
     if not results:
         return 0
@@ -425,35 +397,27 @@ def _accuracy_bp(results: Sequence[WordResult]) -> int:
     return round_half_up(10000 * numerator, denominator * len(results))
 
 
-def _line_result(state: ReplayState, line: int, line_range: range) -> LineResult:
-    words = tuple(state.results[line_range.start : line_range.stop])
-    return LineResult(line, sum(w.points for w in words), state.bonuses.get(line, 0), words)
-
-
 def finish(state: ReplayState) -> PlayResult:
-    """End of the log: every unresolved scorable word is a MISS, then the result (section 14)."""
+    """End of the log: every unresolved playable line is a MISS, then the result (section 14)."""
     while len(state.results) < len(state.plan):
         _resolve_miss(state)
     results = state.results
     count = len(results)
-    max_base_score = state.config.base_points_per_char * sum(w.base_length for w in state.plan)
-    lines = tuple(
-        _line_result(state, line, line_range) for line, line_range in enumerate(state.line_ranges)
-    )
-    score = sum(line.points + line.bonus for line in lines)
-    hit_words = sum(1 for result in results if result.tier is not Tier.MISS)
+    max_base_score = state.config.base_points_per_char * sum(p.base_length for p in state.plan)
+    score = sum(result.points + result.bonus for result in results)
+    hit_lines = sum(1 for result in results if result.timing is not Timing.MISS)
     return PlayResult(
         settings=state.settings,
         score=score,
         accuracy_bp=_accuracy_bp(results),
-        hit_rate_bp=round_half_up(10000 * hit_words, count) if count else 0,
+        hit_rate_bp=round_half_up(10000 * hit_lines, count) if count else 0,
         max_combo=state.max_combo,
         rank=rank_for(score, max_base_score, count, state.config),
         seeked=state.seeked,
-        scorable_words=count,
-        hit_words=hit_words,
+        scorable_lines=count,
+        hit_lines=hit_lines,
         max_base_score=max_base_score,
-        lines=lines,
+        lines=tuple(results),
     )
 
 
@@ -472,7 +436,7 @@ def score_play(
     parsed_settings = parse_play_settings(settings)
     if isinstance(parsed_settings, Rejection):
         return parsed_settings
-    parsed_events = parse_event_log(events, timeline.word_count, config)
+    parsed_events = parse_event_log(events, len(timeline.lines), config)
     if isinstance(parsed_events, Rejection):
         return parsed_events
     state = start_replay(timeline, parsed_settings, config)

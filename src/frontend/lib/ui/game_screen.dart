@@ -23,10 +23,11 @@ import 'api_error_text.dart';
 import 'device_notice.dart';
 import 'leave_song_dialog.dart';
 import 'lyrics_view.dart';
+import 'result_popup.dart';
 import 'results_view.dart';
 import 'sign_in_again_dialog.dart';
+import 'speed_name.dart';
 import 'theme.dart';
-import 'tier_popup.dart';
 import 'typing_area.dart';
 
 /// The player of a song as the game screen needs it: the clock the game follows
@@ -68,7 +69,7 @@ const Size _playerMinSize = Size(480, 270);
 const Size _playerSize = Size(640, 360);
 
 /// The game screen of one song: the official player in a reserved rectangle,
-/// the two player options, the live score and the lyric lanes. Leaving it
+/// the player options, the live score and the lyric lanes. Leaving it
 /// discards the play (A26); a player error or an internal failure shows the
 /// error state and no play is recorded (A29).
 ///
@@ -156,8 +157,8 @@ class _GameScreenState extends State<GameScreen> {
   bool _pausedByHide = false;
   bool _wasPaused = false;
   int _resolvedSeen = 0;
-  int _timeSignature = 0;
-  Tier? _popupTier;
+  final ValueNotifier<int> _time = ValueNotifier<int>(0);
+  LineResult? _popup;
   bool _popupVisible = false;
   int _popupSeq = 0;
   int _popupShownAt = 0;
@@ -193,7 +194,9 @@ class _GameScreenState extends State<GameScreen> {
   /// or a result that can still be sent.
   bool get _mustConfirmLeave {
     final server = widget.server;
-    if (server == null || _leaving || _failed) return false;
+    if (server == null || _leaving || _failed || _session.speedRefused) {
+      return false;
+    }
     return _session.phase == SessionPhase.ended
         ? server.finish?.holdsResult ?? false
         : server.started || server.starting;
@@ -530,16 +533,13 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   /// The game tick is the only timer. It runs while there is something to
-  /// follow: not in a hidden tab, and not while paused unless the tier popup
+  /// follow: not in a hidden tab, and not while paused unless the result popup
   /// still has to go away. A player event restarts it (see [_onSession]).
   bool get _tickNeeded {
     final open =
         _session.phase == SessionPhase.ready ||
         _session.phase == SessionPhase.playing;
-    return !_failed &&
-        open &&
-        !_hidden &&
-        !(_session.paused && _popupTier == null);
+    return !_failed && open && !_hidden && !(_session.paused && _popup == null);
   }
 
   void _syncTick() {
@@ -575,6 +575,7 @@ class _GameScreenState extends State<GameScreen> {
     _startFocus.dispose();
     _resumeFocus.dispose();
     _resultFocus.dispose();
+    _time.dispose();
     // The page below does not rebuild when this route closes, so the tab title
     // goes back to its own here.
     unawaited(
@@ -603,27 +604,52 @@ class _GameScreenState extends State<GameScreen> {
       _fail(gameFailed: true);
       return;
     }
-    _refreshTimeDependentView();
+    _time.value = _session.positionMs;
+    _expirePopup();
     _syncTick();
   }
 
-  /// Shows the tier of the last resolved word (a commit or an expiry) in the
-  /// popup slot; the same notification updates the numbers (13.5).
+  /// Shows the result of the last resolved line (a send or an expiry) in the
+  /// popup slot; the same notification updates the numbers.
   void _onSession() {
+    _time.value = _session.positionMs;
     _followPause();
+    _followRefusedSpeed();
     _syncTick();
     _followEnd();
-    final results = _session.engine?.results ?? const <WordResult>[];
+    final results = _session.engine?.results ?? const <LineResult>[];
     if (results.length == _resolvedSeen) return;
     _resolvedSeen = results.length;
-    // Intentional: words that expire together (catch-up, a seek) show one popup, the last tier.
+    // Lines that expire together (catch-up, a seek) show one popup, the last.
     if (results.isEmpty || !mounted) return;
     setState(() {
-      _popupTier = results.last.tier;
+      _popup = results.last;
       _popupVisible = true;
       _popupSeq++;
       _popupShownAt = _wallMs;
     });
+  }
+
+  /// A video that did not take the chosen speed: the play is over with no
+  /// result, so the video stops and the panel offers to play at normal speed.
+  void _followRefusedSpeed() {
+    if (!_session.speedRefused || _session.phase != SessionPhase.discarded) {
+      return;
+    }
+    final state = _player.clock.state;
+    if (state == PlayerState.playing || state == PlayerState.buffering) {
+      _player.clock.pause();
+    }
+    _redraw();
+  }
+
+  /// A new play at normal speed; it counts as one of the day's plays.
+  void _playAtNormalSpeed() {
+    widget.settings.rememberPlayerOptions(
+      _session.options.copyWith(speedPct: 100),
+    );
+    _playAgain();
+    _onStart();
   }
 
   /// When the play ends the results view takes the place of the side panel and
@@ -672,8 +698,7 @@ class _GameScreenState extends State<GameScreen> {
       _wasPaused = false;
       _pausedByHide = false;
       _resolvedSeen = 0;
-      _timeSignature = 0;
-      _popupTier = null;
+      _popup = null;
       _popupVisible = false;
     });
     _syncTick();
@@ -711,42 +736,21 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   /// Hides the popup after about 800 ms (the fade out starts earlier when
-  /// motion is on) and re-draws the lyrics when the playhead moves a word to or
-  /// from locked, or a line to or from "not yet typeable". It runs on the
-  /// existing game tick: there is no other timer.
-  void _refreshTimeDependentView() {
-    if (!mounted) return;
+  /// motion is on). It runs on the existing game tick: there is no other timer.
+  void _expirePopup() {
+    if (!mounted || _popup == null) return;
     final shown = _wallMs - _popupShownAt;
     final fadeStart = _reduceMotion
-        ? tierPopupDuration
-        : tierPopupDuration - tierPopupFade;
-    var changed = false;
-    if (_popupTier != null && shown >= tierPopupDuration.inMilliseconds) {
-      _popupTier = null;
-      _popupVisible = false;
-      changed = true;
+        ? resultPopupDuration
+        : resultPopupDuration - resultPopupFade;
+    if (shown >= resultPopupDuration.inMilliseconds) {
+      setState(() {
+        _popup = null;
+        _popupVisible = false;
+      });
     } else if (_popupVisible && shown >= fadeStart.inMilliseconds) {
-      _popupVisible = false;
-      changed = true;
+      setState(() => _popupVisible = false);
     }
-    final signature = _lyricsTimeSignature();
-    if (signature != _timeSignature) {
-      _timeSignature = signature;
-      changed = true;
-    }
-    if (changed) setState(() {});
-  }
-
-  int _lyricsTimeSignature() {
-    final engine = _session.engine;
-    if (engine == null) return 0;
-    final at = _session.positionMs;
-    final lead = _session.config.leadInMs;
-    var upcoming = 0;
-    for (final line in _session.timeline.lines) {
-      if (line.startMs - lead > at) upcoming++;
-    }
-    return Object.hash(engine.isLocked(at), upcoming);
   }
 
   void _onZoneError(Object error, StackTrace stack) {
@@ -784,6 +788,12 @@ class _GameScreenState extends State<GameScreen> {
 
   void _setCase(bool value) {
     if (_session.setCaseInsensitive(value)) {
+      widget.settings.rememberPlayerOptions(_session.options);
+    }
+  }
+
+  void _setSpeed(int pct) {
+    if (_session.setSpeed(pct)) {
       widget.settings.rememberPlayerOptions(_session.options);
     }
   }
@@ -930,6 +940,12 @@ class _GameScreenState extends State<GameScreen> {
                   (widget.server?.started ?? false) ||
                   (widget.server?.starting ?? false),
             )
+          : _session.speedRefused
+          ? _SpeedRefusedPanel(
+              server: widget.server,
+              reduceMotion: reduceMotion,
+              onPlayAtNormalSpeed: _playAtNormalSpeed,
+            )
           : _results != null
           ? _resultsPanel(context, reduceMotion)
           : _SidePanel(
@@ -946,6 +962,7 @@ class _GameScreenState extends State<GameScreen> {
               onStart: _onStart,
               onAccents: _setAccents,
               onCase: _setCase,
+              onSpeed: _setSpeed,
             ),
     );
     return Column(
@@ -987,12 +1004,14 @@ class _GameScreenState extends State<GameScreen> {
             ],
           ),
         if (!_failed) ...[
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           FocusTraversalOrder(
             order: const NumericFocusOrder(3),
             child: ListenableBuilder(
               listenable: Listenable.merge([_session, widget.server]),
-              builder: (context, _) => _results != null
+              builder: (context, _) => _session.speedRefused
+                  ? const SizedBox.shrink()
+                  : _results != null
                   ? _shownResult == null
                         ? const SizedBox.shrink()
                         : ResultsBreakdown(
@@ -1007,10 +1026,11 @@ class _GameScreenState extends State<GameScreen> {
                         LyricsView(
                           timeline: _session.timeline,
                           session: _session,
+                          time: _time,
                           reduceMotion: reduceMotion,
-                          popup: TierPopup(
+                          popup: ResultPopup(
                             key: ValueKey<int>(_popupSeq),
-                            tier: _popupTier,
+                            result: _popup,
                             visible: _popupVisible,
                             reduceMotion: reduceMotion,
                           ),
@@ -1147,6 +1167,7 @@ class _SidePanel extends StatelessWidget {
     required this.onStart,
     required this.onAccents,
     required this.onCase,
+    required this.onSpeed,
   });
 
   final ServerSession? server;
@@ -1167,6 +1188,7 @@ class _SidePanel extends StatelessWidget {
   final VoidCallback onStart;
   final ValueChanged<bool> onAccents;
   final ValueChanged<bool> onCase;
+  final ValueChanged<int> onSpeed;
 
   @override
   Widget build(BuildContext context) {
@@ -1196,6 +1218,11 @@ class _SidePanel extends StatelessWidget {
           reduceMotion: reduceMotion,
           onChanged: editable ? onCase : null,
         ),
+        _SpeedRow(
+          value: options.speedPct,
+          reduceMotion: reduceMotion,
+          onChanged: editable ? onSpeed : null,
+        ),
         _ReservedText(
           text: editable ? l10n.optionsEditableHelp : l10n.optionsLockedHelp,
           alternatives: [l10n.optionsEditableHelp, l10n.optionsLockedHelp],
@@ -1203,7 +1230,7 @@ class _SidePanel extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: _controlRowHeight),
           child: _controlRow(context, l10n),
@@ -1609,6 +1636,144 @@ class _OptionRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The playback speed: one stop of the Tab order, changed with the arrow keys
+/// or a click.
+class _SpeedRow extends StatelessWidget {
+  const _SpeedRow({
+    required this.value,
+    required this.reduceMotion,
+    required this.onChanged,
+  });
+
+  final int value;
+  final bool reduceMotion;
+  final ValueChanged<int>? onChanged;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    // [speedPcts] runs from the fastest, on the left, to the slowest.
+    final step =
+        key == LogicalKeyboardKey.arrowRight ||
+            key == LogicalKeyboardKey.arrowDown
+        ? 1
+        : key == LogicalKeyboardKey.arrowLeft ||
+              key == LogicalKeyboardKey.arrowUp
+        ? -1
+        : 0;
+    final change = onChanged;
+    if (step == 0 || change == null || event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    final next = (speedPcts.indexOf(value) + step).clamp(
+      0,
+      speedPcts.length - 1,
+    );
+    change(speedPcts[next]);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final change = onChanged;
+    return Wrap(
+      spacing: AppSpacing.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(l10n.optionSpeed),
+        FocusRing(
+          child: Focus(
+            debugLabel: 'speed',
+            canRequestFocus: change != null,
+            skipTraversal: change == null,
+            onKeyEvent: _onKey,
+            child: Semantics(
+              container: true,
+              label: l10n.optionSpeed,
+              value: speedName(value),
+              child: ExcludeFocus(
+                child: SegmentedButton<int>(
+                  segments: [
+                    for (final pct in speedPcts)
+                      ButtonSegment<int>(
+                        value: pct,
+                        label: Text(speedName(pct)),
+                      ),
+                  ],
+                  selected: {value},
+                  style: ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                    splashFactory: reduceMotion ? NoSplash.splashFactory : null,
+                  ),
+                  onSelectionChanged: change == null
+                      ? null
+                      : (selection) => change(selection.single),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The play that ended because the video did not take its speed: what happened
+/// and a new play at normal speed.
+class _SpeedRefusedPanel extends StatelessWidget {
+  const _SpeedRefusedPanel({
+    required this.server,
+    required this.reduceMotion,
+    required this.onPlayAtNormalSpeed,
+  });
+
+  final ServerSession? server;
+  final bool reduceMotion;
+  final VoidCallback onPlayAtNormalSpeed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final server = this.server;
+    final today = server?.today;
+    final noMore = server?.noMorePlays ?? false;
+    final help = today == null
+        ? null
+        : noMore
+        ? apiErrorText(
+            l10n,
+            ApiErrorCode.dailyLimit,
+            account: today,
+            resetsAt: server!.resetsAt,
+          )
+        : l10n.startCountsPlay(today.plays.left, today.plays.allowance);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Notice(icon: Icons.info_outline, text: l10n.speedRefused),
+        const SizedBox(height: AppSpacing.md),
+        // Never focused by itself: a Space or Enter meant for the song must not
+        // spend another play.
+        FocusRing(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              splashFactory: reduceMotion ? NoSplash.splashFactory : null,
+            ),
+            onPressed: noMore ? null : onPlayAtNormalSpeed,
+            icon: const Icon(Icons.play_arrow),
+            label: Text(l10n.playAtNormalSpeed),
+          ),
+        ),
+        if (help != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(help),
+          ),
+      ],
     );
   }
 }

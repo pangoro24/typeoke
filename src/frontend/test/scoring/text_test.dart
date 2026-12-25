@@ -105,8 +105,8 @@ void main() {
       expect(normalize('ı', onOn), 'ı');
       expect(normalize('I', onOn), 'i');
       expect(normalize('ß', onOn), 'ß');
-      expect(wordAccuracy('Straße', 'STRASSE', onOn), const Accuracy(5, 7));
-      expect(wordAccuracy('Straße', 'STRAẞE', onOn), const Accuracy(6, 6));
+      expect(lineAccuracy('Straße', 'STRASSE', onOn), const Accuracy(5, 7));
+      expect(lineAccuracy('Straße', 'STRAẞE', onOn), const Accuracy(6, 6));
     });
   });
 
@@ -142,7 +142,7 @@ void main() {
     expect(levenshtein('a\u{1F600}', 'a'), 1);
   });
 
-  group('wordAccuracy', () {
+  group('lineAccuracy', () {
     final cases = <(String, String, PlaySettings, Accuracy)>[
       ('canción', 'cancion', onOn, const Accuracy(7, 7)),
       ('canción', 'cansion', onOn, const Accuracy(6, 7)),
@@ -169,25 +169,25 @@ void main() {
     ];
     for (final (expected, typed, settings, accuracy) in cases) {
       test('$expected / $typed ${options(settings)}', () {
-        expect(wordAccuracy(expected, typed, settings), accuracy);
+        expect(lineAccuracy(expected, typed, settings), accuracy);
       });
     }
 
     test('a tie reports the song pair', () {
-      expect(wordAccuracy('áéíb', 'áéíc', offOff), const Accuracy(3, 4));
+      expect(lineAccuracy('áéíb', 'áéíc', offOff), const Accuracy(3, 4));
       expect(
-        wordAccuracy('canción', 'canción', accentOff),
+        lineAccuracy('canción', 'canción', accentOff),
         const Accuracy(7, 7),
       );
     });
 
     test('empty typed text after normalization is zero', () {
-      expect(wordAccuracy('hello', '—', onOn), const Accuracy(0, 5));
+      expect(lineAccuracy('hello', '—', onOn), const Accuracy(0, 5));
     });
 
     test('accuracy stays within zero and one', () {
       for (final settings in allSettings) {
-        final result = wordAccuracy('no', 'n' * 64, settings);
+        final result = lineAccuracy('no', 'n' * 64, settings);
         expect(result.num, inInclusiveRange(0, result.den));
         expect(result.den, greaterThanOrEqualTo(1));
       }
@@ -213,9 +213,9 @@ void main() {
         if (!isScorable(expected)) {
           continue;
         }
-        final best = wordAccuracy(expected, typed, onOn);
+        final best = lineAccuracy(expected, typed, onOn);
         for (final settings in allSettings) {
-          final got = wordAccuracy(expected, typed, settings);
+          final got = lineAccuracy(expected, typed, settings);
           expect(got.num, inInclusiveRange(0, got.den));
           expect(got.num * best.den <= best.num * got.den, isTrue);
         }

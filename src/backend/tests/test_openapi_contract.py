@@ -445,16 +445,9 @@ def test_play_result_schema_is_strict(doc: dict[str, Any]) -> None:
     assert not validator.is_valid({**good, "extra": 1})
     assert not validator.is_valid({**good, "rank": "E"})
     assert not validator.is_valid({**good, "settings": {"accent_insensitive": True}})
-    bad_tier = {**good, "lines": [dict(good["lines"][0])]}
-    bad_tier["lines"][0]["words"] = [
-        {"word": 0, "tier": "AMAZING", "accuracy": {"num": 1, "den": 1}, "points": 1}
-    ]
-    assert not validator.is_valid(bad_tier)
-    extra_word_field = {**good, "lines": [dict(good["lines"][0])]}
-    extra_word_field["lines"][0]["words"] = [
-        {"word": 0, "tier": "MISS", "accuracy": {"num": 0, "den": 1}, "points": 0, "text": "x"}
-    ]
-    assert not validator.is_valid(extra_word_field)
+    changes: tuple[dict[str, object], ...] = ({"timing": "PERFECT"}, {"words": []})
+    for bad in changes:
+        assert not validator.is_valid({**good, "lines": [{**good["lines"][0], **bad}]})
 
 
 def test_history_entry_requires_the_fields_of_its_status(doc: dict[str, Any]) -> None:
@@ -464,7 +457,7 @@ def test_history_entry_requires_the_fields_of_its_status(doc: dict[str, Any]) ->
         "videoId": "abcdefghijk",
         "title": "Song",
         "artist": "Artist",
-        "settings": {"accent_insensitive": True, "case_insensitive": True},
+        "settings": {"accent_insensitive": True, "case_insensitive": True, "speed_pct": 100},
     }
     accepted = {
         **base,
@@ -493,7 +486,7 @@ def test_history_page_holds_at_most_twenty_entries(doc: dict[str, Any]) -> None:
         "title": "Song",
         "artist": "Artist",
         "status": "abandoned",
-        "settings": {"accent_insensitive": True, "case_insensitive": True},
+        "settings": {"accent_insensitive": True, "case_insensitive": True, "speed_pct": 100},
     }
     assert validator.is_valid({"entries": [entry] * 20, "lifetimeTotal": 0})
     assert not validator.is_valid({"entries": [entry] * 21, "lifetimeTotal": 0})

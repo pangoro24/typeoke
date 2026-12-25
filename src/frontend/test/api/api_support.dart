@@ -11,7 +11,11 @@ import '../auth/auth_support.dart';
 
 const apiBase = 'https://api.example.test';
 
-const settingsJson = {'accent_insensitive': true, 'case_insensitive': false};
+const settingsJson = {
+  'accent_insensitive': true,
+  'case_insensitive': false,
+  'speed_pct': 100,
+};
 
 const songJson = {
   'videoId': 'abcdefghijk',
@@ -46,22 +50,16 @@ const resultJson = {
   'max_combo': 5,
   'rank': 'A',
   'seeked': false,
-  'scorable_words': 2,
-  'hit_words': 2,
+  'scorable_lines': 1,
+  'hit_lines': 1,
   'max_base_score': 2000,
   'lines': [
     {
       'line': 0,
+      'timing': 'ON_TIME',
+      'accuracy': {'num': 1, 'den': 1},
       'points': 1200,
       'bonus': 0,
-      'words': [
-        {
-          'word': 0,
-          'tier': 'GREAT',
-          'accuracy': {'num': 1, 'den': 1},
-          'points': 600,
-        },
-      ],
     },
   ],
 };

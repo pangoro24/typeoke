@@ -1,16 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/game_session.dart';
 import 'package:typeoke_frontend/game/simulated_player.dart';
 import 'package:typeoke_frontend/l10n/app_localizations.dart';
+import 'package:typeoke_frontend/scoring/alignment.dart';
 import 'package:typeoke_frontend/scoring/models.dart';
 import 'package:typeoke_frontend/ui/game_screen.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
-import 'package:typeoke_frontend/ui/tier_popup.dart';
+import 'package:typeoke_frontend/ui/result_popup.dart';
+import 'package:typeoke_frontend/ui/time_bar.dart';
 import 'package:typeoke_frontend/ui/typing_area.dart';
-import 'package:typeoke_frontend/ui/theme.dart';
 
 import '../support/game_rig.dart';
 
@@ -42,10 +42,21 @@ String fieldText(WidgetTester tester) =>
     tester.widget<TextField>(find.byKey(typingFieldKey)).controller!.text;
 
 Finder inPopup(String text) =>
-    find.descendant(of: find.byType(TierPopup), matching: find.text(text));
+    find.descendant(of: find.byType(ResultPopup), matching: find.text(text));
 
-Finder inWord(int index, Finder matching) =>
-    find.descendant(of: find.byKey(lyricWordKey(index)), matching: matching);
+Finder inLine(int index, Finder matching) =>
+    find.descendant(of: find.byKey(lyricLineKey(index)), matching: matching);
+
+/// The text of the current line [index] in the letters marked as [mark].
+String marked(WidgetTester tester, int index, LetterState mark) {
+  final text = tester.widget<Text>(inLine(index, find.byType(Text)).first);
+  final colors = Theme.of(tester.element(find.byType(LyricsView))).colorScheme;
+  final style = letterStyle(mark, colors);
+  return [
+    for (final span in (text.textSpan! as TextSpan).children!.cast<TextSpan>())
+      if (span.style == style) span.text,
+  ].join();
+}
 
 /// Starts the play and runs the video to [toMs].
 Future<GameRig> playUntil(
@@ -78,62 +89,102 @@ void main() {
         await rig.start(tester);
         expect(find.text('Press Start, then type here.'), findsNothing);
         expect(
-          find.text('Type the highlighted word, then press Space or Enter.'),
+          find.text(
+            'The line is sent when it is right. Press Enter to send it '
+            'with mistakes.',
+          ),
           findsOneWidget,
         );
         expect(FocusManager.instance.primaryFocus?.debugLabel, 'typing');
       },
     );
 
-    testWidgets('typed letters show in the typing area and on the current '
-        'word, and Backspace deletes the last one', (tester) async {
+    testWidgets('typed letters show in the typing area and as marks on the '
+        'line, and Backspace deletes the last one', (tester) async {
       await playUntil(tester, 9000);
-      await typeText(tester, 'He');
-      expect(fieldText(tester), 'He');
-      expect(inWord(0, find.text('He')), findsOneWidget);
+      await typeText(tester, 'Ha');
+      expect(fieldText(tester), 'Ha');
+      expect(marked(tester, 0, LetterState.matches), 'H');
+      expect(marked(tester, 0, LetterState.wrong), 'e');
 
       await tester.enterText(find.byKey(typingFieldKey), 'H');
       await tester.pump();
       expect(fieldText(tester), 'H');
-      expect(inWord(0, find.text('H')), findsOneWidget);
+      expect(marked(tester, 0, LetterState.wrong), '');
     });
 
-    testWidgets('Space commits the current word, clears the area and moves on, '
-        'and the numbers change in that pump', (tester) async {
-      await playUntil(tester, 11000);
-      await typeText(tester, 'Hello');
-      expect(find.text('0 x1'), findsOneWidget);
-      await press(tester, LogicalKeyboardKey.space);
-      expect(fieldText(tester), '');
-      expect(find.text('1 x1'), findsOneWidget);
-      expect(find.text('100.0%'), findsOneWidget);
-      expect(find.text('0'), findsNothing);
-      expect(inPopup('PERFECT'), findsOneWidget);
-      expect(inWord(0, find.text('PERFECT')), findsOneWidget);
-      expect(inWord(0, find.byIcon(Icons.star)), findsOneWidget);
-      expect(inWord(1, find.text('bright')), findsOneWidget);
-    });
+    testWidgets(
+      'Space is a letter and a right line is sent by itself, with its '
+      'result, points and numbers in that pump',
+      (tester) async {
+        await playUntil(tester, 11000);
+        await typeText(tester, 'Hello ');
+        expect(fieldText(tester), 'Hello ');
+        await press(tester, LogicalKeyboardKey.space);
+        expect(find.text('0 x1'), findsOneWidget);
 
-    testWidgets('Enter commits too', (tester) async {
+        await typeText(tester, 'Hello bright moon');
+        expect(fieldText(tester), '');
+        expect(find.text('1 x1'), findsOneWidget);
+        expect(find.text('100.0%'), findsOneWidget);
+        expect(inPopup('ON TIME'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ResultPopup),
+            matching: find.textContaining('+'),
+          ),
+          findsOneWidget,
+        );
+        expect(inLine(0, find.text('ON TIME')), findsOneWidget);
+        expect(inLine(1, find.byType(Text)), findsWidgets);
+      },
+    );
+
+    testWidgets('Enter sends a line with mistakes; with nothing typed it does '
+        'nothing', (tester) async {
       await playUntil(tester, 11000);
-      await typeText(tester, 'Hello');
       await press(tester, LogicalKeyboardKey.enter);
-      expect(find.text('1 x1'), findsOneWidget);
+      expect(find.text('0 x1'), findsOneWidget);
+      expect(find.byType(ResultChip), findsNothing);
+
+      await typeText(tester, 'Hello bright mool');
+      await press(tester, LogicalKeyboardKey.enter);
       expect(fieldText(tester), '');
+      expect(inPopup('ON TIME'), findsOneWidget);
     });
 
-    testWidgets('Space or Enter with nothing typed does nothing', (
+    testWidgets('text an input method is composing stays in the field until it '
+        'is done, and Enter does not send it', (tester) async {
+      await playUntil(tester, 9000);
+      await typeText(tester, 'H');
+      await tester.showKeyboard(find.byKey(typingFieldKey));
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'H´',
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange(start: 1, end: 2),
+        ),
+      );
+      await tester.pump();
+      expect(fieldText(tester), 'H´');
+      expect(marked(tester, 0, LetterState.matches), 'H');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(ResultChip), findsNothing);
+
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'Hé',
+          selection: TextSelection.collapsed(offset: 2),
+        ),
+      );
+      await tester.pump();
+      expect(fieldText(tester), 'Hé');
+      expect(marked(tester, 0, LetterState.matches), 'He');
+    });
+
+    testWidgets('paste and text past the limit never reach the line', (
       tester,
     ) async {
-      await playUntil(tester, 11000);
-      await press(tester, LogicalKeyboardKey.space);
-      await press(tester, LogicalKeyboardKey.enter);
-      expect(find.text('0 x1'), findsOneWidget);
-      expect(inPopup('PERFECT'), findsNothing);
-    });
-
-    testWidgets('paste, whitespace and the 65th character never reach the '
-        'text', (tester) async {
       await playUntil(tester, 9000);
       await tester.enterText(find.byKey(typingFieldKey), 'ab');
       await tester.pump();
@@ -156,161 +207,193 @@ void main() {
       await tester.pump();
       expect(fieldText(tester), '');
 
-      await typeText(tester, 'a');
-      await tester.enterText(find.byKey(typingFieldKey), 'a ');
-      await tester.pump();
-      expect(fieldText(tester), 'a');
-
-      await typeText(tester, 'a' * 65);
-      expect(fieldText(tester), 'a' * 64);
+      await typeText(tester, 'a' * 301);
+      expect(fieldText(tester), 'a' * 300);
     });
   });
 
-  group('word states', () {
-    testWidgets('a word before the lead-in of its line is locked: dashed box, '
-        'lock icon and a label; typing and commit do nothing', (tester) async {
-      final handle = tester.ensureSemantics();
-      final rig = GameRig();
-      await rig.pump(tester);
-      await rig.start(tester);
+  group('editing at the cursor', () {
+    /// Puts the cursor at [offset], as the arrow keys do.
+    Future<void> moveCursor(WidgetTester tester, int offset) async {
+      tester
+          .widget<TextField>(find.byKey(typingFieldKey))
+          .controller!
+          .selection = TextSelection.collapsed(
+        offset: offset,
+      );
       await tester.pump();
-      expect(
-        find.bySemanticsLabel(
-          'Current word, wait for the line to start: Hello',
+    }
+
+    /// The edit a keyboard makes: the field becomes [text], cursor at [cursor].
+    Future<void> edit(WidgetTester tester, String text, int cursor) async {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: cursor),
         ),
-        findsOneWidget,
       );
-      expect(inWord(0, find.byIcon(Icons.lock)), findsOneWidget);
+      await tester.pump();
+    }
 
-      await typeText(tester, 'Hel');
-      await press(tester, LogicalKeyboardKey.space);
-      expect(fieldText(tester), 'Hel', reason: 'the letters stay');
-      expect(inWord(0, find.text('Hel')), findsOneWidget);
-      expect(find.text('0 x1'), findsOneWidget);
-      expect(inPopup('PERFECT'), findsNothing);
+    int cursor(WidgetTester tester) => tester
+        .widget<TextField>(find.byKey(typingFieldKey))
+        .controller!
+        .selection
+        .end;
 
-      await rig.run(tester, 8700);
-      expect(find.bySemanticsLabel('Current word: Hello'), findsOneWidget);
-      expect(inWord(0, find.byIcon(Icons.lock)), findsNothing);
-      handle.dispose();
+    testWidgets('a letter is inserted and deleted where the cursor is, and the '
+        'line that becomes right is sent', (tester) async {
+      await playUntil(tester, 11000);
+      await typeText(tester, 'Helo bright moom');
+      await moveCursor(tester, 3);
+      await edit(tester, 'Hello bright moom', 4);
+      expect(fieldText(tester), 'Hello bright moom');
+      expect(cursor(tester), 4);
+      expect(marked(tester, 0, LetterState.wrong), 'n');
+
+      await edit(tester, 'Helo bright moom', 3);
+      expect((fieldText(tester), cursor(tester)), ('Helo bright moom', 3));
+      // A whole word at once, as Ctrl+Backspace deletes it.
+      await edit(tester, 'bright moom', 0);
+      await edit(tester, 'Hbright moom', 1);
+      expect((fieldText(tester), cursor(tester)), ('Hbright moom', 1));
+      await edit(tester, 'Hello bright moom', 6);
+      expect(fieldText(tester), 'Hbright moom', reason: 'a paste');
+      expect(cursor(tester), 1);
+
+      await edit(tester, 'bright moom', 0);
+      for (var n = 1; n <= 6; n++) {
+        await edit(tester, '${'Hello '.substring(0, n)}bright moom', n);
+      }
+      await moveCursor(tester, 16);
+      await edit(tester, 'Hello bright mooom', 17);
+      await edit(tester, 'Hello bright moom', 16);
+      await edit(tester, 'Hello bright moo', 16);
+      await edit(tester, 'Hello bright moon', 17);
+      expect(fieldText(tester), '');
+      expect(inPopup('ON TIME'), findsOneWidget);
     });
 
-    testWidgets('lines more than 1500 ms from their start are marked "Not yet" '
-        'with a lock, and the mark leaves when they come near', (tester) async {
-      final rig = GameRig();
-      await rig.pump(tester);
-      await rig.start(tester);
-      expect(find.text('Not yet'), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byKey(lyricLineKey(0)),
-          matching: find.text('Not yet'),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(lyricLineKey(1)),
-          matching: find.byIcon(Icons.lock_outline),
-        ),
-        findsOneWidget,
-      );
-      await rig.run(tester, 13500);
-      expect(find.text('Not yet'), findsNWidgets(2));
-      await rig.run(tester, 18700);
-      expect(
-        find.descendant(
-          of: find.byKey(lyricLineKey(1)),
-          matching: find.text('Not yet'),
-        ),
-        findsNothing,
-        reason: 'the current line is never "Not yet"',
-      );
-      expect(find.text('Not yet'), findsNWidgets(2));
-    });
-
-    testWidgets(
-      'a word that expires is a MISS and the marker moves by itself',
-      (tester) async {
-        await playUntil(tester, 17000);
-        for (final index in [0, 1, 2]) {
-          expect(inWord(index, find.text('MISS')), findsOneWidget);
-          expect(inWord(index, find.byIcon(Icons.close)), findsOneWidget);
-        }
-        final struck = tester.widget<Text>(inWord(0, find.text('Hello')));
-        expect(struck.style?.decoration, TextDecoration.lineThrough);
-        expect(find.byKey(lyricWordKey(3)), findsOneWidget);
-        expect(inWord(3, find.byIcon(Icons.lock)), findsOneWidget);
-        expect(inPopup('MISS'), findsOneWidget);
-        expect(find.text('0 x1'), findsOneWidget);
-      },
-    );
-
-    testWidgets('words that were not typed to a resolved state stay plain', (
+    testWidgets('a dead key that cannot accent the next key enters both', (
       tester,
     ) async {
       await playUntil(tester, 9000);
-      expect(inWord(1, find.byType(TierChip)), findsNothing);
-      expect(inWord(2, find.byType(TierChip)), findsNothing);
+      await typeText(tester, 'don');
+      await tester.enterText(find.byKey(typingFieldKey), "don't");
+      expect(fieldText(tester), "don't");
     });
   });
 
-  group('tier popup', () {
-    final cases = <String, (int, String)>{
-      'PERFECT': (11000, 'Hello'),
-      'GREAT': (12000, 'Hello'),
-      'GOOD': (13000, 'Hello'),
-      'OK': (14000, 'Hello'),
-      'MISS': (11000, 'zzzzz'),
-    };
-    for (final entry in cases.entries) {
-      testWidgets('${entry.key} for a word typed at ${entry.value.$1} ms', (
-        tester,
-      ) async {
-        await playUntil(tester, entry.value.$1);
-        await typeText(tester, entry.value.$2);
-        await press(tester, LogicalKeyboardKey.space);
-        expect(inPopup(entry.key), findsOneWidget);
-        expect(inWord(0, find.text(entry.key)), findsOneWidget);
-      });
-    }
-
-    testWidgets('EARLY for a word typed more than 3.5 s before its time', (
-      tester,
-    ) async {
-      final rig = GameRig(
-        song: const Song(
-          title: 'Early Song',
-          language: 'en',
-          durationS: 60,
-          videoId: 'aaaaaaaaaaa',
-          timeline: Timeline([
-            Line(10000, 16000, 'Hi', [Word('Hi', 14000)]),
-          ]),
-        ),
-      );
+  group('the current line', () {
+    testWidgets('before it opens the bar is full and says Wait; typing is '
+        'allowed; then the seconds count down', (tester) async {
+      final rig = GameRig();
       await rig.pump(tester);
       await rig.start(tester);
-      await rig.run(tester, 9000);
-      await typeText(tester, 'Hi');
-      await press(tester, LogicalKeyboardKey.space);
-      expect(inPopup('EARLY'), findsOneWidget);
-      expect(inWord(0, find.byIcon(Icons.schedule)), findsOneWidget);
+      expect(find.text('Wait'), findsOneWidget);
+      expect(find.byIcon(Icons.lock), findsOneWidget);
+      expect(find.text('Extra time'), findsNothing);
+      await typeText(tester, 'Hel');
+      expect(marked(tester, 0, LetterState.matches), 'Hel');
+
+      await rig.run(tester, 11000);
+      expect(find.text('Wait'), findsNothing);
+      expect(find.text('9s'), findsOneWidget);
+      rig.player.pause();
+      await rig.run(tester, 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('9s'), findsOneWidget, reason: 'stands still');
+      expect(find.text('Extra time'), findsNothing);
+      rig.player.play();
+      await rig.run(tester, 20500);
+      expect(find.text('Extra time'), findsOneWidget);
     });
 
+    testWidgets('the seconds are real ones at a slower speed, and the extra '
+        'part runs after the next line starts', (tester) async {
+      final rig = GameRig();
+      await rig.pump(tester);
+      await tester.tap(find.text('0.75x'));
+      await rig.start(tester);
+      // 667 ms of real time are 500 ms of the song per 0.75.
+      await rig.run(tester, 14000);
+      final seconds = ((20000 - rig.player.currentTimeMs) / 750).ceil();
+      expect(find.text('${seconds}s'), findsOneWidget);
+    });
+
+    testWidgets('with reduced motion the bar moves once per second', (
+      tester,
+    ) async {
+      final rig = GameRig();
+      await rig.pump(tester, reduceMotion: true);
+      await rig.start(tester);
+      await rig.run(tester, 11000);
+      double onTime() =>
+          (tester
+                      .widget<CustomPaint>(
+                        find.descendant(
+                          of: find.byKey(timeBarKey),
+                          matching: find.byType(CustomPaint),
+                        ),
+                      )
+                      .painter!
+                  as TimeBarPainter)
+              .onTime;
+      final first = onTime();
+      await rig.run(tester, 11400);
+      expect(onTime(), first);
+      await rig.run(tester, 12100);
+      expect(onTime(), lessThan(first));
+    });
+
+    testWidgets(
+      'a line that closes is a MISS and the next one takes its place',
+      (tester) async {
+        await playUntil(tester, 23100);
+        expect(inLine(0, find.text('MISS')), findsOneWidget);
+        expect(inLine(0, find.byIcon(Icons.close)), findsOneWidget);
+        expect(inPopup('MISS'), findsOneWidget);
+        expect(find.text('0 x1'), findsOneWidget);
+        expect(inLine(1, find.byKey(timeBarKey)), findsOneWidget);
+      },
+    );
+
+    testWidgets('a line sent after the next one starts is LATE', (
+      tester,
+    ) async {
+      await playUntil(tester, 21000);
+      await typeText(tester, 'Hello bright moon');
+      expect(inPopup('LATE'), findsOneWidget);
+      expect(inLine(0, find.byIcon(Icons.schedule)), findsOneWidget);
+    });
+
+    testWidgets('a screen reader reads the line, not its marks', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await playUntil(tester, 9000);
+      await typeText(tester, 'Hx');
+      expect(
+        find.bySemanticsLabel('Current line: Hello bright moon'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+  });
+
+  group('result popup', () {
     testWidgets('lasts about 800 ms and fades in and out when motion is on', (
       tester,
     ) async {
       final rig = await playUntil(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
+      await typeText(tester, 'Hello bright moon');
       expect(find.byType(TweenAnimationBuilder<double>), findsOneWidget);
       await rig.run(tester, 11500);
-      expect(inPopup('PERFECT'), findsOneWidget);
+      expect(inPopup('ON TIME'), findsOneWidget);
       await rig.run(tester, 11750);
-      expect(inPopup('PERFECT'), findsOneWidget, reason: 'still fading out');
+      expect(inPopup('ON TIME'), findsOneWidget, reason: 'still fading out');
       await rig.run(tester, 11900);
-      expect(inPopup('PERFECT'), findsNothing);
+      expect(inPopup('ON TIME'), findsNothing);
     });
 
     testWidgets('appears and disappears at once when the system asks for less '
@@ -319,36 +402,13 @@ void main() {
       await rig.pump(tester, reduceMotion: true);
       await rig.start(tester);
       await rig.run(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      expect(inPopup('PERFECT'), findsOneWidget);
+      await typeText(tester, 'Hello bright moon');
+      expect(inPopup('ON TIME'), findsOneWidget);
       expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
       await rig.run(tester, 11700);
-      expect(inPopup('PERFECT'), findsOneWidget);
+      expect(inPopup('ON TIME'), findsOneWidget);
       await rig.run(tester, 11900);
-      expect(inPopup('PERFECT'), findsNothing);
-    });
-
-    testWidgets('every tier has its own icon and its name as text', (
-      tester,
-    ) async {
-      final icons = <IconData>{};
-      for (final tier in Tier.values) {
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: const Locale('es'),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: [
-              AppLocalizations.delegate,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            home: TierChip(tier: tier),
-          ),
-        );
-        expect(find.text(tier.wire), findsOneWidget);
-        icons.add(TierPalette.styles[tier]!.icon);
-      }
-      expect(icons, hasLength(Tier.values.length));
+      expect(inPopup('ON TIME'), findsNothing);
     });
   });
 
@@ -364,7 +424,10 @@ void main() {
       await loseFocus(tester);
       expect(find.text(notice), findsOneWidget);
       expect(
-        find.text('Type the highlighted word, then press Space or Enter.'),
+        find.text(
+          'The line is sent when it is right. Press Enter to send it '
+          'with mistakes.',
+        ),
         findsNothing,
       );
 
@@ -406,7 +469,7 @@ void main() {
       (Size(1280, 800), 2.0),
     ]) {
       testWidgets('nothing is drawn over the player rectangle with the popup, '
-          'a locked word, a "Not yet" line and the focus notice at '
+          'the current line and the focus notice at '
           '${size.width.toInt()} px, text scale $scale', (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -414,9 +477,8 @@ void main() {
         await rig.pump(tester, size: size);
         await rig.start(tester);
         await rig.run(tester, 11000);
-        await typeText(tester, 'Hello');
-        await press(tester, LogicalKeyboardKey.space);
-        expect(inPopup('PERFECT'), findsOneWidget);
+        await typeText(tester, 'Hello bright moon');
+        expect(inPopup('ON TIME'), findsOneWidget);
         final player = size.width >= 1100
             ? const Size(640, 360)
             : size.width >= 800
@@ -428,7 +490,7 @@ void main() {
         expect(find.textContaining('lost the keyboard'), findsOneWidget);
         expectPlayerAreaClear(tester, player);
 
-        await rig.run(tester, 16000);
+        await rig.run(tester, 33100);
         expect(inPopup('MISS'), findsOneWidget);
         expectPlayerAreaClear(tester, player);
         expect(tester.takeException(), isNull);
@@ -439,9 +501,8 @@ void main() {
       tester,
     ) async {
       await playUntil(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      final popup = tester.getRect(find.byType(TierPopup));
+      await typeText(tester, 'Hello bright moon');
+      final popup = tester.getRect(find.byType(ResultPopup));
       final lyrics = tester.getRect(find.byType(LyricsView));
       expect(lyrics.contains(popup.center), isTrue);
       expect(
@@ -452,7 +513,7 @@ void main() {
   });
 
   group('failures', () {
-    testWidgets('a StateError of the session while typing or committing is '
+    testWidgets('a StateError of the session while typing or sending is '
         'reported to the screen', (tester) async {
       final session = _RefusingSession();
       addTearDown(session.dispose);
@@ -470,7 +531,7 @@ void main() {
       await tester.showKeyboard(find.byKey(typingFieldKey));
       await tester.enterText(find.byKey(typingFieldKey), 'a');
       expect(failures, 1);
-      await press(tester, LogicalKeyboardKey.space);
+      await press(tester, LogicalKeyboardKey.enter);
       expect(failures, 2);
     });
   });
@@ -489,8 +550,8 @@ class _RefusingSession extends GameSession {
   SessionPhase get phase => SessionPhase.playing;
 
   @override
-  bool type(String input) => throw StateError('refused');
+  bool type(String input, [int? offset]) => throw StateError('refused');
 
   @override
-  WordResult? commit() => throw StateError('refused');
+  LineResult? enter() => throw StateError('refused');
 }

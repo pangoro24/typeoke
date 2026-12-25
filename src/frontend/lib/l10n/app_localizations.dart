@@ -317,7 +317,7 @@ abstract class AppLocalizations {
   /// No description provided for @optionsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Word comparison'**
+  /// **'Options'**
   String get optionsTitle;
 
   /// No description provided for @optionIgnoreAccents.
@@ -497,7 +497,7 @@ abstract class AppLocalizations {
   /// No description provided for @typingHint.
   ///
   /// In en, this message translates to:
-  /// **'Type the highlighted word, then press Space or Enter.'**
+  /// **'The line is sent when it is right. Press Enter to send it with mistakes.'**
   String get typingHint;
 
   /// No description provided for @typingHintReady.
@@ -511,60 +511,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The typing area lost the keyboard. Click here, or press Tab until it is selected, to keep typing.'**
   String get noticeKeyboardLost;
-
-  /// No description provided for @lineNotYet.
-  ///
-  /// In en, this message translates to:
-  /// **'Not yet'**
-  String get lineNotYet;
-
-  /// No description provided for @wordLockedLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Current word, wait for the line to start'**
-  String get wordLockedLabel;
-
-  /// No description provided for @wordCurrentLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Current word'**
-  String get wordCurrentLabel;
-
-  /// No description provided for @tierPerfect.
-  ///
-  /// In en, this message translates to:
-  /// **'PERFECT'**
-  String get tierPerfect;
-
-  /// No description provided for @tierGreat.
-  ///
-  /// In en, this message translates to:
-  /// **'GREAT'**
-  String get tierGreat;
-
-  /// No description provided for @tierGood.
-  ///
-  /// In en, this message translates to:
-  /// **'GOOD'**
-  String get tierGood;
-
-  /// No description provided for @tierOk.
-  ///
-  /// In en, this message translates to:
-  /// **'OK'**
-  String get tierOk;
-
-  /// No description provided for @tierEarly.
-  ///
-  /// In en, this message translates to:
-  /// **'EARLY'**
-  String get tierEarly;
-
-  /// No description provided for @tierMiss.
-  ///
-  /// In en, this message translates to:
-  /// **'MISS'**
-  String get tierMiss;
 
   /// No description provided for @resume.
   ///
@@ -655,12 +601,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{points} points'**
   String resultsLinePoints(String points);
-
-  /// No description provided for @resultsLineBonus.
-  ///
-  /// In en, this message translates to:
-  /// **'+{bonus} line bonus'**
-  String resultsLineBonus(String bonus);
 
   /// No description provided for @playAgain.
   ///
@@ -1806,6 +1746,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'the song advanced faster than real time.'**
   String get reasonTooShort;
+
+  /// No description provided for @optionSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get optionSpeed;
+
+  /// No description provided for @currentLineLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Current line'**
+  String get currentLineLabel;
+
+  /// No description provided for @resultOnTime.
+  ///
+  /// In en, this message translates to:
+  /// **'ON TIME'**
+  String get resultOnTime;
+
+  /// No description provided for @resultLate.
+  ///
+  /// In en, this message translates to:
+  /// **'LATE'**
+  String get resultLate;
+
+  /// No description provided for @resultMiss.
+  ///
+  /// In en, this message translates to:
+  /// **'MISS'**
+  String get resultMiss;
+
+  /// No description provided for @timeBarExtra.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra time'**
+  String get timeBarExtra;
+
+  /// No description provided for @timeBarWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait'**
+  String get timeBarWait;
+
+  /// No description provided for @timeBarSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}s'**
+  String timeBarSeconds(int n);
+
+  /// No description provided for @resultsPerfectLine.
+  ///
+  /// In en, this message translates to:
+  /// **'+{bonus} perfect line'**
+  String resultsPerfectLine(String bonus);
+
+  /// No description provided for @speedRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'This video does not accept that speed. No result was saved. The play still counts toward today.'**
+  String get speedRefused;
+
+  /// No description provided for @playAtNormalSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Play at 1x'**
+  String get playAtNormalSpeed;
+
+  /// No description provided for @historySpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed {speed}'**
+  String historySpeed(String speed);
+
+  /// No description provided for @popupPoints.
+  ///
+  /// In en, this message translates to:
+  /// **'+{points}'**
+  String popupPoints(String points);
 }
 
 class _AppLocalizationsDelegate

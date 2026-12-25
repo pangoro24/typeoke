@@ -1,22 +1,15 @@
 {
   "name": "accented-song-both-off",
-  "description": "Song of accented words, expected Canción, ñandú, Sí (song lengths 7, 5, 2; max_base_score 140 under every setting) typed cancion, nandu, si on time. Both options off: Canción/cancion differ by the capital and the mark (6/8), ñandú/nandu by the two marks (5/7), Sí/si is a MISS. Arithmetic: word 0 typed 'cancion' delta 0 PERFECT(100) accuracy 6/8 combo 0(100): N = 10 x 7 x 6 x 100 x 100 = 4200000, D = 8 x 10000 = 80000, 4200000/80000 = 52.5000 -> 53; word 1 typed 'nandu' delta 0 PERFECT(100) accuracy 5/7 combo 0(100): N = 10 x 5 x 5 x 100 x 100 = 2500000, D = 7 x 10000 = 70000, 2500000/70000 = 35.7143 -> 36; word 2 typed 'si': accuracy 1/3 below 60 % -> MISS, 0 points.",
+  "description": "Accented line (song length 7 + 5 + 2 = 14, base 140) typed 'cancion nandu si'. Both off: 4 deletions and 2 substitutions of 18: 12/18: 10x14x12x100x100 / 180000 = 93.33, 93; rank B: 9300 >= 7700 and < 10500.",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,7 +23,7 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
@@ -38,19 +31,19 @@
       {
         "start_ms": 20000,
         "end_ms": 25000,
-        "text": "Canción ñandú Sí",
+        "text": "Canción, ñandú: Sí",
         "words": [
           {
-            "text": "Canción",
-            "expected_ms": 22250
+            "text": "Canción,",
+            "expected_ms": 20000
           },
           {
-            "text": "ñandú",
-            "expected_ms": 23857
+            "text": "ñandú:",
+            "expected_ms": 20000
           },
           {
             "text": "Sí",
-            "expected_ms": 24500
+            "expected_ms": 20000
           }
         ]
       }
@@ -58,77 +51,43 @@
   },
   "settings": {
     "accent_insensitive": false,
-    "case_insensitive": false
+    "case_insensitive": false,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
-      "t": 22250,
-      "word": 0,
-      "text": "cancion"
-    },
-    {
-      "type": "commit",
-      "t": 23857,
-      "word": 1,
-      "text": "nandu"
-    },
-    {
-      "type": "commit",
-      "t": 24500,
-      "word": 2,
-      "text": "si"
+      "type": "line",
+      "t": 20000,
+      "line": 0,
+      "text": "cancion nandu si"
     }
   ],
   "expected": {
     "result": {
       "settings": {
         "accent_insensitive": false,
-        "case_insensitive": false
+        "case_insensitive": false,
+        "speed_pct": 100
       },
-      "score": 89,
-      "accuracy_bp": 5992,
-      "hit_rate_bp": 6667,
+      "score": 93,
+      "accuracy_bp": 6667,
+      "hit_rate_bp": 10000,
       "max_combo": 0,
       "rank": "B",
       "seeked": false,
-      "scorable_words": 3,
-      "hit_words": 2,
+      "scorable_lines": 1,
+      "hit_lines": 1,
       "max_base_score": 140,
       "lines": [
         {
           "line": 0,
-          "points": 89,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 0,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 6,
-                "den": 8
-              },
-              "points": 53
-            },
-            {
-              "word": 1,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 5,
-                "den": 7
-              },
-              "points": 36
-            },
-            {
-              "word": 2,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 1,
-                "den": 3
-              },
-              "points": 0
-            }
-          ]
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 12,
+            "den": 18
+          },
+          "points": 93,
+          "bonus": 0
         }
       ]
     }

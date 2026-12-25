@@ -24,6 +24,13 @@ class SimulatedPlayer implements PlayerClock {
   final Completer<void> _ready = Completer<void>();
   PlayerState _state = PlayerState.cued;
   int _timeMs = 0;
+  int _ratePct = 100;
+
+  // Hundredths of a millisecond of video not yet added to the time.
+  int _carry = 0;
+
+  /// When true, [setPlaybackRate] is ignored, like a video that refuses it.
+  bool refusesRate = false;
 
   @override
   int get currentTimeMs => _timeMs;
@@ -46,6 +53,17 @@ class SimulatedPlayer implements PlayerClock {
   }
 
   @override
+  int get playbackRatePct => _ratePct;
+
+  @override
+  void setPlaybackRate(int pct) {
+    if (!refusesRate) _ratePct = pct;
+  }
+
+  /// Changes the speed without the game asking for it.
+  void changeRate(int pct) => _ratePct = pct;
+
+  @override
   void play() {
     if (_state == PlayerState.ended) _timeMs = 0;
     _set(PlayerState.playing);
@@ -61,14 +79,19 @@ class SimulatedPlayer implements PlayerClock {
   @override
   void cue() {
     _timeMs = 0;
+    _ratePct = 100;
+    _carry = 0;
     _set(PlayerState.cued);
   }
 
-  /// Moves time forward by [ms] while the player is playing; ends the video
-  /// when the end is reached. Time does not move in any other state.
+  /// Lets [ms] of real time pass while the player is playing: the video moves
+  /// by [ms] at its speed and ends when the end is reached. Time does not move
+  /// in any other state.
   void advance(int ms) {
     if (_state != PlayerState.playing) return;
-    _timeMs += ms;
+    final hundredths = ms * _ratePct + _carry;
+    _timeMs += hundredths ~/ 100;
+    _carry = hundredths % 100;
     if (_timeMs >= durationMs) {
       _timeMs = durationMs;
       _set(PlayerState.ended);

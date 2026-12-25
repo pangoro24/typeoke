@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from typeoke_core import api, call_budget, db, plans, sessions, settings
+from typeoke_core.models import play_settings_to_json
 
 logger = api.logger
 
@@ -27,7 +28,6 @@ logger = api.logger
 DEADLINE_SECONDS = 14.0
 SUMMARY_ROUTE = "GET /v1/me"
 PLAYS_ROUTE = "GET /v1/me/plays"
-SETTING_NAMES = ("accent_insensitive", "case_insensitive")
 STATUS_ACCEPTED = "accepted"
 STATUS_REJECTED = "rejected"
 STATUSES = frozenset({STATUS_ACCEPTED, STATUS_REJECTED, "abandoned", sessions.STATUS_EXPIRED})
@@ -101,16 +101,6 @@ def _video_id(item: Mapping[str, object]) -> str:
     return value
 
 
-def _play_settings(item: Mapping[str, object]) -> dict[str, bool]:
-    stored = item.get("settings")
-    if not isinstance(stored, Mapping):
-        raise ValueError("stored settings are not a map")
-    flags = {name: stored.get(name) for name in SETTING_NAMES}
-    if not all(isinstance(flag, bool) for flag in flags.values()):
-        raise ValueError("stored setting is not a flag")
-    return {name: bool(flag) for name, flag in flags.items()}
-
-
 def _whole(item: Mapping[str, object], name: str, maximum: int | None = None) -> int:
     value = item.get(name)
     if type(value) is not int or value < 0 or (maximum is not None and value > maximum):
@@ -149,7 +139,7 @@ def entry(item: Mapping[str, object], now: datetime) -> dict[str, object] | None
         "title": _title_text(item, "title"),
         "artist": _title_text(item, "artist"),
         "status": status,
-        "settings": _play_settings(item),
+        "settings": play_settings_to_json(sessions.stored_play_settings(item.get("settings"))),
     }
     if status == STATUS_ACCEPTED:
         result.update(_accepted_fields(item))

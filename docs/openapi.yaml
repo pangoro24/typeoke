@@ -116,7 +116,8 @@ paths:
                   properties:
                     accent_insensitive: {type: boolean}
                     case_insensitive: {type: boolean}
-                  required: [accent_insensitive, case_insensitive]
+                    speed_pct: {type: integer, enum: [75, 80, 90, 100]}
+                  required: [accent_insensitive, case_insensitive, speed_pct]
                   additionalProperties: false
               required: [videoId, settings]
               additionalProperties: false
@@ -395,7 +396,11 @@ components:
       properties:
         accent_insensitive: {type: boolean}
         case_insensitive: {type: boolean}
-      required: [accent_insensitive, case_insensitive]
+        speed_pct:
+          description: Playback speed. A play stored before the speed could be chosen is reported as 100.
+          type: integer
+          enum: [75, 80, 90, 100]
+      required: [accent_insensitive, case_insensitive, speed_pct]
       additionalProperties: false
     SongSummary:
       description: The resolved song. It has no lyric text and no timeline (those come when a session starts).
@@ -462,8 +467,8 @@ components:
         max_combo: {type: integer, minimum: 0}
         rank: {type: string, enum: [S, A, B, C, D]}
         seeked: {type: boolean}
-        scorable_words: {type: integer, minimum: 0}
-        hit_words: {type: integer, minimum: 0}
+        scorable_lines: {type: integer, minimum: 0}
+        hit_lines: {type: integer, minimum: 0}
         max_base_score: {type: integer, minimum: 0}
         lines:
           type: array
@@ -471,29 +476,20 @@ components:
             type: object
             properties:
               line: {type: integer, minimum: 0}
+              timing: {type: string, enum: [ON_TIME, LATE, MISS]}
+              accuracy:
+                type: object
+                properties:
+                  num: {type: integer, minimum: 0}
+                  den: {type: integer, minimum: 1}
+                required: [num, den]
+                additionalProperties: false
               points: {type: integer, minimum: 0}
               bonus: {type: integer, minimum: 0}
-              words:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    word: {type: integer, minimum: 0}
-                    tier: {type: string, enum: [PERFECT, GREAT, GOOD, OK, EARLY, MISS]}
-                    accuracy:
-                      type: object
-                      properties:
-                        num: {type: integer, minimum: 0}
-                        den: {type: integer, minimum: 1}
-                      required: [num, den]
-                      additionalProperties: false
-                    points: {type: integer, minimum: 0}
-                  required: [word, tier, accuracy, points]
-                  additionalProperties: false
-            required: [line, points, bonus, words]
+            required: [line, timing, accuracy, points, bonus]
             additionalProperties: false
       required:
-        [settings, score, accuracy_bp, hit_rate_bp, max_combo, rank, seeked, scorable_words, hit_words, max_base_score, lines]
+        [settings, score, accuracy_bp, hit_rate_bp, max_combo, rank, seeked, scorable_lines, hit_lines, max_base_score, lines]
       additionalProperties: false
     Account:
       type: object

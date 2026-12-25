@@ -28,16 +28,13 @@ enum RejectionReason implements _Wire {
   final String wire;
 }
 
-/// Timing tier of a word result (section 7).
-enum Tier implements _Wire {
-  perfect('PERFECT'),
-  great('GREAT'),
-  good('GOOD'),
-  ok('OK'),
-  early('EARLY'),
+/// Timing of a line result (section 7).
+enum Timing implements _Wire {
+  onTime('ON_TIME'),
+  late('LATE'),
   miss('MISS');
 
-  const Tier(this.wire);
+  const Timing(this.wire);
 
   @override
   final String wire;
@@ -137,24 +134,43 @@ class Rejection {
   int get hashCode => Object.hash(reason, eventIndex);
 }
 
-/// Comparison options chosen by the player before a play (section 15.6).
+/// Playback speeds offered, as percentages of normal speed (section 15.6).
+const List<int> speedPcts = [100, 90, 80, 75];
+
+/// Options chosen by the player before a play (section 15.6).
+///
+/// [speedPct] starts at normal speed; it changes no time, limit or point.
 class PlaySettings {
   const PlaySettings({
     required this.accentInsensitive,
     required this.caseInsensitive,
+    this.speedPct = 100,
   });
 
   final bool accentInsensitive;
   final bool caseInsensitive;
+  final int speedPct;
+
+  /// These settings with the given fields replaced.
+  PlaySettings copyWith({
+    bool? accentInsensitive,
+    bool? caseInsensitive,
+    int? speedPct,
+  }) => PlaySettings(
+    accentInsensitive: accentInsensitive ?? this.accentInsensitive,
+    caseInsensitive: caseInsensitive ?? this.caseInsensitive,
+    speedPct: speedPct ?? this.speedPct,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is PlaySettings &&
       other.accentInsensitive == accentInsensitive &&
-      other.caseInsensitive == caseInsensitive;
+      other.caseInsensitive == caseInsensitive &&
+      other.speedPct == speedPct;
 
   @override
-  int get hashCode => Object.hash(accentInsensitive, caseInsensitive);
+  int get hashCode => Object.hash(accentInsensitive, caseInsensitive, speedPct);
 }
 
 /// One event of an event log (section 15.1).
@@ -165,22 +181,23 @@ sealed class Event {
   final int t;
 }
 
-/// A typed word committed at playhead [t] for the word with global index [word].
-final class Commit extends Event {
-  const Commit(super.t, this.word, this.text);
+/// A typed text sent at playhead [t] for the line with index [line] in the
+/// timeline.
+final class LineEvent extends Event {
+  const LineEvent(super.t, this.line, this.text);
 
-  final int word;
+  final int line;
   final String text;
 
   @override
   bool operator ==(Object other) =>
-      other is Commit &&
+      other is LineEvent &&
       other.t == t &&
-      other.word == word &&
+      other.line == line &&
       other.text == text;
 
   @override
-  int get hashCode => Object.hash('commit', t, word, text);
+  int get hashCode => Object.hash('line', t, line, text);
 }
 
 /// The game paused at playhead [t].
@@ -261,7 +278,7 @@ class Timeline {
 
   final List<Line> lines;
 
-  /// Number of words of the timeline, scorable or not.
+  /// Number of words of the timeline.
   int get wordCount => lines.fold(0, (sum, line) => sum + line.words.length);
 
   @override
@@ -272,7 +289,7 @@ class Timeline {
   int get hashCode => Object.hashAll(lines);
 }
 
-/// Accuracy of a word as an unreduced fraction `num / den` (section 4).
+/// Accuracy of a line as an unreduced fraction `num / den` (section 4).
 class Accuracy {
   const Accuracy(this.num, this.den);
 
@@ -287,56 +304,33 @@ class Accuracy {
   int get hashCode => Object.hash(num, den);
 }
 
-/// Result of one scorable word.
-class WordResult {
-  const WordResult({
-    required this.word,
-    required this.tier,
-    required this.accuracy,
-    required this.points,
-  });
-
-  final int word;
-  final Tier tier;
-  final Accuracy accuracy;
-  final int points;
-
-  @override
-  bool operator ==(Object other) =>
-      other is WordResult &&
-      other.word == word &&
-      other.tier == tier &&
-      other.accuracy == accuracy &&
-      other.points == points;
-
-  @override
-  int get hashCode => Object.hash(word, tier, accuracy, points);
-}
-
-/// Points and bonus of one line, with the results of its scorable words.
+/// Result of one playable line; [points] exclude the [bonus].
 class LineResult {
   const LineResult({
     required this.line,
+    required this.timing,
+    required this.accuracy,
     required this.points,
     required this.bonus,
-    required this.words,
   });
 
   final int line;
+  final Timing timing;
+  final Accuracy accuracy;
   final int points;
   final int bonus;
-  final List<WordResult> words;
 
   @override
   bool operator ==(Object other) =>
       other is LineResult &&
       other.line == line &&
+      other.timing == timing &&
+      other.accuracy == accuracy &&
       other.points == points &&
-      other.bonus == bonus &&
-      _sameList(other.words, words);
+      other.bonus == bonus;
 
   @override
-  int get hashCode => Object.hash(line, points, bonus, Object.hashAll(words));
+  int get hashCode => Object.hash(line, timing, accuracy, points, bonus);
 }
 
 /// The result of a replayed play (section 14.5).
@@ -349,8 +343,8 @@ class PlayResult {
     required this.maxCombo,
     required this.rank,
     required this.seeked,
-    required this.scorableWords,
-    required this.hitWords,
+    required this.scorableLines,
+    required this.hitLines,
     required this.maxBaseScore,
     required this.lines,
   });
@@ -362,8 +356,8 @@ class PlayResult {
   final int maxCombo;
   final Rank rank;
   final bool seeked;
-  final int scorableWords;
-  final int hitWords;
+  final int scorableLines;
+  final int hitLines;
   final int maxBaseScore;
   final List<LineResult> lines;
 
@@ -377,8 +371,8 @@ class PlayResult {
       other.maxCombo == maxCombo &&
       other.rank == rank &&
       other.seeked == seeked &&
-      other.scorableWords == scorableWords &&
-      other.hitWords == hitWords &&
+      other.scorableLines == scorableLines &&
+      other.hitLines == hitLines &&
       other.maxBaseScore == maxBaseScore &&
       _sameList(other.lines, lines);
 
@@ -391,8 +385,8 @@ class PlayResult {
     maxCombo,
     rank,
     seeked,
-    scorableWords,
-    hitWords,
+    scorableLines,
+    hitLines,
     maxBaseScore,
     Object.hashAll(lines),
   );
@@ -463,7 +457,11 @@ bool isValidInt(Object? value) =>
 
 // ------------------------------------------------------------- play settings
 
-const Set<String> _settingsKeys = {'accent_insensitive', 'case_insensitive'};
+const Set<String> _settingsKeys = {
+  'accent_insensitive',
+  'case_insensitive',
+  'speed_pct',
+};
 
 bool _hasExactKeys(Map<String, Object?> map, Set<String> keys) =>
     map.length == keys.length && map.keys.every(keys.contains);
@@ -473,9 +471,17 @@ ParseOutcome<PlaySettings> parsePlaySettings(Object? value) {
   if (value is Map<String, Object?> && _hasExactKeys(value, _settingsKeys)) {
     final accent = value['accent_insensitive'];
     final caseFlag = value['case_insensitive'];
-    if (accent is bool && caseFlag is bool) {
+    final speed = value['speed_pct'];
+    if (accent is bool &&
+        caseFlag is bool &&
+        speed is int &&
+        speedPcts.contains(speed)) {
       return Accepted(
-        PlaySettings(accentInsensitive: accent, caseInsensitive: caseFlag),
+        PlaySettings(
+          accentInsensitive: accent,
+          caseInsensitive: caseFlag,
+          speedPct: speed,
+        ),
       );
     }
   }
@@ -486,12 +492,13 @@ ParseOutcome<PlaySettings> parsePlaySettings(Object? value) {
 Map<String, Object> playSettingsToJson(PlaySettings settings) => {
   'accent_insensitive': settings.accentInsensitive,
   'case_insensitive': settings.caseInsensitive,
+  'speed_pct': settings.speedPct,
 };
 
 // ----------------------------------------------------------------- event log
 
 const Map<String, Set<String>> _eventKeys = {
-  'commit': {'type', 't', 'word', 'text'},
+  'line': {'type', 't', 'line', 'text'},
   'pause': {'type', 't'},
   'resume': {'type', 't'},
   'seek': {'type', 't', 'from'},
@@ -501,10 +508,10 @@ const Map<String, Set<String>> _eventKeys = {
 ///
 /// Every event is checked before any replay; the first malformed one gives
 /// `MALFORMED_EVENT_LOG` with its index, and a value that is not a list gives it
-/// with no index. [wordCount] is the number of words of the timeline.
+/// with no index. [lineCount] is the number of lines of the timeline.
 ParseOutcome<List<Event>> parseEventLog(
   Object? value,
-  int wordCount,
+  int lineCount,
   ScoringConfig config,
 ) {
   if (value is! List<Object?>) {
@@ -512,7 +519,7 @@ ParseOutcome<List<Event>> parseEventLog(
   }
   final events = <Event>[];
   for (var index = 0; index < value.length; index++) {
-    final event = _parseEvent(value[index], wordCount, config.maxTypedChars);
+    final event = _parseEvent(value[index], lineCount, config.maxTypedChars);
     if (event == null) {
       return Rejected(Rejection(RejectionReason.malformedEventLog, index));
     }
@@ -521,7 +528,7 @@ ParseOutcome<List<Event>> parseEventLog(
   return Accepted(List.unmodifiable(events));
 }
 
-Event? _parseEvent(Object? raw, int wordCount, int maxTypedChars) {
+Event? _parseEvent(Object? raw, int lineCount, int maxTypedChars) {
   if (raw is! Map<String, Object?>) {
     return null;
   }
@@ -544,15 +551,15 @@ Event? _parseEvent(Object? raw, int wordCount, int maxTypedChars) {
       final origin = raw['from'];
       return isValidInt(origin) ? Seek(time, origin! as int) : null;
   }
-  final word = raw['word'];
+  final line = raw['line'];
   final text = raw['text'];
-  if (!isValidInt(word) || (word! as int) >= wordCount) {
+  if (!isValidInt(line) || (line! as int) >= lineCount) {
     return null;
   }
   if (!_isValidTypedText(text, maxTypedChars)) {
     return null;
   }
-  return Commit(time, word as int, text! as String);
+  return LineEvent(time, line as int, text! as String);
 }
 
 /// Typed text of 1 to [maxTypedChars] code points (not UTF-16 units) without a
@@ -570,10 +577,10 @@ bool _isValidTypedText(Object? text, int maxTypedChars) {
 
 /// JSON object of one event.
 Map<String, Object> eventToJson(Event event) => switch (event) {
-  Commit(:final t, :final word, :final text) => {
-    'type': 'commit',
+  LineEvent(:final t, :final line, :final text) => {
+    'type': 'line',
     't': t,
-    'word': word,
+    'line': line,
     'text': text,
   },
   Pause(:final t) => {'type': 'pause', 't': t},
@@ -617,8 +624,8 @@ Rejection rejectionFromJson(Object? value) {
 /// preconditions.
 ///
 /// Checked here: the shape, integer times, `end_ms >= start_ms`, non-decreasing line
-/// starts, non-decreasing expected times of the scorable words and at most
-/// [maxExpectedWordChars] code points per word (longest form, as `build_timeline`).
+/// starts, non-decreasing expected times of the words and at most
+/// [maxExpectedLineChars] code points per line (longest form).
 Timeline timelineFromJson(Object? value) {
   final data = _exactObject(value, {'lines'}, 'timeline');
   final rawLines = data['lines'];
@@ -671,6 +678,11 @@ Line _lineFromJson(Object? value) {
   if (rawWords is! List<Object?>) {
     throw const FormatException('line words must be an array');
   }
+  if (longestFormLength(text) > maxExpectedLineChars) {
+    throw const FormatException(
+      'a line has more than $maxExpectedLineChars code points',
+    );
+  }
   return Line(
     start,
     end,
@@ -685,11 +697,6 @@ Word _wordFromJson(Object? value) {
   final expected = data['expected_ms'];
   if (text is! String || text.isEmpty) {
     throw const FormatException('word text must be a non-empty string');
-  }
-  if (longestFormLength(text) > maxExpectedWordChars) {
-    throw const FormatException(
-      'an expected word has more than $maxExpectedWordChars code points',
-    );
   }
   return Word(text, expected == null ? null : _int(expected, 'expected_ms'));
 }
@@ -720,8 +727,8 @@ const Set<String> _resultKeys = {
   'max_combo',
   'rank',
   'seeked',
-  'scorable_words',
-  'hit_words',
+  'scorable_lines',
+  'hit_lines',
   'max_base_score',
   'lines',
 };
@@ -735,25 +742,18 @@ Map<String, Object> resultToJson(PlayResult result) => {
   'max_combo': result.maxCombo,
   'rank': result.rank.wire,
   'seeked': result.seeked,
-  'scorable_words': result.scorableWords,
-  'hit_words': result.hitWords,
+  'scorable_lines': result.scorableLines,
+  'hit_lines': result.hitLines,
   'max_base_score': result.maxBaseScore,
   'lines': [for (final line in result.lines) _lineResultToJson(line)],
 };
 
 Map<String, Object> _lineResultToJson(LineResult line) => {
   'line': line.line,
+  'timing': line.timing.wire,
+  'accuracy': {'num': line.accuracy.num, 'den': line.accuracy.den},
   'points': line.points,
   'bonus': line.bonus,
-  'words': [
-    for (final w in line.words)
-      {
-        'word': w.word,
-        'tier': w.tier.wire,
-        'accuracy': {'num': w.accuracy.num, 'den': w.accuracy.den},
-        'points': w.points,
-      },
-  ],
 };
 
 /// Parses a play result; throws [FormatException] on any other shape.
@@ -783,8 +783,8 @@ PlayResult resultFromJson(Object? value) {
     maxCombo: _int(data['max_combo'], 'max_combo'),
     rank: rank,
     seeked: seeked,
-    scorableWords: _int(data['scorable_words'], 'scorable_words'),
-    hitWords: _int(data['hit_words'], 'hit_words'),
+    scorableLines: _int(data['scorable_lines'], 'scorable_lines'),
+    hitLines: _int(data['hit_lines'], 'hit_lines'),
     maxBaseScore: _int(data['max_base_score'], 'max_base_score'),
     lines: List<LineResult>.unmodifiable(rawLines.map(_lineResultFromJson)),
   );
@@ -793,42 +793,25 @@ PlayResult resultFromJson(Object? value) {
 LineResult _lineResultFromJson(Object? value) {
   final data = _exactObject(value, {
     'line',
-    'points',
-    'bonus',
-    'words',
-  }, 'line result');
-  final rawWords = data['words'];
-  if (rawWords is! List<Object?>) {
-    throw const FormatException('line result words must be an array');
-  }
-  return LineResult(
-    line: _int(data['line'], 'line'),
-    points: _int(data['points'], 'points'),
-    bonus: _int(data['bonus'], 'bonus'),
-    words: List<WordResult>.unmodifiable(rawWords.map(_wordResultFromJson)),
-  );
-}
-
-WordResult _wordResultFromJson(Object? value) {
-  final data = _exactObject(value, {
-    'word',
-    'tier',
+    'timing',
     'accuracy',
     'points',
-  }, 'word result');
-  final tier = _byWire(Tier.values, data['tier']);
-  if (tier == null) {
-    throw const FormatException('word tier is not a known tier');
+    'bonus',
+  }, 'line result');
+  final timing = _byWire(Timing.values, data['timing']);
+  if (timing == null) {
+    throw const FormatException('line timing is not a known timing');
   }
   final accuracy = _exactObject(data['accuracy'], {'num', 'den'}, 'accuracy');
-  return WordResult(
-    word: _int(data['word'], 'word'),
-    tier: tier,
+  return LineResult(
+    line: _int(data['line'], 'line'),
+    timing: timing,
     accuracy: Accuracy(
       _int(accuracy['num'], 'num'),
       _int(accuracy['den'], 'den'),
     ),
     points: _int(data['points'], 'points'),
+    bonus: _int(data['bonus'], 'bonus'),
   );
 }
 

@@ -346,7 +346,11 @@ def test_invalid_bodies_of_the_other_routes_are_validation_errors(
             "session_start",
             {
                 "videoId": "abc_DEF-123",
-                "settings": {"accent_insensitive": False, "case_insensitive": True},
+                "settings": {
+                    "accent_insensitive": False,
+                    "case_insensitive": True,
+                    "speed_pct": 75,
+                },
             },
         ),
         ("voucher", {"code": "X" * 64}),

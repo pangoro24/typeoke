@@ -1,0 +1,91 @@
+{
+  "name": "non-playable-line-rejected",
+  "description": "An event for line 1 (only a dash) is inconsistent, not malformed: it is inside the song but never current.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 40000,
+        "end_ms": 45000,
+        "text": "Oh",
+        "words": [
+          {
+            "text": "Oh",
+            "expected_ms": 40000
+          }
+        ]
+      },
+      {
+        "start_ms": 42000,
+        "end_ms": 47000,
+        "text": "—",
+        "words": [
+          {
+            "text": "—",
+            "expected_ms": null
+          }
+        ]
+      },
+      {
+        "start_ms": 44000,
+        "end_ms": 49000,
+        "text": "yes",
+        "words": [
+          {
+            "text": "yes",
+            "expected_ms": 44000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 41000,
+      "line": 0,
+      "text": "oh"
+    },
+    {
+      "type": "line",
+      "t": 42000,
+      "line": 1,
+      "text": "x"
+    }
+  ],
+  "expected": {
+    "rejection": {
+      "reason": "INCONSISTENT_WORD_INDEX",
+      "event_index": 1
+    }
+  }
+}

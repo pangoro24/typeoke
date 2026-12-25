@@ -24,7 +24,13 @@ from aws_lambda_powertools import Metrics
 from aws_lambda_powertools.metrics import MetricUnit
 
 from typeoke_core import api, call_budget, db, plans, sessions, settings
-from typeoke_core.models import PlaySettings, Timeline, play_settings_to_json, timeline_to_json
+from typeoke_core.models import (
+    PlaySettings,
+    Timeline,
+    parse_play_settings,
+    play_settings_to_json,
+    timeline_to_json,
+)
 
 logger = api.logger
 metrics = Metrics(namespace="Typeoke", service="typeoke")
@@ -104,6 +110,10 @@ def start(request: api.Request, config: settings.SessionSettings, deadline: floa
     """The logic of ``POST /v1/sessions``."""
     if request.body is None:
         raise api.ApiError("VALIDATION_ERROR")
+    # The schema accepts a whole float such as 90.0 as an integer; the strict parse does not.
+    play_settings = parse_play_settings(request.body["settings"])
+    if not isinstance(play_settings, PlaySettings):
+        raise api.ApiError("VALIDATION_ERROR")
     plan = _plan_name(request, deadline)
     _guard(plan, config)
     limits = settings.limits()
@@ -112,10 +122,6 @@ def start(request: api.Request, config: settings.SessionSettings, deadline: floa
     cached = db.get_song(str(request.body["videoId"]), request.now)
     if not isinstance(cached, db.CachedSong):
         raise api.ApiError("SONG_NOT_RESOLVED")
-    play_settings = PlaySettings(
-        accent_insensitive=bool(request.body["settings"]["accent_insensitive"]),
-        case_insensitive=bool(request.body["settings"]["case_insensitive"]),
-    )
     session_id = str(uuid4())
     outcome = _open(request, session_id, cached, play_settings, allowance, deadline)
     if outcome is db.StartOutcome.DAILY_LIMIT:

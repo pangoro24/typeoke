@@ -1,4 +1,4 @@
-"""Tests of the text handling and word accuracy of docs/scoring.md (sections 3 and 4)."""
+"""Tests of the text handling and line accuracy of docs/scoring.md (sections 3 and 4)."""
 
 import random
 import unicodedata
@@ -9,16 +9,16 @@ from typeoke_core.models import Accuracy, PlaySettings
 from typeoke_core.scoring import (
     is_scorable,
     levenshtein,
+    line_accuracy,
     normalize,
     song_normalize,
     split_words,
-    word_accuracy,
 )
 
-ON_ON = PlaySettings(accent_insensitive=True, case_insensitive=True)
-ACCENT_OFF = PlaySettings(accent_insensitive=False, case_insensitive=True)
-CASE_OFF = PlaySettings(accent_insensitive=True, case_insensitive=False)
-OFF_OFF = PlaySettings(accent_insensitive=False, case_insensitive=False)
+ON_ON = PlaySettings(accent_insensitive=True, case_insensitive=True, speed_pct=100)
+ACCENT_OFF = PlaySettings(accent_insensitive=False, case_insensitive=True, speed_pct=100)
+CASE_OFF = PlaySettings(accent_insensitive=True, case_insensitive=False, speed_pct=100)
+OFF_OFF = PlaySettings(accent_insensitive=False, case_insensitive=False, speed_pct=100)
 ALL_SETTINGS = (ON_ON, ACCENT_OFF, CASE_OFF, OFF_OFF)
 
 ACUTE = "́"
@@ -90,8 +90,8 @@ def test_turkish_and_german_limits() -> None:
     assert normalize("ı", ON_ON) == "ı"  # noqa: RUF001
     assert normalize("I", ON_ON) == "i"
     assert normalize("ß", ON_ON) == "ß"
-    assert word_accuracy("Straße", "STRASSE", ON_ON) == Accuracy(5, 7)
-    assert word_accuracy("Straße", "STRAẞE", ON_ON) == Accuracy(6, 6)
+    assert line_accuracy("Straße", "STRASSE", ON_ON) == Accuracy(5, 7)
+    assert line_accuracy("Straße", "STRAẞE", ON_ON) == Accuracy(6, 6)
 
 
 # ---------------------------------------------------------------------- words
@@ -124,6 +124,19 @@ def test_levenshtein() -> None:
     assert levenshtein("ab", "ba") == 2
 
 
+def test_levenshtein_equals_the_textbook_table() -> None:
+    rng = random.Random(20261225)
+    for _ in range(500):
+        left, right = ("".join(rng.choices("abc ", k=rng.randint(0, 90))) for _ in range(2))
+        row = list(range(len(right) + 1))
+        for i, a in enumerate(left, start=1):
+            diagonal, row[0] = row[0], i
+            for j, b in enumerate(right, start=1):
+                best = min(row[j] + 1, row[j - 1] + 1, diagonal + (a != b))
+                diagonal, row[j] = row[j], best
+        assert levenshtein(left, right) == row[-1]
+
+
 # ---------------------------------------------------------------------- accuracy
 
 
@@ -152,28 +165,30 @@ def test_levenshtein() -> None:
         ("Hello,", "Hello", CASE_OFF, Accuracy(5, 5)),
         ("ñ", "n", ON_ON, Accuracy(1, 1)),
         ("ñ", "n", ACCENT_OFF, Accuracy(1, 2)),
+        ("Hello, bright moon", "hello moon", ON_ON, Accuracy(9, 15)),
+        ("Canción, sí", "cancion si", ACCENT_OFF, Accuracy(9, 11)),
     ],
 )
-def test_word_accuracy_examples(
+def test_line_accuracy_examples(
     expected: str, typed: str, settings: PlaySettings, accuracy: Accuracy
 ) -> None:
-    assert word_accuracy(expected, typed, settings) == accuracy
+    assert line_accuracy(expected, typed, settings) == accuracy
 
 
 def test_tie_reports_the_song_pair() -> None:
     # Play pair 6/8 (both options off) and song pair 3/4: equal ratios, the song pair wins.
-    assert word_accuracy("áéíb", "áéíc", OFF_OFF) == Accuracy(3, 4)
+    assert line_accuracy("áéíb", "áéíc", OFF_OFF) == Accuracy(3, 4)
     # Typed exactly: every pair is L/L, the song pair (shorter) is reported.
-    assert word_accuracy("canción", "canción", ACCENT_OFF) == Accuracy(7, 7)
+    assert line_accuracy("canción", "canción", ACCENT_OFF) == Accuracy(7, 7)
 
 
 def test_empty_typed_text_after_normalization_is_zero() -> None:
-    assert word_accuracy("hello", "—", ON_ON) == Accuracy(0, 5)
+    assert line_accuracy("hello", "—", ON_ON) == Accuracy(0, 5)
 
 
 def test_accuracy_is_within_zero_and_one() -> None:
     for settings in ALL_SETTINGS:
-        result = word_accuracy("no", "n" * 64, settings)
+        result = line_accuracy("no", "n" * 64, settings)
         assert 0 <= result.num <= result.den
         assert result.den >= 1
 
@@ -187,8 +202,8 @@ def test_option_off_never_exceeds_both_on() -> None:
         typed = "".join(rng.choices(alphabet, k=rng.randint(0, 10)))
         if not is_scorable(expected):
             continue
-        best = word_accuracy(expected, typed, ON_ON)
+        best = line_accuracy(expected, typed, ON_ON)
         for settings in ALL_SETTINGS:
-            got = word_accuracy(expected, typed, settings)
+            got = line_accuracy(expected, typed, settings)
             assert 0 <= got.num <= got.den
             assert got.num * best.den <= best.num * got.den

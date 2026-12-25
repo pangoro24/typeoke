@@ -43,6 +43,14 @@ abstract interface class PlayerClock {
   /// check or a timeout.
   Future<void> get whenReady;
 
+  /// Playback speed the player reports, as a percentage of normal speed.
+  int get playbackRatePct;
+
+  /// Asks for a playback speed; read [playbackRatePct] to know if it was taken,
+  /// because the list of rates a video offers does not say so. The player may
+  /// go back to normal speed when a video is cued or starts.
+  void setPlaybackRate(int pct);
+
   /// Starts or resumes playback.
   void play();
 

@@ -11,11 +11,14 @@ const Key typingFieldKey = ValueKey<String>('typing-field');
 
 /// The typing area (requirements 13.1 to 13.3, 13.8, 13.9, 16.1).
 ///
-/// A one-line field that holds the keyboard during a play. The field only
-/// mirrors the typed text of the session: every change goes through the typing
-/// buffer, so a paste (more than one character at once), a character beyond
-/// the limit and a whitespace character never reach the text. Space and Enter
-/// commit; Backspace deletes the last typed character. When the field loses the
+/// A one-line field that holds the keyboard during a play and scrolls with the
+/// cursor. The field only mirrors the typed text of the session: every change
+/// goes through the typing buffer, so a paste (more than one character at once)
+/// and a character beyond the limit never reach the text. Space is a letter of
+/// the line and Enter sends it; the cursor moves with the arrows, and typing and
+/// deleting work where it is. The
+/// text an input method is still composing is left alone until it is done. When
+/// the field loses the
 /// keyboard during a play, a notice tells how to resume and one click on the
 /// area restores the focus.
 class TypingArea extends StatefulWidget {
@@ -43,6 +46,10 @@ class _TypingAreaState extends State<TypingArea> {
   /// True from the moment the focus is requested until the next frame, so the
   /// notice does not flash before the focus arrives.
   bool _focusPending = false;
+
+  /// True while an edit of the field is going to the session: the value of the
+  /// field then comes from the formatter, not from [_onSession].
+  bool _editing = false;
 
   GameSession get _session => widget.session;
 
@@ -76,7 +83,7 @@ class _TypingAreaState extends State<TypingArea> {
 
   void _onSession() {
     final typed = _session.typedText;
-    if (_controller.text != typed) {
+    if (!_editing && _controller.text != typed && !_composingAfter(typed)) {
       _controller.value = TextEditingValue(
         text: typed,
         selection: TextSelection.collapsed(offset: typed.length),
@@ -91,6 +98,16 @@ class _TypingAreaState extends State<TypingArea> {
     _phase = phase;
     _paused = _session.paused;
   }
+
+  /// True while an input method composes right after [typed].
+  bool _composingAfter(String typed) {
+    final value = _controller.value;
+    return _isComposing(value) &&
+        value.text.substring(0, value.composing.start) == typed;
+  }
+
+  static bool _isComposing(TextEditingValue value) =>
+      value.composing.isValid && !value.composing.isCollapsed;
 
   void _takeFocus() {
     _focusPending = true;
@@ -107,14 +124,17 @@ class _TypingAreaState extends State<TypingArea> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
-    final commits =
-        key == LogicalKeyboardKey.space ||
+    final sends =
         key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter;
-    if (!commits || _hasModifier() || !_enabled) {
+    // Enter first ends what an input method is composing.
+    if (!sends ||
+        _hasModifier() ||
+        !_enabled ||
+        _isComposing(_controller.value)) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyDownEvent) _guard(_session.commit);
+    if (event is KeyDownEvent) _guard(_session.enter);
     return KeyEventResult.handled;
   }
 
@@ -126,16 +146,42 @@ class _TypingAreaState extends State<TypingArea> {
   TextEditingValue _format(TextEditingValue before, TextEditingValue after) {
     final typed = _session.typedText;
     final next = after.text;
-    if (next.length > typed.length && next.startsWith(typed)) {
-      _guard(() => _session.type(next.substring(typed.length)));
-    } else if (next.length < typed.length && typed.startsWith(next)) {
-      _guard(_session.backspace);
+    if (_enabled && _isComposing(after) && next.startsWith(typed)) {
+      return after;
     }
+    final cursor = after.selection.isValid ? after.selection.end : next.length;
+    _editing = true;
+    _guard(() => _apply(typed, next, cursor));
+    _editing = false;
     final text = _session.typedText;
+    // Where the edit left the cursor; a refused edit leaves it where it was.
+    final offset = text == next
+        ? cursor
+        : text == typed
+        ? before.selection.end
+        : text.length;
     return TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: text.length),
+      selection: TextSelection.collapsed(
+        offset: offset < 0 || offset > text.length ? text.length : offset,
+      ),
     );
+  }
+
+  /// Sends the session the one insertion or deletion, ending or starting at
+  /// [cursor], that turns [typed] into [next]; any other change is dropped.
+  void _apply(String typed, String next, int cursor) {
+    final delta = next.length - typed.length;
+    final start = delta > 0 ? cursor - delta : cursor;
+    final end = delta > 0 ? start : start - delta;
+    if (delta == 0 || start < 0 || end > typed.length) return;
+    final inserted = delta > 0 ? next.substring(start, cursor) : '';
+    if (typed.replaceRange(start, end, inserted) != next) return;
+    if (delta > 0) {
+      _session.type(inserted, start);
+    } else {
+      _session.backspace(start, end);
+    }
   }
 
   void _guard(void Function() action) {
@@ -184,7 +230,7 @@ class _TypingAreaState extends State<TypingArea> {
         isDense: true,
         contentPadding: EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm + AppSpacing.xs,
+          vertical: AppSpacing.sm,
         ),
       ),
     );

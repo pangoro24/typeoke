@@ -1,22 +1,15 @@
 {
   "name": "perfect-play",
-  "description": "Every word of the running timeline typed exactly at its expected time: all PERFECT with accuracy 1, combo up to 8 (below the first step, multiplier 100). Word points 50, 60, 40, 30, 20, 20, 20, 20 = 260 (the maximum base score), plus three line bonuses of 50: score 410, rank S (41000 >= 90 x 260 = 23400).",
+  "description": "Running timeline (lines at 10000, 20000, 24025; Lexp 15, 5, 6; max base 260). All exact and ON_TIME, combo 0, 1, 2 (below the step of 4, 100 %): 10x15x15x100x100 / (15x10000) = 150, 50, 60, three bonuses of 50: 410. Rank S: 41000 >= 90x260 = 23400.",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,7 +23,7 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
@@ -92,166 +85,75 @@
   },
   "settings": {
     "accent_insensitive": true,
-    "case_insensitive": true
+    "case_insensitive": true,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
-      "t": 11800,
-      "word": 0,
-      "text": "Hello,"
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "Hello, bright moon"
     },
     {
-      "type": "commit",
-      "t": 13960,
-      "word": 1,
-      "text": "bright"
+      "type": "line",
+      "t": 20000,
+      "line": 1,
+      "text": "Sky up"
     },
     {
-      "type": "commit",
-      "t": 15400,
-      "word": 2,
-      "text": "moon"
-    },
-    {
-      "type": "commit",
-      "t": 22174,
-      "word": 3,
-      "text": "Sky"
-    },
-    {
-      "type": "commit",
-      "t": 23623,
-      "word": 4,
-      "text": "up"
-    },
-    {
-      "type": "commit",
-      "t": 25525,
-      "word": 5,
-      "text": "La"
-    },
-    {
-      "type": "commit",
-      "t": 27025,
-      "word": 6,
-      "text": "la"
-    },
-    {
-      "type": "commit",
-      "t": 28525,
-      "word": 7,
-      "text": "la"
+      "type": "line",
+      "t": 24025,
+      "line": 2,
+      "text": "La la la"
     }
   ],
   "expected": {
     "result": {
       "settings": {
         "accent_insensitive": true,
-        "case_insensitive": true
+        "case_insensitive": true,
+        "speed_pct": 100
       },
       "score": 410,
       "accuracy_bp": 10000,
       "hit_rate_bp": 10000,
-      "max_combo": 8,
+      "max_combo": 3,
       "rank": "S",
       "seeked": false,
-      "scorable_words": 8,
-      "hit_words": 8,
+      "scorable_lines": 3,
+      "hit_lines": 3,
       "max_base_score": 260,
       "lines": [
         {
           "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 15,
+            "den": 15
+          },
           "points": 150,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 0,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 5,
-                "den": 5
-              },
-              "points": 50
-            },
-            {
-              "word": 1,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 6,
-                "den": 6
-              },
-              "points": 60
-            },
-            {
-              "word": 2,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 4,
-                "den": 4
-              },
-              "points": 40
-            }
-          ]
+          "bonus": 50
         },
         {
           "line": 1,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
           "points": 50,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 3,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 3,
-                "den": 3
-              },
-              "points": 30
-            },
-            {
-              "word": 4,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            }
-          ]
+          "bonus": 50
         },
         {
           "line": 2,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 6,
+            "den": 6
+          },
           "points": 60,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 5,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            },
-            {
-              "word": 6,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            },
-            {
-              "word": 7,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            }
-          ]
+          "bonus": 50
         }
       ]
     }

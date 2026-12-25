@@ -55,7 +55,7 @@ def test_versioned_limits_file_matches_the_requirements() -> None:
     assert limits.plausibility_min_wall_clock_percent == 90
     assert limits.plausibility_wall_clock_slack_ms == 5000
     assert (limits.plausibility_max_chars_per_second, limits.plausibility_window_ms) == (20, 10000)
-    assert (limits.max_events, limits.max_commit_text_length) == (5000, 64)
+    assert (limits.max_events, limits.max_commit_text_length) == (5000, 300)
     assert (limits.max_body_bytes, limits.max_finish_body_bytes) == (4096, 512 * 1024)
     assert settings.limits() is settings.limits()
 

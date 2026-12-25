@@ -1,0 +1,627 @@
+{
+  "name": "combo-reaches-cap",
+  "description": "21 exact lines of 2 letters: four at each of 100, 125, 150 and 175 %, then 200 % (cap) from combo 16, and still 200 % at combo 20 (225 capped): 80 + 100 + 120 + 140 + 160 + 40 = 640, plus 21x50 = 1690; base 420.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 20000
+          }
+        ]
+      },
+      {
+        "start_ms": 30000,
+        "end_ms": 35000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 30000
+          }
+        ]
+      },
+      {
+        "start_ms": 40000,
+        "end_ms": 45000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 40000
+          }
+        ]
+      },
+      {
+        "start_ms": 50000,
+        "end_ms": 55000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 50000
+          }
+        ]
+      },
+      {
+        "start_ms": 60000,
+        "end_ms": 65000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 60000
+          }
+        ]
+      },
+      {
+        "start_ms": 70000,
+        "end_ms": 75000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 70000
+          }
+        ]
+      },
+      {
+        "start_ms": 80000,
+        "end_ms": 85000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 80000
+          }
+        ]
+      },
+      {
+        "start_ms": 90000,
+        "end_ms": 95000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 90000
+          }
+        ]
+      },
+      {
+        "start_ms": 100000,
+        "end_ms": 105000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 100000
+          }
+        ]
+      },
+      {
+        "start_ms": 110000,
+        "end_ms": 115000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 110000
+          }
+        ]
+      },
+      {
+        "start_ms": 120000,
+        "end_ms": 125000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 120000
+          }
+        ]
+      },
+      {
+        "start_ms": 130000,
+        "end_ms": 135000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 130000
+          }
+        ]
+      },
+      {
+        "start_ms": 140000,
+        "end_ms": 145000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 140000
+          }
+        ]
+      },
+      {
+        "start_ms": 150000,
+        "end_ms": 155000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 150000
+          }
+        ]
+      },
+      {
+        "start_ms": 160000,
+        "end_ms": 165000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 160000
+          }
+        ]
+      },
+      {
+        "start_ms": 170000,
+        "end_ms": 175000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 170000
+          }
+        ]
+      },
+      {
+        "start_ms": 180000,
+        "end_ms": 185000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 180000
+          }
+        ]
+      },
+      {
+        "start_ms": 190000,
+        "end_ms": 195000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 190000
+          }
+        ]
+      },
+      {
+        "start_ms": 200000,
+        "end_ms": 205000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 200000
+          }
+        ]
+      },
+      {
+        "start_ms": 210000,
+        "end_ms": 215000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 210000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 20000,
+      "line": 1,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 30000,
+      "line": 2,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 40000,
+      "line": 3,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 50000,
+      "line": 4,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 60000,
+      "line": 5,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 70000,
+      "line": 6,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 80000,
+      "line": 7,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 90000,
+      "line": 8,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 100000,
+      "line": 9,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 110000,
+      "line": 10,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 120000,
+      "line": 11,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 130000,
+      "line": 12,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 140000,
+      "line": 13,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 150000,
+      "line": 14,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 160000,
+      "line": 15,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 170000,
+      "line": 16,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 180000,
+      "line": 17,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 190000,
+      "line": 18,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 200000,
+      "line": 19,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 210000,
+      "line": 20,
+      "text": "ab"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 1690,
+      "accuracy_bp": 10000,
+      "hit_rate_bp": 10000,
+      "max_combo": 21,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 21,
+      "hit_lines": 21,
+      "max_base_score": 420,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 1,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 2,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 3,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 4,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 25,
+          "bonus": 50
+        },
+        {
+          "line": 5,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 25,
+          "bonus": 50
+        },
+        {
+          "line": 6,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 25,
+          "bonus": 50
+        },
+        {
+          "line": 7,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 25,
+          "bonus": 50
+        },
+        {
+          "line": 8,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 30,
+          "bonus": 50
+        },
+        {
+          "line": 9,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 30,
+          "bonus": 50
+        },
+        {
+          "line": 10,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 30,
+          "bonus": 50
+        },
+        {
+          "line": 11,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 30,
+          "bonus": 50
+        },
+        {
+          "line": 12,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 35,
+          "bonus": 50
+        },
+        {
+          "line": 13,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 35,
+          "bonus": 50
+        },
+        {
+          "line": 14,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 35,
+          "bonus": 50
+        },
+        {
+          "line": 15,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 35,
+          "bonus": 50
+        },
+        {
+          "line": 16,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 40,
+          "bonus": 50
+        },
+        {
+          "line": 17,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 40,
+          "bonus": 50
+        },
+        {
+          "line": 18,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 40,
+          "bonus": 50
+        },
+        {
+          "line": 19,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 40,
+          "bonus": 50
+        },
+        {
+          "line": 20,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 40,
+          "bonus": 50
+        }
+      ]
+    }
+  }
+}

@@ -249,6 +249,14 @@ void main() {
         PlayStatus.abandoned,
         PlayStatus.expired,
       });
+      expect({
+        for (final e in first.entries) e.settings.speedPct,
+      }, speedPcts.toSet());
+      expect(
+        second.entries.map((e) => e.settings.speedPct),
+        everyElement(100),
+        reason: 'the oldest plays were stored without a speed',
+      );
       expect(
         await _codeOf(rig.api.listPlays(next: 'bogus')),
         ApiErrorCode.validationError,

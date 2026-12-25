@@ -1,22 +1,15 @@
 {
   "name": "lower-of-aeib-default",
-  "description": "Same song and events as lower-of-aeib-accent-off with both options on: accuracy 3/4, 30 points.",
+  "description": "áéíb typed áéíc: the song pair 3/4 is the lower one (the play pair is 6/7 with accents respected): 10x4x3x100x100 / 40000 = 30 in both (section 4, D17).",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,7 +23,7 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
@@ -42,7 +35,7 @@
         "words": [
           {
             "text": "áéíb",
-            "expected_ms": 14500
+            "expected_ms": 10000
           }
         ]
       }
@@ -50,13 +43,14 @@
   },
   "settings": {
     "accent_insensitive": true,
-    "case_insensitive": true
+    "case_insensitive": true,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
-      "t": 14500,
-      "word": 0,
+      "type": "line",
+      "t": 10000,
+      "line": 0,
       "text": "áéíc"
     }
   ],
@@ -64,7 +58,8 @@
     "result": {
       "settings": {
         "accent_insensitive": true,
-        "case_insensitive": true
+        "case_insensitive": true,
+        "speed_pct": 100
       },
       "score": 30,
       "accuracy_bp": 7500,
@@ -72,25 +67,19 @@
       "max_combo": 0,
       "rank": "A",
       "seeked": false,
-      "scorable_words": 1,
-      "hit_words": 1,
+      "scorable_lines": 1,
+      "hit_lines": 1,
       "max_base_score": 40,
       "lines": [
         {
           "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 4
+          },
           "points": 30,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 0,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 3,
-                "den": 4
-              },
-              "points": 30
-            }
-          ]
+          "bonus": 0
         }
       ]
     }
