@@ -1,12 +1,12 @@
-/// Text handling and word accuracy of sections 3 and 4 of `docs/scoring.md`.
+/// Text handling and line accuracy of sections 3 and 4 of `docs/scoring.md`.
 ///
 /// Mirror of the text part of `typeoke_core/scoring.py`. Pure functions on strings and
 /// integers: no clock, no locale, no I/O. Unicode properties come from the generated
 /// `unicode_tables.dart` (Unicode 16.0.0); no package is used. Lengths are counted in
 /// code points (runes), never in UTF-16 units.
 ///
-/// Integer bound: the lengths are at most the length of a word of the timeline or of a
-/// typed text (at most 64 code points), so every value here is far below 2^53.
+/// Integer bound: the lengths are at most the length of a line of the timeline or of a
+/// typed text (at most 1000 code points), so every value here is far below 2^53.
 library;
 
 import 'models.dart';
@@ -214,24 +214,24 @@ const PlaySettings _songSettings = PlaySettings(
 /// Song normalization: both options on, whatever the play settings are (section 3.2).
 String songNormalize(String text) => normalize(text, _songSettings);
 
-/// Longest expected word of a timeline, in code points of [longestFormLength]
+/// Longest expected line of a timeline, in code points of [longestFormLength]
 /// (section 16).
-const int maxExpectedWordChars = 10000;
+const int maxExpectedLineChars = 10000;
 
 const PlaySettings _longestSettings = PlaySettings(
   accentInsensitive: false,
   caseInsensitive: true,
 );
 
-/// Length in code points of the longest normalized form of a word (section 1.6): accent
-/// option off, case option on.
+/// Length in code points of the longest normalized form of a text (section 1.6):
+/// accent option off, case option on.
 int longestFormLength(String text) =>
     _normalizedRunes(text, _longestSettings).length;
 
 /// Length in code points of the song normalization (`Lexp` of section 8).
 int songLength(String text) => _normalizedRunes(text, _songSettings).length;
 
-/// A word is scorable when its song-normalized text is not empty (section 1.9).
+/// A line or word is scorable when its song-normalized text is not empty (1.9).
 bool isScorable(String text) => songLength(text) > 0;
 
 /// Edit distance over code points: insertion, deletion and substitution cost 1.
@@ -276,8 +276,8 @@ Accuracy _candidate(String expected, String typed, PlaySettings settings) {
 /// The ratios are compared by cross-multiplication (products of lengths, far below
 /// 2^53). The play pair is selected only when it is strictly lower; in every other case
 /// the song pair is returned, so equal ratios with different denominators report the
-/// song pair. [expected] must be scorable.
-Accuracy wordAccuracy(String expected, String typed, PlaySettings settings) {
+/// song pair. [expected] must be a playable line.
+Accuracy lineAccuracy(String expected, String typed, PlaySettings settings) {
   final play = _candidate(expected, typed, settings);
   final song = _candidate(expected, typed, _songSettings);
   if (play.num * song.den < song.num * play.den) {

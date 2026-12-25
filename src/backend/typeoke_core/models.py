@@ -26,14 +26,11 @@ class RejectionReason(StrEnum):
     INCONSISTENT_WORD_INDEX = "INCONSISTENT_WORD_INDEX"
 
 
-class Tier(StrEnum):
-    """Timing tier of a word result (section 7)."""
+class Timing(StrEnum):
+    """Timing of a line result (section 7)."""
 
-    PERFECT = "PERFECT"
-    GREAT = "GREAT"
-    GOOD = "GOOD"
-    OK = "OK"
-    EARLY = "EARLY"
+    ON_TIME = "ON_TIME"
+    LATE = "LATE"
     MISS = "MISS"
 
 
@@ -57,18 +54,19 @@ class Rejection:
 
 @dataclass(frozen=True, slots=True)
 class PlaySettings:
-    """Comparison options chosen by the player before a play (section 15.6)."""
+    """Options chosen by the player before a play (section 15.6)."""
 
     accent_insensitive: bool
     case_insensitive: bool
+    speed_pct: int
 
 
 @dataclass(frozen=True, slots=True)
-class Commit:
-    """A typed word committed at playhead ``t`` for the word with global index ``word``."""
+class LineEvent:
+    """A typed line sent at playhead ``t`` for the line with index ``line`` of the timeline."""
 
     t: int
-    word: int
+    line: int
     text: str
 
 
@@ -94,7 +92,7 @@ class Seek:
     from_ms: int
 
 
-Event = Commit | Pause | Resume | Seek
+Event = LineEvent | Pause | Resume | Seek
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,38 +119,24 @@ class Timeline:
 
     lines: tuple[Line, ...]
 
-    @property
-    def word_count(self) -> int:
-        """Number of words of the timeline, scorable or not."""
-        return sum(len(line.words) for line in self.lines)
-
 
 @dataclass(frozen=True, slots=True)
 class Accuracy:
-    """Accuracy of a word as an unreduced fraction ``num / den`` (section 4)."""
+    """Accuracy of a line as an unreduced fraction ``num / den`` (section 4)."""
 
     num: int
     den: int
 
 
 @dataclass(frozen=True, slots=True)
-class WordResult:
-    """Result of one scorable word."""
-
-    word: int
-    tier: Tier
-    accuracy: Accuracy
-    points: int
-
-
-@dataclass(frozen=True, slots=True)
 class LineResult:
-    """Points and bonus of one line, with the results of its scorable words."""
+    """Result of one playable line."""
 
     line: int
+    timing: Timing
+    accuracy: Accuracy
     points: int
     bonus: int
-    words: tuple[WordResult, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,8 +150,8 @@ class PlayResult:
     max_combo: int
     rank: Rank
     seeked: bool
-    scorable_words: int
-    hit_words: int
+    scorable_lines: int
+    hit_lines: int
     max_base_score: int
     lines: tuple[LineResult, ...]
 
@@ -200,7 +184,8 @@ def decode_json(text: str) -> object:
 
 # ---------------------------------------------------------------- play settings
 
-_SETTINGS_KEYS = frozenset({"accent_insensitive", "case_insensitive"})
+_SETTINGS_KEYS = frozenset({"accent_insensitive", "case_insensitive", "speed_pct"})
+_SPEEDS_PCT = (100, 90, 80, 75)
 
 
 def parse_play_settings(value: object) -> PlaySettings | Rejection:
@@ -209,27 +194,31 @@ def parse_play_settings(value: object) -> PlaySettings | Rejection:
         return _malformed_settings()
     accent = value["accent_insensitive"]
     case = value["case_insensitive"]
+    speed = value["speed_pct"]
     if type(accent) is not bool or type(case) is not bool:
         return _malformed_settings()
-    return PlaySettings(accent_insensitive=accent, case_insensitive=case)
+    if type(speed) is not int or speed not in _SPEEDS_PCT:
+        return _malformed_settings()
+    return PlaySettings(accent_insensitive=accent, case_insensitive=case, speed_pct=speed)
 
 
 def _malformed_settings() -> Rejection:
     return Rejection(RejectionReason.MALFORMED_PLAY_SETTINGS, None)
 
 
-def play_settings_to_json(settings: PlaySettings) -> dict[str, bool]:
+def play_settings_to_json(settings: PlaySettings) -> dict[str, bool | int]:
     """JSON object of the play settings."""
     return {
         "accent_insensitive": settings.accent_insensitive,
         "case_insensitive": settings.case_insensitive,
+        "speed_pct": settings.speed_pct,
     }
 
 
 # -------------------------------------------------------------------- event log
 
 _EVENT_KEYS: dict[str, frozenset[str]] = {
-    "commit": frozenset({"type", "t", "word", "text"}),
+    "line": frozenset({"type", "t", "line", "text"}),
     "pause": frozenset({"type", "t"}),
     "resume": frozenset({"type", "t"}),
     "seek": frozenset({"type", "t", "from"}),
@@ -237,26 +226,26 @@ _EVENT_KEYS: dict[str, frozenset[str]] = {
 
 
 def parse_event_log(
-    value: object, word_count: int, config: ScoringConfig
+    value: object, line_count: int, config: ScoringConfig
 ) -> tuple[Event, ...] | Rejection:
     """Strict parse of an event log (sections 15.1 and 15.2).
 
     Every event is checked before any replay; the first malformed one gives
     ``MALFORMED_EVENT_LOG`` with its index, and a value that is not an array gives it with no
-    index. ``word_count`` is the number of words of the timeline.
+    index. ``line_count`` is the number of lines of the timeline.
     """
     if not isinstance(value, list):
         return Rejection(RejectionReason.MALFORMED_EVENT_LOG, None)
     events: list[Event] = []
     for index, raw in enumerate(value):
-        event = _parse_event(raw, word_count, config.max_typed_chars)
+        event = _parse_event(raw, line_count, config.max_typed_chars)
         if event is None:
             return Rejection(RejectionReason.MALFORMED_EVENT_LOG, index)
         events.append(event)
     return tuple(events)
 
 
-def _parse_event(raw: object, word_count: int, max_typed_chars: int) -> Event | None:
+def _parse_event(raw: object, line_count: int, max_typed_chars: int) -> Event | None:
     if not isinstance(raw, dict):
         return None
     kind = raw.get("type")
@@ -272,13 +261,13 @@ def _parse_event(raw: object, word_count: int, max_typed_chars: int) -> Event | 
     if kind == "seek":
         origin = raw["from"]
         return Seek(t, origin) if is_valid_int(origin) else None
-    word = raw["word"]
+    line = raw["line"]
     text = raw["text"]
-    if not is_valid_int(word) or word >= word_count:
+    if not is_valid_int(line) or line >= line_count:
         return None
     if not _is_valid_typed_text(text, max_typed_chars):
         return None
-    return Commit(t, word, text)
+    return LineEvent(t, line, text)
 
 
 def _is_valid_typed_text(text: object, max_typed_chars: int) -> bool:
@@ -290,8 +279,8 @@ def _is_valid_typed_text(text: object, max_typed_chars: int) -> bool:
 def event_to_json(event: Event) -> dict[str, object]:
     """JSON object of one event."""
     match event:
-        case Commit(t=t, word=word, text=text):
-            return {"type": "commit", "t": t, "word": word, "text": text}
+        case LineEvent(t=t, line=line, text=text):
+            return {"type": "line", "t": t, "line": line, "text": text}
         case Pause(t=t):
             return {"type": "pause", "t": t}
         case Resume(t=t):
@@ -400,8 +389,8 @@ _RESULT_KEYS = {
     "max_combo",
     "rank",
     "seeked",
-    "scorable_words",
-    "hit_words",
+    "scorable_lines",
+    "hit_lines",
     "max_base_score",
     "lines",
 }
@@ -417,8 +406,8 @@ def result_to_json(result: PlayResult) -> dict[str, object]:
         "max_combo": result.max_combo,
         "rank": result.rank.value,
         "seeked": result.seeked,
-        "scorable_words": result.scorable_words,
-        "hit_words": result.hit_words,
+        "scorable_lines": result.scorable_lines,
+        "hit_lines": result.hit_lines,
         "max_base_score": result.max_base_score,
         "lines": [_line_result_to_json(line) for line in result.lines],
     }
@@ -427,17 +416,10 @@ def result_to_json(result: PlayResult) -> dict[str, object]:
 def _line_result_to_json(line: LineResult) -> dict[str, object]:
     return {
         "line": line.line,
+        "timing": line.timing.value,
+        "accuracy": {"num": line.accuracy.num, "den": line.accuracy.den},
         "points": line.points,
         "bonus": line.bonus,
-        "words": [
-            {
-                "word": w.word,
-                "tier": w.tier.value,
-                "accuracy": {"num": w.accuracy.num, "den": w.accuracy.den},
-                "points": w.points,
-            }
-            for w in line.words
-        ],
     }
 
 
@@ -464,37 +446,26 @@ def result_from_json(value: object) -> PlayResult:
         max_combo=_int(data["max_combo"], "max_combo"),
         rank=Rank(rank),
         seeked=seeked,
-        scorable_words=_int(data["scorable_words"], "scorable_words"),
-        hit_words=_int(data["hit_words"], "hit_words"),
+        scorable_lines=_int(data["scorable_lines"], "scorable_lines"),
+        hit_lines=_int(data["hit_lines"], "hit_lines"),
         max_base_score=_int(data["max_base_score"], "max_base_score"),
         lines=tuple(_line_result_from_json(raw) for raw in raw_lines),
     )
 
 
 def _line_result_from_json(value: object) -> LineResult:
-    data = _exact_object(value, {"line", "points", "bonus", "words"}, "line result")
-    raw_words = data["words"]
-    if not isinstance(raw_words, list):
-        raise ValueError("line result words must be an array")
+    keys = {"line", "timing", "accuracy", "points", "bonus"}
+    data = _exact_object(value, keys, "line result")
+    timing = data["timing"]
+    if not isinstance(timing, str) or timing not in Timing:
+        raise ValueError("line timing is not a known timing")
+    accuracy = _exact_object(data["accuracy"], {"num", "den"}, "accuracy")
     return LineResult(
         line=_int(data["line"], "line"),
-        points=_int(data["points"], "points"),
-        bonus=_int(data["bonus"], "bonus"),
-        words=tuple(_word_result_from_json(raw) for raw in raw_words),
-    )
-
-
-def _word_result_from_json(value: object) -> WordResult:
-    data = _exact_object(value, {"word", "tier", "accuracy", "points"}, "word result")
-    tier = data["tier"]
-    if not isinstance(tier, str) or tier not in Tier:
-        raise ValueError("word tier is not a known tier")
-    accuracy = _exact_object(data["accuracy"], {"num", "den"}, "accuracy")
-    return WordResult(
-        word=_int(data["word"], "word"),
-        tier=Tier(tier),
+        timing=Timing(timing),
         accuracy=Accuracy(_int(accuracy["num"], "num"), _int(accuracy["den"], "den")),
         points=_int(data["points"], "points"),
+        bonus=_int(data["bonus"], "bonus"),
     )
 
 

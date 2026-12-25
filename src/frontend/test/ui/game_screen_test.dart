@@ -26,8 +26,8 @@ void main() {
       expect(find.byKey(lyricLineKey(1)), findsOneWidget);
       expect(find.byKey(lyricLineKey(2)), findsOneWidget);
       expect(find.byKey(lyricLineKey(3)), findsNothing);
-      expect(find.text('Hello'), findsOneWidget);
-      expect(find.text('moon'), findsOneWidget);
+      expect(find.text('Hello bright moon'), findsOneWidget);
+      expect(find.text('sky up'), findsOneWidget);
       expect(find.text('–'), findsNWidgets(3));
       expect(find.text('Loading the player…'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -155,25 +155,18 @@ void main() {
 
   group('live values', () {
     testWidgets('the lanes follow the current line and accuracy shows after '
-        'a word resolves', (tester) async {
+        'a line resolves', (tester) async {
       final rig = GameRig();
       await rig.pump(tester);
       await rig.start(tester);
-      await rig.run(tester, 16000);
-      final inCurrentLine = tester
-          .widget<Text>(find.text('Hello'))
-          .style
-          ?.color;
-      expect(inCurrentLine, AppTheme.light().colorScheme.onSurface);
-      await rig.run(tester, 17000);
+      await rig.run(tester, 23100);
       for (var line = 0; line < 4; line++) {
         expect(find.byKey(lyricLineKey(line)), findsOneWidget);
       }
       expect(find.text('0.0%'), findsOneWidget);
       expect(find.text('0 x1'), findsOneWidget);
       expect(find.text('Score'), findsOneWidget);
-      final previous = tester.widget<Text>(find.text('Hello'));
-      expect(previous.style?.color, isNot(inCurrentLine));
+      final previous = tester.widget<Text>(find.text('Hello bright moon'));
       expect(
         previous.style?.color,
         AppTheme.light().colorScheme.onSurfaceVariant,
@@ -186,7 +179,7 @@ void main() {
       await rig.pump(tester, locale: const Locale('es'));
       expect(find.text('Test Song - Inglés'), findsOneWidget);
       await rig.start(tester);
-      await rig.run(tester, 17000);
+      await rig.run(tester, 23100);
       expect(find.textContaining('0,0'), findsOneWidget);
       expect(find.text('Puntos'), findsOneWidget);
     });

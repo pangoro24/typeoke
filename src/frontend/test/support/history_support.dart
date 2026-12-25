@@ -1,3 +1,4 @@
+import '../api/api_support.dart';
 import 'play_support.dart';
 
 /// The body of `GET /v1/me/plays` with [entries], the lifetime total and the
@@ -11,7 +12,11 @@ Map<String, Object?> historyBody(
 /// An accepted play, a jumped one, a not counted one and an abandoned one.
 List<Map<String, Object?>> variedPlays() => [
   playEntry('aaaaaaaaaaa', 'Morning Road'),
-  {...playEntry('bbbbbbbbbbb', 'Paper Boats', score: 2115), 'seeked': true},
+  {
+    ...playEntry('bbbbbbbbbbb', 'Paper Boats', score: 2115),
+    'seeked': true,
+    'settings': {...settingsJson, 'speed_pct': 75},
+  },
   {
     ...playEntry('ccccccccccc', 'Night Train', status: 'rejected'),
     'reason': 'IMPLAUSIBLE_TYPING_SPEED',

@@ -1,41 +1,38 @@
 @Tags(['golden'])
 library;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/game/recording_export.dart';
-import 'package:typeoke_frontend/ui/typing_area.dart';
 
 import '../support/game_rig.dart';
 import '../support/golden.dart';
 import '../ui/results_view_test.dart' show finishPlay;
+import '../ui/typing_area_test.dart' show typeText;
 
 class _NoSaver implements RecordingSaver {
   @override
   void save({required String fileName, required String json}) {}
 }
 
-/// Plays the first line well, so the screen shows a PERFECT popup, a locked
-/// current word with two typed letters and two "Not yet" lines.
-Future<void> playWithPopup(WidgetTester tester, GameRig rig) async {
+/// Plays the video to [toMs] and types [text] into the current line.
+Future<void> typeAt(
+  WidgetTester tester,
+  GameRig rig,
+  int toMs,
+  String text,
+) async {
+  await rig.run(tester, toMs);
+  await typeText(tester, text);
+}
+
+/// Sends the first line, then types the second with a wrong letter, so the
+/// screen shows right and wrong letters and the result of the previous line.
+Future<void> playWithMarks(WidgetTester tester, GameRig rig) async {
   await rig.start(tester);
-  for (final (at, word) in [
-    (11000, 'Hello'),
-    (12000, 'bright'),
-    (13000, 'moon'),
-  ]) {
-    await rig.run(tester, at);
-    for (var n = 1; n <= word.length; n++) {
-      await tester.enterText(find.byKey(typingFieldKey), word.substring(0, n));
-    }
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.pump();
-  }
-  await tester.enterText(find.byKey(typingFieldKey), 's');
-  await tester.enterText(find.byKey(typingFieldKey), 'sk');
-  await tester.pump();
+  await typeAt(tester, rig, 11000, 'Hello bright moon');
+  await typeAt(tester, rig, 20500, 'sx u');
 }
 
 void main() {
@@ -55,21 +52,49 @@ void main() {
       );
     });
 
-    testWidgets(
-      'game playing with a PERFECT popup, a locked word and a not-yet line, '
-      '${brightness.name}',
-      (tester) async {
+    final states = <String, Future<void> Function(WidgetTester, GameRig)>{
+      'game_playing': playWithMarks,
+      'game_waiting_line': (tester, rig) async {
+        await rig.start(tester);
+        await typeAt(tester, rig, 2000, 'Hel');
+      },
+      'game_extra_time': (tester, rig) async {
+        await rig.start(tester);
+        await typeAt(tester, rig, 21000, 'Hello brigt');
+      },
+      'game_popup_on_time': (tester, rig) async {
+        await rig.start(tester);
+        await typeAt(tester, rig, 11000, 'Hello bright moon');
+      },
+      'game_popup_late': (tester, rig) async {
+        await rig.start(tester);
+        await typeAt(tester, rig, 21000, 'Hello bright moon');
+      },
+      'game_popup_miss': (tester, rig) async {
+        await rig.start(tester);
+        await rig.run(tester, 23100);
+      },
+      'game_speed_refused': (tester, rig) async {
+        rig.player.refusesRate = true;
+        await tester.tap(find.text('0.80x'));
+        await tester.pump();
+        await rig.start(tester);
+        await rig.run(tester, 3000);
+      },
+    };
+    for (final MapEntry(key: name, value: prepare) in states.entries) {
+      testWidgets('$name, ${brightness.name}', (tester) async {
         final rig = GameRig();
         await expectScreenGolden(
           tester,
-          name: 'game_playing',
+          name: name,
           size: const Size(1280, 800),
           brightness: brightness,
           app: rig.app(),
-          prepare: (_) => playWithPopup(tester, rig),
+          prepare: (_) => prepare(tester, rig),
         );
-      },
-    );
+      });
+    }
 
     testWidgets('game keyboard lost notice, ${brightness.name}', (
       tester,
@@ -110,7 +135,8 @@ void main() {
           await tester.pump();
           await tester.pump();
           final hint = find.text(
-            'Type the highlighted word, then press Space or Enter.',
+            'The line is sent when it is right. Press Enter to send it '
+            'with mistakes.',
           );
           expect(
             tester.getRect(hint).bottom,
@@ -132,6 +158,7 @@ void main() {
         app: rig.app(),
         prepare: (_) async {
           await tester.tap(find.byType(Switch).first);
+          await tester.tap(find.text('0.90x'));
           await tester.pump();
           await finishPlay(tester, rig, jump: true);
         },
@@ -164,7 +191,7 @@ void main() {
       brightness: Brightness.light,
       textScale: 2,
       app: rig.app(),
-      prepare: (_) => playWithPopup(tester, rig),
+      prepare: (_) => playWithMarks(tester, rig),
     );
   });
 }

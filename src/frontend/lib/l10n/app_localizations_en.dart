@@ -136,7 +136,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get optionsTitle => 'Word comparison';
+  String get optionsTitle => 'Options';
 
   @override
   String get optionIgnoreAccents => 'Ignore accents';
@@ -240,7 +240,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get typingHint =>
-      'Type the highlighted word, then press Space or Enter.';
+      'The line is sent when it is right. Press Enter to send it with mistakes.';
 
   @override
   String get typingHintReady => 'Press Start, then type here.';
@@ -248,33 +248,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get noticeKeyboardLost =>
       'The typing area lost the keyboard. Click here, or press Tab until it is selected, to keep typing.';
-
-  @override
-  String get lineNotYet => 'Not yet';
-
-  @override
-  String get wordLockedLabel => 'Current word, wait for the line to start';
-
-  @override
-  String get wordCurrentLabel => 'Current word';
-
-  @override
-  String get tierPerfect => 'PERFECT';
-
-  @override
-  String get tierGreat => 'GREAT';
-
-  @override
-  String get tierGood => 'GOOD';
-
-  @override
-  String get tierOk => 'OK';
-
-  @override
-  String get tierEarly => 'EARLY';
-
-  @override
-  String get tierMiss => 'MISS';
 
   @override
   String get resume => 'Resume';
@@ -327,11 +300,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String resultsLinePoints(String points) {
     return '$points points';
-  }
-
-  @override
-  String resultsLineBonus(String bonus) {
-    return '+$bonus line bonus';
   }
 
   @override
@@ -1034,4 +1002,52 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reasonTooShort => 'the song advanced faster than real time.';
+
+  @override
+  String get optionSpeed => 'Speed';
+
+  @override
+  String get currentLineLabel => 'Current line';
+
+  @override
+  String get resultOnTime => 'ON TIME';
+
+  @override
+  String get resultLate => 'LATE';
+
+  @override
+  String get resultMiss => 'MISS';
+
+  @override
+  String get timeBarExtra => 'Extra time';
+
+  @override
+  String get timeBarWait => 'Wait';
+
+  @override
+  String timeBarSeconds(int n) {
+    return '${n}s';
+  }
+
+  @override
+  String resultsPerfectLine(String bonus) {
+    return '+$bonus perfect line';
+  }
+
+  @override
+  String get speedRefused =>
+      'This video does not accept that speed. No result was saved. The play still counts toward today.';
+
+  @override
+  String get playAtNormalSpeed => 'Play at 1x';
+
+  @override
+  String historySpeed(String speed) {
+    return 'Speed $speed';
+  }
+
+  @override
+  String popupPoints(String points) {
+    return '+$points';
+  }
 }

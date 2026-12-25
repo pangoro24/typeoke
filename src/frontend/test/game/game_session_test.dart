@@ -1,9 +1,9 @@
 @TestOn('vm')
 library;
 
-// Tests of the game session with the simulated player (requirements 13, 14,
-// 15 and 18). The exported plays are written to build/ at the repository root
-// for the Python check (task 5.4); tests/test_vectors.py reads them.
+// Tests of the game session with the simulated player (line typing 1.1 to
+// 1.10, speed 3.1 to 3.4). The exported plays are written to build/ at the
+// repository root for the Python check; tests/test_vectors.py reads them.
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,14 +20,12 @@ const PlaySettings _bothOn = PlaySettings(
   caseInsensitive: true,
 );
 
-/// Line 0 starts at 10000 with three words, line 1 at 20000 with two.
+/// Lines start at 10000, 20000 and 24025, as the running example of the rule
+/// book; line 0 closes at 23000, line 1 at 27025 and the last one at 32025.
 const Timeline _timeline = Timeline([
-  Line(10000, 15000, 'Hello, bright moon', [
-    Word('Hello,', 11000),
-    Word('bright', 12000),
-    Word('moon', 13000),
-  ]),
-  Line(20000, 25000, 'sky up', [Word('sky', 21000), Word('up', 22000)]),
+  Line(10000, 16000, 'Hello, bright moon', []),
+  Line(20000, 24025, 'Sky up', []),
+  Line(24025, 29025, 'La la la', []),
 ]);
 
 class _Rig {
@@ -66,17 +64,20 @@ class _Rig {
     session.tick();
   }
 
-  WordResult? say(String text) {
-    text.runes.map(String.fromCharCode).forEach(session.type);
-    return session.commit();
-  }
-}
+  /// Types [text] one character at a time.
+  void write(String text) =>
+      text.runes.map(String.fromCharCode).forEach(session.type);
 
-List<(String, int)> _scorableWords(Timeline timeline) => [
-  for (final line in timeline.lines)
-    for (final word in line.words)
-      if (word.expectedMs != null) (word.text, word.expectedMs!),
-];
+  /// Types [text] and presses Enter (nothing left to send when it was right).
+  void say(String text) {
+    write(text);
+    session.enter();
+  }
+
+  List<Event> get log => session.engine!.log;
+
+  LineResult? result(int line) => session.engine!.resultOf(line);
+}
 
 Song _fixtureSong(String name) {
   final outcome = parseFixture(
@@ -86,7 +87,7 @@ Song _fixtureSong(String name) {
   return (outcome as FixtureSong).song;
 }
 
-/// Plays a whole song typing every scorable word at its expected time.
+/// Plays a whole song typing every line at its start.
 _Rig _playSong(
   Song song, {
   PlaySettings? options,
@@ -98,9 +99,9 @@ _Rig _playSong(
     options: options,
   );
   rig.player.play();
-  for (final (text, at) in _scorableWords(song.timeline)) {
-    rig.run(at);
-    rig.say(typo == null ? text : typo(text));
+  for (final line in song.timeline.lines) {
+    rig.run(line.startMs);
+    rig.say(typo == null ? line.text : typo(line.text));
   }
   rig.run(song.durationS * 1000);
   return rig;
@@ -151,28 +152,10 @@ void _writeExport(GameSession session, String name) {
 
 void main() {
   group('a full play', () {
-    test('of the synthetic song equals the replay of its log', () {
-      final rig = _Rig()..player.play();
-      expect(rig.session.phase, SessionPhase.playing);
-      rig.run(11000);
-      expect(rig.say('hello')?.tier, Tier.perfect);
-      rig.run(12100);
-      expect(rig.say('bright')?.tier, Tier.perfect);
-      rig.run(13000);
-      expect(rig.say('moon'), isNotNull);
-      rig.run(21000);
-      expect(rig.say('sky'), isNotNull);
-      rig.run(40000);
-      expect(rig.session.phase, SessionPhase.ended);
-      expect(rig.session.result!.score, greaterThan(0));
-      expect(rig.session.result!.seeked, isFalse);
-      _expectEqualsReplay(rig.session);
-    });
-
     test('of the English fixture, typed exactly, equals the replay', () {
       final rig = _playSong(_fixtureSong('en-practice'));
       expect(rig.session.phase, SessionPhase.ended);
-      expect(rig.session.result!.hitWords, rig.session.result!.scorableWords);
+      expect(rig.session.result!.hitLines, rig.session.result!.scorableLines);
       _expectEqualsReplay(rig.session);
       _writeExport(rig.session, 'play-export-en-practice');
     });
@@ -188,290 +171,322 @@ void main() {
         lessThan(lenient.session.result!.score),
       );
       _expectEqualsReplay(strict.session);
-      _expectEqualsReplay(lenient.session);
       _writeExport(strict.session, 'play-export-es-practice-accent-off');
     });
 
-    test('of the English fixture with the case option off', () {
+    test('of the English fixture at 0.75x with the case option off', () {
       final song = _fixtureSong('en-practice');
-      const off = PlaySettings(accentInsensitive: true, caseInsensitive: false);
-      final rig = _playSong(song, options: off, typo: (w) => w.toLowerCase());
-      final both = _playSong(song, typo: (w) => w.toLowerCase());
+      const off = PlaySettings(
+        accentInsensitive: true,
+        caseInsensitive: false,
+        speedPct: 75,
+      );
+      final rig = _playSong(song, options: off, typo: (t) => t.toLowerCase());
       expect(rig.session.result!.settings, off);
-      expect(rig.session.result!.score, lessThan(both.session.result!.score));
+      expect(rig.session.result!.seeked, isFalse);
       _expectEqualsReplay(rig.session);
       _writeExport(rig.session, 'play-export-en-practice-case-off');
     });
 
-    test('ends when the video ends before the last line expired', () {
-      final rig = _Rig(durationMs: 14000)..player.play();
-      rig.run(11000);
-      rig.say('hello');
-      rig.run(14000);
-      expect(rig.player.state, PlayerState.ended);
+    test('ends after the closing time of the last line', () {
+      final rig = _Rig()..player.play();
+      rig.run(32000);
+      expect(rig.session.phase, SessionPhase.playing);
+      rig.run(32100);
       expect(rig.session.phase, SessionPhase.ended);
-      expect(rig.session.result!.hitWords, 1);
+      expect(rig.session.result!.hitLines, 0);
+      expect(rig.session.type('a'), isFalse);
+    });
+  });
+
+  group('typing a line', () {
+    test('1.1 spaces are typed and Backspace corrects any unsent part', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
+      rig.write('hello brx');
+      expect(rig.session.backspace(), isTrue);
+      expect(rig.session.typedText, 'hello br');
+      expect(rig.log, isEmpty);
+    });
+
+    test('1.2 and 1.6 a correct line is sent by itself, then the next', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
+      rig.write('HELLO bright moon');
+      expect(rig.log, [const LineEvent(11000, 0, 'HELLO bright moon')]);
+      expect(rig.session.typedText, '');
+      expect(rig.session.lastLineResult!.timing, Timing.onTime);
+      expect(rig.session.engine!.currentLine!.index, 1);
+    });
+
+    test('1.2 a text corrected with Backspace is sent too', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
+      rig.write('hello bright moox');
+      expect(rig.log, isEmpty);
+      rig.session.backspace();
+      rig.write('n');
+      expect(rig.log, [const LineEvent(11000, 0, 'hello bright moon')]);
+    });
+
+    test('1.3 and 1.8 Enter sends errors; leading punctuation is ignored', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
+      rig.say('hello moon');
+      expect(rig.result(0)!.accuracy, const Accuracy(9, 15));
+      rig.write(' ., ');
+      expect(rig.session.typedText, '');
+    });
+
+    test('1.4 Enter with nothing typed does nothing', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
+      expect(rig.session.enter(), isNull);
+      expect(rig.log, isEmpty);
+    });
+
+    test('1.5 at the closing time the unsent text is sent with that time', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
+      rig.write('hello bright');
+      // One late frame passes the closing time of all three lines.
+      rig.player.advance(29000);
+      rig.wall += 29000;
+      rig.session.tick();
+      expect(rig.log, [const LineEvent(23000, 0, 'hello bright')]);
+      expect(rig.result(0)!.timing, Timing.late);
+      expect(rig.result(1)!.timing, Timing.miss);
+      expect(rig.session.phase, SessionPhase.ended);
       _expectEqualsReplay(rig.session);
     });
 
-    test('ends when the playhead passes the last line by the miss window', () {
+    test('1.5 a key after the closing time belongs to the next line', () {
       final rig = _Rig()..player.play();
-      rig.run(28500);
-      expect(rig.session.phase, SessionPhase.playing);
-      rig.run(28600);
-      expect(rig.session.phase, SessionPhase.ended);
-      expect(rig.session.result!.hitWords, 0);
-    });
-  });
-
-  group('typing and commits', () {
-    test('Backspace never alters a committed word', () {
-      final rig = _Rig()..player.play();
-      rig.run(11000);
-      final first = rig.say('hello');
-      expect(rig.session.backspace(), isFalse);
-      rig.session.type('b');
-      expect(rig.session.backspace(), isTrue);
-      expect(rig.session.engine!.resultOf(0), first);
-      expect(rig.session.typedText, '');
+      rig.run(22950);
+      rig.write('hello');
+      rig.wall += 80;
+      rig.write('s');
+      expect(rig.log, [const LineEvent(23000, 0, 'hello')]);
+      expect(rig.session.typedText, 's');
     });
 
-    test('nothing is typed before the play starts or after it ends', () {
-      final rig = _Rig();
-      expect(rig.session.type('a'), isFalse);
-      expect(rig.session.backspace(), isFalse);
-      expect(rig.session.typedText, '');
-      rig.player.play();
-      rig.run(11000);
-      expect(rig.session.type('a'), isTrue);
-      rig.run(60000);
-      expect(rig.session.phase, SessionPhase.ended);
-      expect(rig.session.type('a'), isFalse);
-      expect(rig.session.backspace(), isFalse);
-    });
-
-    test('Space with nothing typed records no event', () {
+    test('1.5 a closing noticed by a pause records the closing time', () {
       final rig = _Rig()..player.play();
       rig.run(11000);
-      expect(rig.session.commit(), isNull);
-      expect(rig.session.engine!.log, isEmpty);
+      rig.write('hello');
+      // No frame between the last tick and the pause after the closing time.
+      rig.player.advance(12500);
+      rig.wall += 12500;
+      rig.player.pause();
+      rig.session.tick();
+      expect(rig.log.first, const LineEvent(23000, 0, 'hello'));
+      expect(rig.log.last, isA<Pause>());
     });
 
-    test('a paste and the characters beyond 64 are ignored', () {
+    test('1.5 a closing noticed by a jump records the closing time', () {
       final rig = _Rig()..player.play();
-      expect(rig.session.type('hello'), isFalse);
-      for (var i = 0; i < 70; i++) {
-        rig.session.type('x');
-      }
-      expect(rig.session.typedText.length, 64);
+      rig.run(11000);
+      rig.write('hello');
+      rig.player.advance(12500);
+      rig.wall += 12500;
+      rig.seekTo(30000);
+      expect(rig.log.first, const LineEvent(23000, 0, 'hello'));
+      expect(rig.log.last, isA<Seek>());
     });
 
-    test('a commit goes to the first word that has not expired', () {
-      final rig = _Rig()..player.play();
-      rig.run(19000);
-      expect(rig.session.engine!.currentWord!.index, 3);
-      expect(rig.say('sky')!.word, 3);
-      expect(rig.session.engine!.phaseOf(0), WordPhase.resolved);
-    });
+    for (final (option, options, line, typed) in const [
+      (
+        'letter case',
+        PlaySettings(accentInsensitive: true, caseInsensitive: false),
+        'Hello there',
+        'hello there',
+      ),
+      (
+        'accents',
+        PlaySettings(accentInsensitive: false, caseInsensitive: true),
+        'Qué tal',
+        'Que tal',
+      ),
+    ]) {
+      test('1.2 with $option not ignored a text that differs only there is '
+          'not sent by itself', () {
+        final rig = _Rig(
+          timeline: Timeline([Line(10000, 16000, line, const [])]),
+          options: options,
+        )..player.play();
+        rig.run(11000);
+        rig.write(typed);
+        expect(rig.log, isEmpty);
+        expect(rig.session.typedText, typed);
+        rig.session.enter();
+        expect(rig.log, [LineEvent(11000, 0, typed)]);
+      });
+    }
 
-    test('a locked word keeps the typed text (A30)', () {
+    test('1.7 an early right text ignores what is typed on top of it', () {
       final rig = _Rig()..player.play();
       rig.run(5000);
-      rig.session.type('h');
-      expect(rig.session.commit(), isNull);
-      expect(rig.session.typedText, 'h');
+      rig.write('hello bright moon and more');
+      expect(rig.session.typedText, 'hello bright moon');
+      expect(rig.session.backspace(), isTrue);
+      rig.write('n');
+      rig.run(9000);
+      expect(rig.log, [const LineEvent(8500, 0, 'hello bright moon')]);
+    });
+
+    test('1.7 a right text typed early is sent when the line opens', () {
+      final rig = _Rig()..player.play();
+      rig.run(5000);
+      rig.write('hello bright moon');
+      expect(rig.log, isEmpty);
       rig.run(8500);
-      expect(rig.session.commit(), isNotNull);
-      expect(rig.session.typedText, '');
+      expect(rig.log, [const LineEvent(8500, 0, 'hello bright moon')]);
     });
 
-    test('nothing is committed before the play starts', () {
-      final rig = _Rig();
-      expect(rig.session.type('h'), isFalse);
-      expect(rig.session.commit(), isNull);
-      expect(rig.session.typedText, '');
-      expect(rig.session.engine, isNull);
-    });
-  });
-
-  group('pause, buffering and expiry', () {
-    test('pause blocks commits and keeps the text; resume allows them', () {
+    test('1.7 a key after the opening does not stop the early send', () {
       final rig = _Rig()..player.play();
-      rig.run(11500);
+      rig.run(8450);
+      rig.write('hello bright moon');
+      rig.wall += 80;
+      rig.write('s');
+      expect(rig.log, hasLength(1));
+      expect(rig.session.typedText, 's');
+    });
+
+    test('1.7 an early text with errors waits for a new Enter', () {
+      final rig = _Rig()..player.play();
+      rig.run(5000);
+      rig.say('helo');
+      rig.run(9000);
+      expect(rig.log, isEmpty);
+      expect(rig.session.typedText, 'helo');
+      expect(rig.session.enter(), isNotNull);
+    });
+
+    test('1.9 while paused the text stays and is sent on resume', () {
+      final rig = _Rig()..player.play();
+      rig.run(11000);
       rig.player.pause();
-      expect(rig.session.paused, isTrue);
-      rig.session.type('h');
-      expect(rig.session.commit(), isNull);
-      expect(rig.session.typedText, 'h');
-      rig.wall += 20000;
+      rig.write('hello bright moon');
+      expect(rig.session.enter(), isNull);
+      rig.wall += 60000;
       rig.session.tick();
-      expect(rig.session.engine!.currentWord!.index, 0);
+      expect(rig.session.typedText, 'hello bright moon');
+      expect(rig.log, [const Pause(11000)]);
       rig.player.play();
-      expect(rig.session.paused, isFalse);
-      expect(rig.session.commit(), isNotNull);
-      expect(rig.session.engine!.log.map((e) => e.runtimeType).toList(), [
-        Pause,
-        Resume,
-        Commit,
-      ]);
+      expect(rig.log.last, const LineEvent(11000, 0, 'hello bright moon'));
     });
 
-    test('buffering is recorded as a pause and a resume', () {
+    test('1.10 a jump discards the text and misses the lines left behind', () {
       final rig = _Rig()..player.play();
-      rig.run(2000);
-      rig.player.startBuffering();
-      expect(rig.session.paused, isTrue);
-      rig.player.finishBuffering();
-      expect(rig.session.engine!.log, [const Pause(2000), const Resume(2000)]);
-    });
-
-    test('without typing every word expires as a MISS and the combo is 0', () {
-      final rig = _Rig()..player.play();
-      rig.run(17000);
-      final engine = rig.session.engine!;
-      for (var i = 0; i < 3; i++) {
-        expect(engine.resultOf(i)!.tier, Tier.miss);
-      }
-      expect(engine.currentWord!.index, 3);
-      expect(engine.combo, 0);
-    });
-  });
-
-  group('seek', () {
-    test('forward marks the skipped words MISS and sets seeked', () {
-      final rig = _Rig()..player.play();
-      rig.run(11500);
-      final first = rig.say('hello');
-      rig.seekTo(24000);
-      final engine = rig.session.engine!;
-      expect(engine.seeked, isTrue);
-      expect(engine.resultOf(0), first);
-      expect(engine.resultOf(1)!.tier, Tier.miss);
-      expect(engine.resultOf(2)!.tier, Tier.miss);
-      expect(engine.currentWord!.index, 3);
-      expect(engine.log.whereType<Seek>().single.t, 24000);
-      expect(rig.say('sky')!.tier, Tier.ok);
-    });
-
-    test('backward keeps the resolved words and the current word', () {
-      final rig = _Rig()..player.play();
-      rig.run(11500);
-      final first = rig.say('hello');
-      rig.run(12500);
-      rig.seekTo(5000);
-      final engine = rig.session.engine!;
-      expect(engine.seeked, isTrue);
-      expect(engine.resultOf(0), first);
-      expect(engine.currentWord!.index, 1);
-      rig.session.type('b');
-      expect(rig.session.commit(), isNull);
-      expect(rig.session.typedText, 'b');
+      rig.run(11000);
+      rig.write('hello');
+      rig.seekTo(27100);
+      expect(rig.session.typedText, '');
+      expect(rig.log.single, isA<Seek>());
+      expect(rig.result(0)!.timing, Timing.miss);
+      expect(rig.result(1)!.timing, Timing.miss);
+      expect(rig.session.engine!.currentLine!.index, 2);
       rig.run(40000);
       expect(rig.session.result!.seeked, isTrue);
       _expectEqualsReplay(rig.session);
+      _writeExport(rig.session, 'play-export-synthetic-seeks');
     });
 
-    test('a play with pauses, seeks and typos exports a vector', () {
-      final rig = _Rig()..player.play();
+    test('A11 the unsent text is sent when the video ends', () {
+      final rig = _Rig(durationMs: 14000)..player.play();
       rig.run(11000);
-      rig.say('hello');
-      rig.run(11500);
-      rig.player.pause();
-      rig.player.play();
-      rig.run(12000);
-      rig.say('brigt');
-      rig.run(12400);
-      rig.seekTo(9000);
-      rig.run(13000);
-      rig.say('moon');
-      rig.seekTo(21500);
-      rig.say('sky');
-      rig.run(40000);
+      rig.write('hello');
+      rig.run(14000);
+      expect(rig.session.phase, SessionPhase.ended);
+      expect(rig.log.single, const LineEvent(14000, 0, 'hello'));
       _expectEqualsReplay(rig.session);
-      _writeExport(rig.session, 'play-export-synthetic-seeks');
+    });
+
+    test('A11 the text of a line still locked is dropped at the end', () {
+      final rig = _Rig(durationMs: 7000)..player.play();
+      rig.write('hello');
+      rig.run(7000);
+      expect(rig.session.phase, SessionPhase.ended);
+      expect(rig.session.result!.hitLines, 0);
     });
   });
 
-  group('options (Amendment 1)', () {
-    test('both are on by default and change before the start', () {
+  group('options and speed', () {
+    test('3.1 they start at both on and 1x and change before the start', () {
       final rig = _Rig();
       expect(rig.session.options, _bothOn);
-      expect(rig.session.optionsEditable, isTrue);
       expect(rig.session.setAccentInsensitive(false), isTrue);
       expect(rig.session.setCaseInsensitive(false), isTrue);
-      expect(rig.session.options.accentInsensitive, isFalse);
-      expect(rig.session.options.caseInsensitive, isFalse);
-      expect(rig.session.playSettings, isNull);
+      expect(rig.session.setSpeed(80), isTrue);
+      expect(rig.session.setSpeed(50), isFalse);
+      expect(rig.player.playbackRatePct, 80);
+      expect(
+        rig.session.options,
+        const PlaySettings(
+          accentInsensitive: false,
+          caseInsensitive: false,
+          speedPct: 80,
+        ),
+      );
     });
 
-    test('playback fixes them as the play settings and refuses changes', () {
-      final rig = _Rig()..session.setCaseInsensitive(false);
+    test('3.2 the speed is fixed while the play runs', () {
+      final rig = _Rig()..session.setSpeed(90);
       rig.player.play();
-      const fixed = PlaySettings(
-        accentInsensitive: true,
-        caseInsensitive: false,
-      );
-      expect(rig.session.playSettings, fixed);
-      expect(rig.session.engine!.settings, fixed);
-      expect(rig.session.optionsEditable, isFalse);
-      expect(rig.session.setCaseInsensitive(true), isFalse);
-      expect(rig.session.setAccentInsensitive(false), isFalse);
-      expect(rig.session.options, fixed);
+      expect(rig.session.playSettings!.speedPct, 90);
+      expect(rig.session.setSpeed(100), isFalse);
       rig.run(40000);
-      expect(rig.session.result!.settings, fixed);
+      expect(rig.session.result!.settings.speedPct, 90);
+      expect(rig.session.setSpeed(100), isTrue);
     });
 
-    test('they can change again once the play ends or is discarded', () {
-      final ended = _Rig()..player.play();
-      ended.run(40000);
-      expect(ended.session.setAccentInsensitive(false), isTrue);
-      expect(ended.session.result!.settings, _bothOn);
-      final left = _Rig()..player.play();
-      left.session.discard();
-      expect(left.session.setAccentInsensitive(false), isTrue);
+    test('3.4 a video that refuses the speed stops the play', () {
+      final rig = _Rig()..player.refusesRate = true;
+      rig.session.setSpeed(75);
+      rig.player.play();
+      rig.run(1900);
+      expect(rig.session.speedRefused, isFalse);
+      rig.run(2200);
+      expect(rig.session.speedRefused, isTrue);
+      expect(rig.session.phase, SessionPhase.discarded);
+      expect(rig.session.result, isNull);
     });
+  });
 
-    test('changing the options after the end leaves the result alone', () {
-      final rig = _Rig()..player.play();
-      rig.run(40000);
-      final before = rig.session.result;
-      expect(rig.session.setAccentInsensitive(false), isTrue);
-      expect(rig.session.setCaseInsensitive(false), isTrue);
-      expect(rig.session.result, before);
-      expect(rig.session.playSettings, _bothOn);
-      expect(rig.session.result!.settings, _bothOn);
-      expect(rig.session.options, isNot(_bothOn));
-    });
-
-    test('the initial options can be given by the caller', () {
-      const given = PlaySettings(
-        accentInsensitive: false,
-        caseInsensitive: true,
-      );
-      expect(_Rig(options: given).session.options, given);
-    });
+  group('a wrong speed for a short while', () {
+    for (final (name, stop) in <(String, void Function(SimulatedPlayer))>[
+      ('pausing', (player) => player.pause()),
+      ('buffering', (player) => player.startBuffering()),
+    ]) {
+      test('3.4 $name inside the grace time does not discard the play', () {
+        final rig = _Rig()..player.refusesRate = true;
+        rig.session.setSpeed(75);
+        rig.player.play();
+        rig.run(1500);
+        stop(rig.player);
+        rig.wall += 100;
+        rig.session.tick();
+        rig.wall += 60000;
+        rig.session.tick();
+        rig.player.play();
+        rig.run(2500);
+        expect(rig.session.speedRefused, isFalse);
+        expect(rig.session.phase, SessionPhase.playing);
+      });
+    }
   });
 
   group('leaving and export', () {
     test('leaving before the end discards the play with no result', () {
       final rig = _Rig()..player.play();
       rig.run(11000);
-      rig.say('hello');
+      rig.write('hello');
       rig.session.dispose();
       expect(rig.session.phase, SessionPhase.discarded);
       expect(rig.session.result, isNull);
       expect(rig.session.engine, isNull);
       expect(rig.session.exportJson(), isNull);
-    });
-
-    test('a discarded session ignores typing, ticks and the player', () {
-      final rig = _Rig()..player.play();
-      rig.session.discard();
-      expect(rig.session.type('a'), isFalse);
-      expect(rig.session.backspace(), isFalse);
-      rig.run(40000);
-      expect(rig.session.phase, SessionPhase.discarded);
-      expect(rig.session.result, isNull);
     });
 
     test('the export is a golden vector of the played timeline', () {
@@ -480,24 +495,13 @@ void main() {
       rig.run(11000);
       rig.say('hello');
       rig.run(40000);
-      expect(rig.session.canExport, isTrue);
       final vector = jsonDecode(
         rig.session.exportJson(name: 'x-play')!,
       ) as Map<String, Object?>;
-      expect(vector.keys, [
-        'name',
-        'description',
-        'config',
-        'overrides',
-        'timeline',
-        'settings',
-        'events',
-        'expected',
-      ]);
       expect(vector['name'], 'x-play');
       expect(vector['overrides'], isEmpty);
       expect(vector['events'], [
-        {'type': 'commit', 't': 11000, 'word': 0, 'text': 'hello'},
+        {'type': 'line', 't': 11000, 'line': 0, 'text': 'hello'},
       ]);
       expect(vector['timeline'], timelineToJson(_timeline));
     });

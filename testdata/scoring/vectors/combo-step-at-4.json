@@ -1,0 +1,195 @@
+{
+  "name": "combo-step-at-4",
+  "description": "Five exact lines of 2 letters: lines at combo 0 to 3 give 20; the fifth (combo 4) is at 125 %: 10x2x2x100x125 / 20000 = 25 (criterion 2.5). The bonus is never multiplied: 105 + 5x50 = 355.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 20000
+          }
+        ]
+      },
+      {
+        "start_ms": 30000,
+        "end_ms": 35000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 30000
+          }
+        ]
+      },
+      {
+        "start_ms": 40000,
+        "end_ms": 45000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 40000
+          }
+        ]
+      },
+      {
+        "start_ms": 50000,
+        "end_ms": 55000,
+        "text": "ab",
+        "words": [
+          {
+            "text": "ab",
+            "expected_ms": 50000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 20000,
+      "line": 1,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 30000,
+      "line": 2,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 40000,
+      "line": 3,
+      "text": "ab"
+    },
+    {
+      "type": "line",
+      "t": 50000,
+      "line": 4,
+      "text": "ab"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 355,
+      "accuracy_bp": 10000,
+      "hit_rate_bp": 10000,
+      "max_combo": 5,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 5,
+      "hit_lines": 5,
+      "max_base_score": 100,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 1,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 2,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 3,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 20,
+          "bonus": 50
+        },
+        {
+          "line": 4,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 2,
+            "den": 2
+          },
+          "points": 25,
+          "bonus": 50
+        }
+      ]
+    }
+  }
+}

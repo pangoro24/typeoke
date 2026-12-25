@@ -5,7 +5,7 @@ against ``testdata/scoring/vector.schema.json``, checked against ``config.json``
 configuration must equal the canonical one with the declared overrides applied), scored with
 ``score_play`` and compared field by field with the expected result or rejection. For a vector
 whose play settings are not both on, the *twin* is the same timeline, event log and
-configuration scored with both options on (computed, never stored): no word of the vector may
+configuration scored with both options on (computed, never stored): no line of the vector may
 have more accuracy or points, and the play may not have a larger score, than the twin (6.11).
 
 The outcome of every vector is written to ``build/vector-report-python.json`` at the
@@ -26,7 +26,6 @@ import pytest
 from typeoke_core.config import config_from_dict
 from typeoke_core.models import (
     PlayResult,
-    PlaySettings,
     Rejection,
     decode_json,
     rejection_to_json,
@@ -40,8 +39,6 @@ ROOT = Path(__file__).resolve().parents[3]
 SCORING_DIR = ROOT / "testdata" / "scoring"
 VECTOR_DIR = SCORING_DIR / "vectors"
 REPORT_PATH = ROOT / "build" / "vector-report-python.json"
-BOTH_ON = PlaySettings(accent_insensitive=True, case_insensitive=True)
-BOTH_ON_JSON = {"accent_insensitive": True, "case_insensitive": True}
 
 Problems = list[str]
 
@@ -141,24 +138,23 @@ def config_problems(doc: dict[str, Any]) -> Problems:
 
 def _twin_problems(doc: dict[str, Any], own: PlayResult) -> Problems:
     """Property of section 17: no option raises accuracy, points or score above both-on."""
-    if own.settings == BOTH_ON:
+    if own.settings.accent_insensitive and own.settings.case_insensitive:
         return []
     timeline = timeline_from_json(doc["timeline"])
-    twin = score_play(timeline, BOTH_ON_JSON, doc["events"], config_from_dict(doc["config"]))
+    both_on = {**doc["settings"], "accent_insensitive": True, "case_insensitive": True}
+    twin = score_play(timeline, both_on, doc["events"], config_from_dict(doc["config"]))
     if isinstance(twin, Rejection):
         return [f"twin with both options on is rejected: {twin.reason}"]
     problems: Problems = []
-    if (own.max_base_score, own.scorable_words) != (twin.max_base_score, twin.scorable_words):
-        problems.append("twin: max_base_score or scorable_words depends on the play settings")
+    if (own.max_base_score, own.scorable_lines) != (twin.max_base_score, twin.scorable_lines):
+        problems.append("twin: max_base_score or scorable_lines depends on the play settings")
     if own.score > twin.score:
         problems.append(f"twin: score {own.score} is above the both-on score {twin.score}")
-    own_words = [word for line in own.lines for word in line.words]
-    twin_words = [word for line in twin.lines for word in line.words]
-    for mine, theirs in zip(own_words, twin_words, strict=True):
+    for mine, theirs in zip(own.lines, twin.lines, strict=True):
         if mine.accuracy.num * theirs.accuracy.den > theirs.accuracy.num * mine.accuracy.den:
-            problems.append(f"twin: word {mine.word} has more accuracy than with both options on")
+            problems.append(f"twin: line {mine.line} has more accuracy than with both options on")
         if mine.points > theirs.points:
-            problems.append(f"twin: word {mine.word} has more points than with both options on")
+            problems.append(f"twin: line {mine.line} has more points than with both options on")
     return problems
 
 
@@ -265,8 +261,8 @@ def test_the_two_aeib_vectors_have_the_same_scores() -> None:
     assert off["events"] == default["events"]
     assert off["settings"]["accent_insensitive"] is False
     assert off["expected"]["result"]["lines"] == default["expected"]["result"]["lines"]
-    word = off["expected"]["result"]["lines"][0]["words"][0]
-    assert (word["accuracy"], word["points"]) == ({"num": 3, "den": 4}, 30)
+    line = off["expected"]["result"]["lines"][0]
+    assert (line["accuracy"], line["points"]) == ({"num": 3, "den": 4}, 30)
 
 
 # ----------------------------------------------------- the checks themselves catch mistakes
@@ -310,7 +306,7 @@ SCHEMA_MUTATIONS: dict[str, Callable[[dict[str, Any]], None]] = {
     "unknown top-level field": _set(["extra"], 1),
     "missing field": _delete(["description"]),
     "unknown field in the result": _set(["expected", "result", "extra"], 1),
-    "unknown field in a word": _set(["expected", "result", "lines", 0, "words", 0, "extra"], 1),
+    "unknown field in a line": _set(["expected", "result", "lines", 0, "extra"], 1),
     "unknown config key": _set(["config", "locale"], 1),
     "missing config key": _delete(["config", "line_bonus"]),
     "default flag in overrides": _set(["overrides", "default_accent_insensitive"], False),
@@ -321,7 +317,8 @@ SCHEMA_MUTATIONS: dict[str, Callable[[dict[str, Any]], None]] = {
     "boolean config value as an integer": _set(["config", "line_bonus"], False),
     "negative time in the timeline": _set(["timeline", "lines", 0, "start_ms"], -1),
     "unknown rank": _set(["expected", "result", "rank"], "E"),
-    "unknown tier": _set(["expected", "result", "lines", 0, "words", 0, "tier"], "GREATEST"),
+    "unknown timing": _set(["expected", "result", "lines", 0, "timing"], "PERFECT"),
+    "speed not offered": _set(["settings", "speed_pct"], 85),
     "events not an array": _set(["events"], {}),
     "name with capital letters": _set(["name"], "Worked-Play"),
     "both result and rejection expected": _set(
@@ -397,9 +394,9 @@ def test_decoder_rejects_what_a_vector_may_not_contain(text: str) -> None:
 
 def test_changing_an_expected_value_fails_the_vector() -> None:
     doc = _sample()
-    doc["expected"]["result"]["lines"][1]["words"][1]["points"] += 1
+    doc["expected"]["result"]["lines"][1]["points"] += 1
     problems = document_problems("worked-play-section-14-6", doc)
-    assert problems == ["result.lines[1].words[1].points: expected 3, found 2"]
+    assert problems == ["result.lines[1].points: expected 41, found 40"]
 
 
 def test_changing_an_expected_rejection_fails_the_vector() -> None:
@@ -460,39 +457,25 @@ def test_the_twin_property_flags_more_points_or_accuracy_than_both_on() -> None:
     doc = _vector("lower-of-aeib-accent-off")
     own = result_from_json(doc["expected"]["result"])
     assert _twin_problems(doc, own) == []
-    word = own.lines[0].words[0]
+    line = doc["expected"]["result"]["lines"][0]
     better = result_from_json(
         {
             **doc["expected"]["result"],
             "score": 31,
-            "lines": [
-                {
-                    "line": 0,
-                    "points": 31,
-                    "bonus": 0,
-                    "words": [
-                        {
-                            "word": 0,
-                            "tier": "PERFECT",
-                            "accuracy": {"num": 6, "den": 7},
-                            "points": word.points + 1,
-                        }
-                    ],
-                }
-            ],
+            "lines": [{**line, "accuracy": {"num": 6, "den": 7}, "points": 31}],
         }
     )
     assert _twin_problems(doc, better) == [
         "twin: score 31 is above the both-on score 30",
-        "twin: word 0 has more accuracy than with both options on",
-        "twin: word 0 has more points than with both options on",
+        "twin: line 0 has more accuracy than with both options on",
+        "twin: line 0 has more points than with both options on",
     ]
 
 
 def test_the_twin_property_flags_a_rejected_twin() -> None:
     doc = _vector("lower-of-aeib-accent-off")
     own = result_from_json(doc["expected"]["result"])
-    doc["events"] = [{"type": "commit", "t": 10000, "word": 5, "text": "x"}]
+    doc["events"] = [{"type": "line", "t": 10000, "line": 5, "text": "x"}]
     assert _twin_problems(doc, own) == [
         "twin with both options on is rejected: MALFORMED_EVENT_LOG"
     ]

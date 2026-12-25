@@ -19,6 +19,7 @@ import '../game/app_settings.dart';
 import '../history/history_controller.dart';
 import '../l10n/app_localizations.dart';
 import 'auth_parts.dart';
+import 'speed_name.dart';
 import 'theme.dart';
 
 DateTime _systemLocal(DateTime utc) => utc.toLocal();
@@ -377,6 +378,7 @@ class _PlayRow extends StatelessWidget {
         Text(
           entry.settings.caseInsensitive ? l10n.caseIgnored : l10n.caseCounted,
         ),
+        Text(l10n.historySpeed(speedName(entry.settings.speedPct))),
         if (entry.seeked ?? false)
           _Mark(icon: Icons.fast_forward, text: l10n.jumped),
       ],

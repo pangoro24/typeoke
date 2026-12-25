@@ -2,7 +2,6 @@
 
 import base64
 import json
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -13,8 +12,8 @@ import pytest
 from typeoke_core import sessions
 from typeoke_core.config import config_from_dict
 from typeoke_core.models import (
-    Commit,
     Event,
+    LineEvent,
     Pause,
     PlaySettings,
     Rank,
@@ -69,9 +68,9 @@ def test_naive_times_are_refused() -> None:
     with pytest.raises(ValueError, match="timezone"):
         sessions.history_status({"status": "started", "deadline": 1}, naive)
     with pytest.raises(ValueError, match="timezone"):
-        sessions.plausibility([], naive, START, LIMITS)
+        sessions.plausibility([], naive, START, LIMITS, 100)
     with pytest.raises(ValueError, match="timezone"):
-        sessions.plausibility([], START, naive, LIMITS)
+        sessions.plausibility([], START, naive, LIMITS, 100)
     with pytest.raises(ValueError, match="timezone"):
         sessions.summarize(_result(), "T", "A", naive)
 
@@ -199,87 +198,111 @@ def test_missing_play_attributes_are_value_errors() -> None:
 
 
 def _commits(count: int, chars: int, first_t: int, spacing: int) -> list[Event]:
-    return [Commit(first_t + i * spacing, 0, "a" * chars) for i in range(count)]
+    return [LineEvent(first_t + i * spacing, 0, "a" * chars) for i in range(count)]
 
 
 def test_duration_at_90_percent_of_progress_minus_5_s_passes_and_89_percent_fails() -> None:
     events: list[Event] = [Pause(200_000)]
     # 90 % of 200 s minus 5 s = 175 s
-    assert sessions.plausibility(events, START, _after(175), LIMITS) is None
-    assert sessions.plausibility(events, START, _after(174.999), LIMITS) == (
+    assert sessions.plausibility(events, START, _after(175), LIMITS, 100) is None
+    assert sessions.plausibility(events, START, _after(174.999), LIMITS, 100) == (
         "IMPLAUSIBLE_PLAY_DURATION"
     )
     # 89 % of 200 s minus 5 s = 173 s
-    assert sessions.plausibility(events, START, _after(173), LIMITS) == "IMPLAUSIBLE_PLAY_DURATION"
+    assert (
+        sessions.plausibility(events, START, _after(173), LIMITS, 100)
+        == "IMPLAUSIBLE_PLAY_DURATION"
+    )
 
 
 def test_finish_before_the_start_is_implausible() -> None:
-    assert sessions.plausibility([Pause(60_000)], START, _after(-1), LIMITS) == (
+    assert sessions.plausibility([Pause(60_000)], START, _after(-1), LIMITS, 100) == (
         "IMPLAUSIBLE_PLAY_DURATION"
     )
 
 
 def test_an_empty_log_is_plausible() -> None:
-    assert sessions.plausibility([], START, START, LIMITS) is None
+    assert sessions.plausibility([], START, START, LIMITS, 100) is None
 
 
 def test_a_seek_jump_adds_no_progress() -> None:
     events: list[Event] = [Seek(t=300_000, from_ms=1_000), Pause(301_000)]
     # progress 2 s: the 299 s jump is excluded, so a finish after 0 s is plausible
-    assert sessions.plausibility(events, START, START, LIMITS) is None
+    assert sessions.plausibility(events, START, START, LIMITS, 100) is None
 
 
 def test_progress_before_a_seek_still_counts_and_a_backward_seek_adds_none() -> None:
     forward: list[Event] = [Seek(t=10_000, from_ms=200_000)]
-    assert sessions.plausibility(forward, START, _after(174), LIMITS) == (
+    assert sessions.plausibility(forward, START, _after(174), LIMITS, 100) == (
         "IMPLAUSIBLE_PLAY_DURATION"
     )
-    assert sessions.plausibility(forward, START, _after(175), LIMITS) is None
+    assert sessions.plausibility(forward, START, _after(175), LIMITS, 100) is None
     # back to 0 s, then 10 s forward: the progress is 200 s + 10 s
     backward = [*forward, Pause(20_000)]
-    assert sessions.plausibility(backward, START, _after(183.999), LIMITS) == (
+    assert sessions.plausibility(backward, START, _after(183.999), LIMITS, 100) == (
         "IMPLAUSIBLE_PLAY_DURATION"
     )
-    assert sessions.plausibility(backward, START, _after(184), LIMITS) is None
+    assert sessions.plausibility(backward, START, _after(184), LIMITS, 100) is None
 
 
 def test_20_characters_per_second_in_a_10_second_window_passes_and_21_fails() -> None:
-    twenty = _commits(20, 10, first_t=0, spacing=450)
-    assert sessions.plausibility(twenty, START, _after(60), LIMITS) is None
-    twenty_one = _commits(21, 10, first_t=0, spacing=450)
-    assert sessions.plausibility(twenty_one, START, _after(60), LIMITS) == (
+    # The first line of the window is not counted: 21 lines of 10 are 200 counted characters.
+    twenty = _commits(21, 10, first_t=0, spacing=450)
+    assert sessions.plausibility(twenty, START, _after(60), LIMITS, 100) is None
+    twenty_one = _commits(22, 10, first_t=0, spacing=450)
+    assert sessions.plausibility(twenty_one, START, _after(60), LIMITS, 100) == (
         "IMPLAUSIBLE_TYPING_SPEED"
     )
 
 
 def test_the_window_is_half_open_and_slides() -> None:
-    at_once = _commits(20, 10, first_t=1_000, spacing=0)
+    at_once = _commits(21, 10, first_t=1_000, spacing=0)
     assert (
-        sessions.plausibility([*at_once, *_commits(1, 10, 11_000, 0)], START, _after(60), LIMITS)
+        sessions.plausibility(
+            [*at_once, *_commits(1, 10, 11_000, 0)], START, _after(60), LIMITS, 100
+        )
         is None
     )
     assert sessions.plausibility(
-        [*at_once, *_commits(1, 10, 10_999, 0)], START, _after(60), LIMITS
+        [*at_once, *_commits(1, 10, 10_999, 0)], START, _after(60), LIMITS, 100
     ) == ("IMPLAUSIBLE_TYPING_SPEED")
 
 
 def test_a_slow_long_play_is_plausible() -> None:
     slow = _commits(100, 10, first_t=0, spacing=1_000)
-    assert sessions.plausibility(slow, START, _after(120), LIMITS) is None
+    assert sessions.plausibility(slow, START, _after(120), LIMITS, 100) is None
 
 
 def test_a_seek_jump_is_excluded_from_the_typing_window() -> None:
     before = _commits(10, 10, first_t=1_000, spacing=100)
-    after = _commits(11, 10, first_t=100_000, spacing=100)
+    after = _commits(12, 10, first_t=100_000, spacing=100)
     log: list[Event] = [*before, Seek(t=100_000, from_ms=1_900), *after]
-    assert sessions.plausibility(log, START, _after(60), LIMITS) == "IMPLAUSIBLE_TYPING_SPEED"
+    assert sessions.plausibility(log, START, _after(60), LIMITS, 100) == "IMPLAUSIBLE_TYPING_SPEED"
     apart = [*before, Pause(2_000), Pause(60_000), *after]
-    assert sessions.plausibility(apart, START, _after(200), LIMITS) is None
+    assert sessions.plausibility(apart, START, _after(200), LIMITS, 100) is None
 
 
 def test_the_duration_check_comes_before_the_typing_check() -> None:
     log = _commits(30, 10, first_t=100_000, spacing=0)
-    assert sessions.plausibility(log, START, START, LIMITS) == "IMPLAUSIBLE_PLAY_DURATION"
+    assert sessions.plausibility(log, START, START, LIMITS, 100) == "IMPLAUSIBLE_PLAY_DURATION"
+
+
+@pytest.mark.parametrize("speed_pct", [100, 90, 80, 75])
+def test_an_honest_play_at_12_characters_per_second_passes_at_every_speed(speed_pct: int) -> None:
+    # A line of 120 characters every 10 real seconds: less song time at a lower speed.
+    honest = _commits(20, 120, first_t=0, spacing=10_000 * speed_pct // 100)
+    assert sessions.plausibility(honest, START, _after(300), LIMITS, speed_pct) is None
+    impossible = _commits(20, 100, first_t=0, spacing=2_000 * speed_pct // 100)
+    assert sessions.plausibility(impossible, START, _after(300), LIMITS, speed_pct) == (
+        "IMPLAUSIBLE_TYPING_SPEED"
+    )
+
+
+def test_the_window_is_measured_in_real_time() -> None:
+    # Two lines 8 s of song apart: 8 s of real time at 1x, over 10 s at 0.75x.
+    log = [*_commits(1, 300, 0, 0), *_commits(1, 300, 8_000, 0)]
+    assert sessions.plausibility(log, START, _after(60), LIMITS, 100) is not None
+    assert sessions.plausibility(log, START, _after(60), LIMITS, 75) is None
 
 
 # ------------------------------------------------------------------ scoring (8.3, 8.7, A20)
@@ -306,7 +329,7 @@ def test_a_second_parse_that_disagrees_with_the_scoring_is_a_defect(
 def test_score_play_scores_the_worked_play() -> None:
     outcome = sessions.score_play(TIMELINE, SETTINGS, EVENTS)
     assert isinstance(outcome, ScoredPlay)
-    assert outcome.result.score == 175
+    assert outcome.result.score == 170
     assert outcome.result.rank == Rank.B
     assert len(outcome.events) == len(EVENTS)
 
@@ -315,9 +338,11 @@ def test_score_play_scores_the_worked_play() -> None:
     ("events", "reason", "index"),
     [
         ("not a list", "MALFORMED_EVENT_LOG", None),
-        ([{"type": "commit"}], "MALFORMED_EVENT_LOG", 0),
+        ([{"type": "line"}], "MALFORMED_EVENT_LOG", 0),
+        # The former word format.
+        ([{"type": "commit", "t": 5, "word": 0, "text": "x"}], "MALFORMED_EVENT_LOG", 0),
         ([{"type": "pause", "t": 5}, {"type": "pause", "t": 4}], "NON_MONOTONIC_TIME", 1),
-        ([{"type": "commit", "t": 5, "word": 1, "text": "x"}], "INCONSISTENT_WORD_INDEX", 0),
+        ([{"type": "line", "t": 9000, "line": 1, "text": "x"}], "INCONSISTENT_WORD_INDEX", 0),
     ],
 )
 def test_scoring_rejections_pass_through_as_reasons(
@@ -342,12 +367,12 @@ def test_every_pass_through_reason_but_the_settings_one_is_an_api_reason() -> No
 
 
 def test_the_stored_settings_decide_the_result_and_the_client_has_no_input() -> None:
-    both_off = {"accent_insensitive": False, "case_insensitive": False}
+    both_off = {**SETTINGS, "accent_insensitive": False, "case_insensitive": False}
     default = sessions.score_play(TIMELINE, SETTINGS, EVENTS)
     strict = sessions.score_play(TIMELINE, both_off, EVENTS)
     assert isinstance(default, ScoredPlay)
     assert isinstance(strict, ScoredPlay)
-    assert strict.result.settings == PlaySettings(False, False)
+    assert strict.result.settings == PlaySettings(False, False, 100)
     assert strict.result.score != default.result.score
     forged = {**result_to_json(default.result), "score": 10**9, "settings": both_off}
     assert sessions.parity_mismatch(default.result, forged) is True
@@ -369,7 +394,7 @@ def test_scoring_rejection_comes_before_the_plausibility_checks() -> None:
 def test_evaluate_play_accepts_a_plausible_play() -> None:
     outcome = sessions.evaluate_play(TIMELINE, SETTINGS, EVENTS, START, _after(40), LIMITS)
     assert isinstance(outcome, ScoredPlay)
-    assert outcome.result.score == 175
+    assert outcome.result.score == 170
 
 
 def test_evaluate_play_rejects_a_play_finished_too_soon_without_an_event_index() -> None:
@@ -378,8 +403,8 @@ def test_evaluate_play_rejects_a_play_finished_too_soon_without_an_event_index()
 
 
 def test_evaluate_play_rejects_fast_typing() -> None:
-    strict = replace(LIMITS, plausibility_max_chars_per_second=1)
-    outcome = sessions.evaluate_play(TIMELINE, SETTINGS, EVENTS, START, _after(60), strict)
+    fast = [EVENTS[0], {"type": "line", "t": 18_500, "line": 1, "text": "sky up" + "!" * 250}]
+    outcome = sessions.evaluate_play(TIMELINE, SETTINGS, fast, START, _after(60), LIMITS)
     assert outcome == PlayRejection("IMPLAUSIBLE_TYPING_SPEED", None)
 
 
@@ -387,8 +412,8 @@ def _vector_paths() -> list[Path]:
     return sorted(VECTOR_DIR.glob("*.json"))
 
 
-def test_there_are_75_golden_vectors() -> None:
-    assert len(_vector_paths()) == 75
+def test_there_are_83_golden_vectors() -> None:
+    assert len(_vector_paths()) == 83
 
 
 @pytest.mark.parametrize("path", _vector_paths(), ids=lambda path: path.stem)
@@ -423,12 +448,12 @@ def test_summary_has_the_fields_of_8_10_and_no_text() -> None:
         _result(), "Title", "Artist", START.astimezone(timezone(timedelta(hours=2)))
     )
     assert summary == sessions.ResultSummary(
-        score=175,
+        score=170,
         rank="B",
-        accuracy_bp=7083,
-        hit_rate_bp=7500,
+        accuracy_bp=6222,
+        hit_rate_bp=6667,
         max_combo=2,
-        settings=PlaySettings(True, True),
+        settings=PlaySettings(True, True, 100),
         seeked=False,
         title="Title",
         artist="Artist",
@@ -459,7 +484,7 @@ def test_parity_distinguishes_booleans_from_numbers_and_floats_from_integers() -
     server = _result()
     base = json.loads(json.dumps(result_to_json(server)))
     assert sessions.parity_mismatch(server, {**base, "seeked": 0}) is True
-    assert sessions.parity_mismatch(server, {**base, "score": 175.0}) is True
+    assert sessions.parity_mismatch(server, {**base, "score": 170.0}) is True
 
 
 def test_parity_survives_hostile_nesting_and_foreign_types() -> None:

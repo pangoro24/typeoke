@@ -92,7 +92,7 @@
       }
     }
   },
-  "optionsTitle": "Word comparison",
+  "optionsTitle": "Options",
   "optionIgnoreAccents": "Ignore accents",
   "optionIgnoreCase": "Ignore letter case",
   "optionOn": "On",
@@ -159,18 +159,9 @@
   "errorGameFailed": "The game stopped because of an internal problem.",
   "errorNoPlay": "No play was recorded.",
   "typingAreaLabel": "Typing area",
-  "typingHint": "Type the highlighted word, then press Space or Enter.",
+  "typingHint": "The line is sent when it is right. Press Enter to send it with mistakes.",
   "typingHintReady": "Press Start, then type here.",
   "noticeKeyboardLost": "The typing area lost the keyboard. Click here, or press Tab until it is selected, to keep typing.",
-  "lineNotYet": "Not yet",
-  "wordLockedLabel": "Current word, wait for the line to start",
-  "wordCurrentLabel": "Current word",
-  "tierPerfect": "PERFECT",
-  "tierGreat": "GREAT",
-  "tierGood": "GOOD",
-  "tierOk": "OK",
-  "tierEarly": "EARLY",
-  "tierMiss": "MISS",
   "resume": "Resume",
   "noticePaused": "Paused. Press Resume or play the video to continue.",
   "noticePausedHidden": "Paused because you left the tab. Press Resume to continue.",
@@ -196,14 +187,6 @@
   "@resultsLinePoints": {
     "placeholders": {
       "points": {
-        "type": "String"
-      }
-    }
-  },
-  "resultsLineBonus": "+{bonus} line bonus",
-  "@resultsLineBonus": {
-    "placeholders": {
-      "bonus": {
         "type": "String"
       }
     }
@@ -599,5 +582,46 @@
   },
   "reasonDamaged": "the recording of your typing was damaged.",
   "reasonTooFast": "the typing was faster than a person can type.",
-  "reasonTooShort": "the song advanced faster than real time."
+  "reasonTooShort": "the song advanced faster than real time.",
+  "optionSpeed": "Speed",
+  "currentLineLabel": "Current line",
+  "resultOnTime": "ON TIME",
+  "resultLate": "LATE",
+  "resultMiss": "MISS",
+  "timeBarExtra": "Extra time",
+  "timeBarWait": "Wait",
+  "timeBarSeconds": "{n}s",
+  "@timeBarSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "resultsPerfectLine": "+{bonus} perfect line",
+  "@resultsPerfectLine": {
+    "placeholders": {
+      "bonus": {
+        "type": "String"
+      }
+    }
+  },
+  "speedRefused": "This video does not accept that speed. No result was saved. The play still counts toward today.",
+  "playAtNormalSpeed": "Play at 1x",
+  "historySpeed": "Speed {speed}",
+  "@historySpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "popupPoints": "+{points}",
+  "@popupPoints": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  }
 }

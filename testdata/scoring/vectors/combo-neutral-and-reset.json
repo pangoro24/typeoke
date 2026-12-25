@@ -1,0 +1,276 @@
+{
+  "name": "combo-neutral-and-reset",
+  "description": "Lines 0 to 3 exact: 50 each. Line 4 (3/5, combo 4, 125 %): 10x5x3x100x125 / 50000 = 37.5, half up 38, combo unchanged. Line 5: 10x5x5x100x125 / 50000 = 62.5, 63. Line 6 (0/5) MISS resets. Line 7: 50. Points 351 and six bonuses: 651. Accuracy 6.6/8 = 8250 bp; base 400.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 20000
+          }
+        ]
+      },
+      {
+        "start_ms": 30000,
+        "end_ms": 35000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 30000
+          }
+        ]
+      },
+      {
+        "start_ms": 40000,
+        "end_ms": 45000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 40000
+          }
+        ]
+      },
+      {
+        "start_ms": 50000,
+        "end_ms": 55000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 50000
+          }
+        ]
+      },
+      {
+        "start_ms": 60000,
+        "end_ms": 65000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 60000
+          }
+        ]
+      },
+      {
+        "start_ms": 70000,
+        "end_ms": 75000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 70000
+          }
+        ]
+      },
+      {
+        "start_ms": 80000,
+        "end_ms": 85000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 80000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 20000,
+      "line": 1,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 30000,
+      "line": 2,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 40000,
+      "line": 3,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 50000,
+      "line": 4,
+      "text": "abcxx"
+    },
+    {
+      "type": "line",
+      "t": 60000,
+      "line": 5,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 70000,
+      "line": 6,
+      "text": "xxxxx"
+    },
+    {
+      "type": "line",
+      "t": 80000,
+      "line": 7,
+      "text": "abcde"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 651,
+      "accuracy_bp": 8250,
+      "hit_rate_bp": 8750,
+      "max_combo": 5,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 8,
+      "hit_lines": 7,
+      "max_base_score": 400,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 50,
+          "bonus": 50
+        },
+        {
+          "line": 1,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 50,
+          "bonus": 50
+        },
+        {
+          "line": 2,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 50,
+          "bonus": 50
+        },
+        {
+          "line": 3,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 50,
+          "bonus": 50
+        },
+        {
+          "line": 4,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 5
+          },
+          "points": 38,
+          "bonus": 0
+        },
+        {
+          "line": 5,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 63,
+          "bonus": 50
+        },
+        {
+          "line": 6,
+          "timing": "MISS",
+          "accuracy": {
+            "num": 0,
+            "den": 5
+          },
+          "points": 0,
+          "bonus": 0
+        },
+        {
+          "line": 7,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 50,
+          "bonus": 50
+        }
+      ]
+    }
+  }
+}

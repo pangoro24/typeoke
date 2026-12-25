@@ -1,0 +1,131 @@
+{
+  "name": "non-playable-lines-skipped",
+  "description": "Lines 1 and 2 have nothing to type, so the ON_TIME limit of line 0 is the start of line 3 (20000). Both events at 20000 are ON_TIME: 30 + 50 each (combo 0 and 1). Score 160, base 60, rank S. The result lists lines 0 and 3 only.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abc",
+        "words": [
+          {
+            "text": "abc",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 15000,
+        "end_ms": 20000,
+        "text": "—",
+        "words": [
+          {
+            "text": "—",
+            "expected_ms": null
+          }
+        ]
+      },
+      {
+        "start_ms": 18000,
+        "end_ms": 23000,
+        "text": "",
+        "words": []
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "def",
+        "words": [
+          {
+            "text": "def",
+            "expected_ms": 20000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 20000,
+      "line": 0,
+      "text": "abc"
+    },
+    {
+      "type": "line",
+      "t": 20000,
+      "line": 3,
+      "text": "def"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 160,
+      "accuracy_bp": 10000,
+      "hit_rate_bp": 10000,
+      "max_combo": 2,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 2,
+      "hit_lines": 2,
+      "max_base_score": 60,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 3
+          },
+          "points": 30,
+          "bonus": 50
+        },
+        {
+          "line": 3,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 3
+          },
+          "points": 30,
+          "bonus": 50
+        }
+      ]
+    }
+  }
+}

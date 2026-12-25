@@ -5,10 +5,11 @@ import 'package:typeoke_frontend/fixtures/fixture_loader.dart';
 import 'package:typeoke_frontend/game/app_settings.dart';
 import 'package:typeoke_frontend/game/player_clock.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
+import 'package:typeoke_frontend/ui/result_popup.dart';
 import 'package:typeoke_frontend/ui/typing_area.dart';
 
 import '../support/game_rig.dart';
-import 'typing_area_test.dart' show inPopup, inWord, loseFocus, press, typeText;
+import 'typing_area_test.dart' show inPopup, inLine, loseFocus, typeText;
 import '../support/app_support.dart';
 
 const String pausedNotice =
@@ -130,18 +131,18 @@ void main() {
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'typing');
     });
 
-    testWidgets('while paused nothing is committed and no word expires', (
+    testWidgets('while paused nothing is sent and no line expires', (
       tester,
     ) async {
       final rig = await playing(tester, 11000);
       await typeText(tester, 'Hello');
       rig.player.pause();
       await rig.run(tester, 0);
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await rig.run(tester, 0);
       expect(find.text('0 x1'), findsOneWidget);
-      expect(inWord(0, find.byType(Text)), findsNWidgets(2));
-      expect(inPopup('PERFECT'), findsNothing);
+      expect(inLine(0, find.byType(ResultChip)), findsNothing);
+      expect(inPopup('ON TIME'), findsNothing);
     });
 
     testWidgets('the paused notice is in Spanish too', (tester) async {
@@ -245,15 +246,14 @@ void main() {
       tester,
     ) async {
       final rig = await playing(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      expect(inPopup('PERFECT'), findsOneWidget);
+      await typeText(tester, 'Hello bright moon');
+      expect(inPopup('ON TIME'), findsOneWidget);
       rig.player.pause();
       await rig.run(tester, 0);
       rig.wall += 1000;
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(inPopup('PERFECT'), findsNothing);
+      expect(inPopup('ON TIME'), findsNothing);
     });
   });
 
@@ -360,16 +360,16 @@ void main() {
 
   group('seek', () {
     testWidgets('a jump shows a notice that stays until the end of the '
-        'play, and the skipped words are MISS', (tester) async {
+        'play, and the skipped line is a MISS', (tester) async {
       final rig = await playing(tester, 11000);
       expect(find.text(seekNotice), findsNothing);
-      rig.player.seek(17000);
+      rig.player.seek(27000);
       await rig.run(tester, 11200);
       expect(find.text(seekNotice), findsOneWidget);
-      expect(inWord(0, find.text('MISS')), findsOneWidget);
+      expect(inLine(0, find.text('MISS')), findsOneWidget);
       expect(inPopup('MISS'), findsOneWidget);
 
-      await rig.run(tester, 14000);
+      await rig.run(tester, 12000);
       expect(find.text(seekNotice), findsOneWidget, reason: 'persistent');
       rig.player.pause();
       await rig.run(tester, 0);
@@ -377,25 +377,16 @@ void main() {
       expect(find.text(pausedNotice), findsOneWidget);
     });
 
-    testWidgets('a backward seek leaves the resolved words as they were', (
+    testWidgets('a backward seek leaves the sent lines as they were', (
       tester,
     ) async {
       final rig = await playing(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      rig.player.seek(17000);
-      await rig.run(tester, 11200);
-      expect(inWord(0, find.text('PERFECT')), findsOneWidget);
-      expect(inWord(1, find.text('MISS')), findsOneWidget);
-      expect(inWord(2, find.text('MISS')), findsOneWidget);
-
+      await typeText(tester, 'Hello bright moon');
       rig.player.seek(5000);
       await rig.run(tester, 11600);
       expect(find.text(seekNotice), findsOneWidget);
-      expect(inWord(0, find.text('PERFECT')), findsOneWidget);
-      expect(inWord(1, find.text('MISS')), findsOneWidget);
-      expect(inWord(2, find.text('MISS')), findsOneWidget);
-      expect(find.text('0 x1'), findsOneWidget, reason: 'no word scored again');
+      expect(inLine(0, find.text('ON TIME')), findsOneWidget);
+      expect(find.text('1 x1'), findsOneWidget, reason: 'nothing scored again');
     });
 
     testWidgets('the notice is in Spanish too', (tester) async {
@@ -412,6 +403,51 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+  });
+
+  group('a video that refuses the speed', () {
+    testWidgets('pauses the video, says that no result was saved and offers a '
+        'new play at 1x', (tester) async {
+      final settings = AppSettings();
+      final player = RigPlayer()..refusesRate = true;
+      final rig = GameRig(player: player);
+      await rig.pump(tester, settings: settings);
+      await tester.tap(find.text('0.80x'));
+      await tester.pump();
+      await rig.start(tester);
+      await rig.run(tester, 3000);
+      await tester.pump();
+
+      expect(player.state, PlayerState.paused);
+      expect(
+        find.text(
+          'This video does not accept that speed. No result was saved. The '
+          'play still counts toward today.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(TypingArea), findsNothing);
+      expect(find.byType(LyricsView), findsNothing);
+      expectPlayerAreaClear(tester, const Size(640, 360));
+
+      // Keys still on their way to the song start nothing.
+      for (final key in [LogicalKeyboardKey.space, LogicalKeyboardKey.enter]) {
+        await tester.sendKeyEvent(key);
+        await rig.run(tester, 0);
+      }
+      expect(player.state, PlayerState.paused);
+      expect(find.text('Play at 1x'), findsOneWidget);
+
+      player.refusesRate = false;
+      await tester.tap(find.text('Play at 1x'));
+      rig.restartClock();
+      await rig.run(tester, 500);
+      expect(settings.playerOptions.speedPct, 100);
+      expect(player.state, PlayerState.playing);
+      expect(player.playbackRatePct, 100);
+      expect(find.byType(TypingArea), findsOneWidget);
+      expect(find.textContaining('does not accept'), findsNothing);
     });
   });
 

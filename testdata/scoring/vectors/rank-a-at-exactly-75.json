@@ -1,0 +1,87 @@
+{
+  "name": "rank-a-at-exactly-75",
+  "description": "3/4 gives 10x4x3x100x100 / 40000 = 30 of a base of 40: 3000 >= 75x40: A; combo unchanged.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abcd",
+        "words": [
+          {
+            "text": "abcd",
+            "expected_ms": 10000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "abcx"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 30,
+      "accuracy_bp": 7500,
+      "hit_rate_bp": 10000,
+      "max_combo": 0,
+      "rank": "A",
+      "seeked": false,
+      "scorable_lines": 1,
+      "hit_lines": 1,
+      "max_base_score": 40,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 3,
+            "den": 4
+          },
+          "points": 30,
+          "bonus": 0
+        }
+      ]
+    }
+  }
+}

@@ -11,7 +11,7 @@ import 'package:typeoke_frontend/ui/device_notice.dart';
 import 'package:typeoke_frontend/ui/game_screen.dart';
 import 'package:typeoke_frontend/ui/lyrics_view.dart';
 import 'package:typeoke_frontend/ui/theme.dart';
-import 'package:typeoke_frontend/ui/tier_popup.dart';
+import 'package:typeoke_frontend/ui/result_popup.dart';
 
 import '../support/fake_visibility.dart';
 import '../support/game_rig.dart';
@@ -102,12 +102,11 @@ double _deltaE(List<double> a, List<double> b) => math.sqrt(
       math.pow(a[2] - b[2], 2),
 );
 
-/// The smallest distance between any two tier fills under [vision].
-double smallestTierDistance(String vision) {
+/// The smallest distance between any two result fills under [vision].
+double smallestResultDistance(String vision) {
   final matrix = _vision[vision]!;
   final labs = [
-    for (final style in TierPalette.styles.values)
-      _simulatedLab(style.fill, matrix),
+    for (final style in resultStyles.values) _simulatedLab(style.fill, matrix),
   ];
   var smallest = double.infinity;
   for (var i = 0; i < labs.length; i++) {
@@ -128,6 +127,7 @@ String focused(WidgetTester tester) {
   final context = node?.context;
   if (node == null || context == null) return 'none';
   if (node.debugLabel == 'breakdown') return 'breakdown';
+  if (node.debugLabel == 'speed') return 'speed';
   final field = context.findAncestorWidgetOfExactType<TextField>();
   if (field?.decoration?.labelText == 'YouTube link') return 'link field';
   if (context.findAncestorWidgetOfExactType<EditableText>() != null ||
@@ -194,55 +194,49 @@ Future<void> setView(WidgetTester tester, Size size) async {
 }
 
 void main() {
-  group('tier palette (16.2)', () {
-    test(
-      'every tier has its own icon and a text color that reads on the fill',
-      () {
-        final icons = {for (final s in TierPalette.styles.values) s.icon};
-        expect(icons, hasLength(Tier.values.length));
-        for (final tier in Tier.values) {
-          final style = TierPalette.styles[tier]!;
-          expect(
-            contrast(style.fill, style.onFill),
-            greaterThanOrEqualTo(4.5),
-            reason: tier.name,
-          );
-        }
-      },
-    );
-
-    test('tiers stay apart under the three forms of color blindness', () {
-      // Measured: normal 48.7, protanopia 42.7, deuteranopia 36.5, tritanopia
-      // 26.9 (closest pair GREAT and GOOD, which still differ by shape and text).
-      const floors = {
-        'normal': 45.0,
-        'protanopia': 40.0,
-        'deuteranopia': 34.0,
-        'tritanopia': 25.0,
-      };
-      for (final entry in floors.entries) {
+  group('result colors', () {
+    test('every result has its own icon and a text color that reads on the '
+        'fill, as does a wrong letter', () {
+      final icons = {for (final s in resultStyles.values) s.icon};
+      expect(icons, hasLength(Timing.values.length));
+      for (final timing in Timing.values) {
+        final style = resultStyles[timing]!;
         expect(
-          smallestTierDistance(entry.key),
-          greaterThanOrEqualTo(entry.value),
-          reason: entry.key,
+          contrast(style.fill, style.onFill),
+          greaterThanOrEqualTo(4.5),
+          reason: timing.name,
+        );
+      }
+      expect(
+        contrast(wrongLetterFill, wrongLetterText),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    test('results stay apart under the three forms of color blindness', () {
+      for (final vision in _vision.keys) {
+        expect(
+          smallestResultDistance(vision),
+          greaterThanOrEqualTo(20),
+          reason: vision,
         );
       }
     });
 
-    testWidgets('a chip always shows the tier name and its icon', (
+    testWidgets('a chip always shows the result name and its icon', (
       tester,
     ) async {
-      for (final tier in Tier.values) {
+      for (final timing in Timing.values) {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.light(),
-            locale: const Locale('en'),
+            locale: const Locale('es'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(body: TierChip(tier: tier)),
+            home: Scaffold(body: ResultChip(timing: timing)),
           ),
         );
-        expect(find.text(tier.name.toUpperCase()), findsOneWidget);
-        expect(find.byIcon(TierPalette.styles[tier]!.icon), findsOneWidget);
+        expect(find.text(timing.wire.replaceAll('_', ' ')), findsOneWidget);
+        expect(find.byIcon(resultStyles[timing]!.icon), findsOneWidget);
       }
     });
   });
@@ -446,6 +440,7 @@ void main() {
         'Back to songs',
         'switch',
         'switch',
+        'speed',
         'Start',
         'typing area',
       ]);
@@ -585,7 +580,7 @@ void main() {
       expect(find.byType(GameScreen), findsNothing);
     });
 
-    testWidgets('game ready: Back, both options, Start, typing area', (
+    testWidgets('game ready: Back, both options, speed, Start, typing area', (
       tester,
     ) async {
       final rig = GameRig();
@@ -595,9 +590,34 @@ void main() {
         'Back to songs',
         'switch',
         'switch',
+        'speed',
         'Start',
         'typing area',
       ]);
+    });
+
+    testWidgets('the arrow keys change the speed, at its single Tab stop', (
+      tester,
+    ) async {
+      final rig = GameRig();
+      final settings = AppSettings();
+      await rig.pump(tester, settings: settings);
+      expect(await tabCycle(tester, 'speed'), contains('speed'));
+      while (focused(tester) != 'speed') {
+        await press(tester, LogicalKeyboardKey.tab);
+      }
+      for (final (key, expected) in [
+        (LogicalKeyboardKey.arrowRight, 90),
+        (LogicalKeyboardKey.arrowDown, 80),
+        (LogicalKeyboardKey.arrowRight, 75),
+        (LogicalKeyboardKey.arrowRight, 75),
+        (LogicalKeyboardKey.arrowLeft, 80),
+        (LogicalKeyboardKey.arrowUp, 90),
+      ]) {
+        await press(tester, key);
+        expect(settings.playerOptions.speedPct, expected);
+        expect(focused(tester), 'speed');
+      }
     });
 
     testWidgets('game playing: Back, then the typing area with the focus', (
@@ -671,14 +691,7 @@ void main() {
     Future<void> changeLine(WidgetTester tester, GameRig rig) async {
       await rig.start(tester);
       await rig.run(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      await rig.run(tester, 12000);
-      await typeText(tester, 'bright');
-      await press(tester, LogicalKeyboardKey.space);
-      await rig.run(tester, 13000);
-      await typeText(tester, 'moon');
-      await press(tester, LogicalKeyboardKey.space);
+      await typeText(tester, 'Hello bright moon');
       await rig.run(tester, 14000);
     }
 
@@ -689,9 +702,8 @@ void main() {
       await rig.pump(tester);
       await rig.start(tester);
       await rig.run(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
-      expect(find.text('PERFECT'), findsWidgets);
+      await typeText(tester, 'Hello bright moon');
+      expect(find.text('ON TIME'), findsWidgets);
       await tester.pump(const Duration(milliseconds: 20));
       expect(tester.binding.transientCallbackCount, greaterThan(0));
     });
@@ -703,11 +715,11 @@ void main() {
       await rig.pump(tester, reduceMotion: true);
       await rig.start(tester);
       await rig.run(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
+      await typeText(tester, 'Hello bright moon');
       // The text field scrolls its caret into view for 100 ms; wait it out.
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('PERFECT'), findsWidgets);
+      expect(find.text('ON TIME'), findsWidgets);
       expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
       expect(tester.binding.transientCallbackCount, 0);
     });
@@ -719,29 +731,26 @@ void main() {
       await rig.pump(tester, settings: AppSettings()..reduceMotion = true);
       await rig.start(tester);
       await rig.run(tester, 11000);
-      await typeText(tester, 'Hello');
-      await press(tester, LogicalKeyboardKey.space);
+      await typeText(tester, 'Hello bright moon');
       // The text field scrolls its caret into view for 100 ms; wait it out.
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('PERFECT'), findsWidgets);
+      expect(find.text('ON TIME'), findsWidgets);
       expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    Future<void> typeWords(
+    Future<void> typeLine(
       WidgetTester tester,
       GameRig rig,
-      List<(int, String)> words,
+      (int, String) line,
     ) async {
-      for (final (at, word) in words) {
-        await rig.run(tester, at);
-        await typeText(tester, word);
-        await press(tester, LogicalKeyboardKey.space);
-      }
+      await rig.run(tester, line.$1);
+      await typeText(tester, line.$2);
     }
 
-    const secondLine = [(21000, 'sky'), (22000, 'up')];
-    const thirdLine = [(31000, 'new'), (32000, 'day')];
+    const secondLine = (21000, 'sky up');
+    const thirdLine = (31000, 'new day');
 
     testWidgets('lyric lanes slide when the line changes, normal motion', (
       tester,
@@ -749,7 +758,7 @@ void main() {
       final rig = GameRig();
       await rig.pump(tester);
       await changeLine(tester, rig);
-      await typeWords(tester, rig, secondLine);
+      await typeLine(tester, rig, secondLine);
       expect(find.byKey(lyricLineKey(2)), findsOneWidget);
       expect(tester.binding.transientCallbackCount, greaterThan(0));
       await tester.pump(lyricSlideDuration);
@@ -763,7 +772,7 @@ void main() {
       final rig = GameRig();
       await rig.pump(tester, reduceMotion: true);
       await changeLine(tester, rig);
-      await typeWords(tester, rig, secondLine);
+      await typeLine(tester, rig, secondLine);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(lyricLineKey(2)), findsOneWidget);
       expect(tester.binding.transientCallbackCount, 0);
@@ -777,7 +786,7 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
       await tester.pump();
-      await typeWords(tester, rig, secondLine);
+      await typeLine(tester, rig, secondLine);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(lyricLineKey(2)), findsOneWidget);
       expect(tester.binding.transientCallbackCount, 0);
@@ -789,7 +798,7 @@ void main() {
       final rig = GameRig();
       await rig.pump(tester);
       await changeLine(tester, rig);
-      await typeWords(tester, rig, secondLine);
+      await typeLine(tester, rig, secondLine);
       expect(tester.binding.transientCallbackCount, greaterThan(0));
       await tester.pump(const Duration(milliseconds: 400));
       tester.platformDispatcher.accessibilityFeaturesTestValue =
@@ -799,7 +808,7 @@ void main() {
           const FakeAccessibilityFeatures();
       await tester.pump();
       // A second slide after the controller was stopped must not throw.
-      await typeWords(tester, rig, thirdLine);
+      await typeLine(tester, rig, thirdLine);
       expect(tester.takeException(), isNull);
       expect(find.byKey(lyricLineKey(3)), findsOneWidget);
       expect(tester.binding.transientCallbackCount, greaterThan(0));

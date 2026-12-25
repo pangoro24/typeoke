@@ -30,6 +30,7 @@ List<String> _describe(List<SyncEvent> events) => [
       SyncPaused(:final positionMs) => 'paused $positionMs',
       SyncResumed(:final positionMs) => 'resumed $positionMs',
       SyncSeek(:final fromMs, :final toMs) => 'seek $fromMs>$toMs',
+      SyncSpeedRefused(:final positionMs) => 'refused $positionMs',
     },
 ];
 
@@ -254,6 +255,48 @@ void main() {
     rig.clock.poll();
     expect(rig.clock.positionMs, 0);
     expect(rig.events, isEmpty);
+  });
+
+  for (final pct in [100, 90, 80, 75]) {
+    test('at $pct % the playhead follows with no false jump', () {
+      final rig = _Rig()..clock.targetSpeedPct = pct;
+      rig.player.play();
+      rig.run(2000);
+      rig.wall += 50;
+      expect(rig.clock.positionMs, 20 * pct + pct ~/ 2);
+      // Throttled frames: one reading 10 s late.
+      rig.wall += 9950;
+      rig.player.advance(10000);
+      rig.clock.poll();
+      expect(rig.events, hasLength(1));
+      expect(rig.clock.positionMs, 120 * pct);
+      rig.player.seek(120 * pct + 1600);
+      rig.clock.poll();
+      expect(rig.events.last, isA<SyncSeek>());
+    });
+  }
+
+  test('a speed that changes is set back, also after a cue', () {
+    final rig = _Rig()..clock.targetSpeedPct = 80;
+    rig.player.cue();
+    rig.player.changeRate(100);
+    rig.player.play();
+    expect(rig.player.playbackRatePct, 80);
+    rig.run(1000);
+    rig.player.changeRate(125);
+    rig.run(3000);
+    expect(rig.player.playbackRatePct, 80);
+    expect(rig.events, hasLength(1));
+  });
+
+  test('a speed the video refuses is reported once, after 2 s', () {
+    final rig = _Rig()..player.refusesRate = true;
+    rig.clock.targetSpeedPct = 75;
+    rig.player.play();
+    rig.run(1900);
+    expect(rig.events, hasLength(1));
+    rig.run(3000);
+    expect(_describe(rig.events), ['resumed 0', 'refused 2000']);
   });
 
   test('dispose stops the clock from reacting to the player', () {

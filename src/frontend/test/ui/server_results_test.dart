@@ -516,7 +516,7 @@ void main() {
 
     expect(find.text(long), findsOneWidget);
     expect(tester.takeException(), isNull);
-    // And once it is resolved, with its tier beside it.
+    // And once it is resolved, with its result beside it.
     await rig.run(tester, 14000);
     expect(tester.takeException(), isNull);
   });

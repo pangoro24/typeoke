@@ -56,6 +56,27 @@ void main() {
     );
   });
 
+  test('a play stored without a speed is read as normal speed, while a new '
+      'session must say it', () {
+    const old = {'accent_insensitive': true, 'case_insensitive': false};
+    expect(
+      PlayHistoryEntry.fromJson(_entry({'settings': old})).settings.speedPct,
+      100,
+    );
+    final slow = _entry({
+      'settings': {...old, 'speed_pct': 75},
+    });
+    expect(PlayHistoryEntry.fromJson(slow).settings.speedPct, 75);
+    expect(
+      () => SessionStarted.fromJson({
+        'sessionId': 's',
+        'timeline': timelineJson,
+        'settings': old,
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('account with and without an expiry', () {
     Map<String, Object?> body(Object? expires) => {
       'plan': expires == null ? 'free' : 'max',

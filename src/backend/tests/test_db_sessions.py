@@ -17,7 +17,7 @@ from typeoke_core import call_budget, db, sessions, settings
 from typeoke_core.models import PlaySettings, timeline_to_json
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
-SETTINGS = PlaySettings(accent_insensitive=True, case_insensitive=False)
+SETTINGS = PlaySettings(accent_insensitive=True, case_insensitive=False, speed_pct=75)
 DURATION = 210
 STARTED = db.StartOutcome.STARTED
 DAILY_LIMIT = db.StartOutcome.DAILY_LIMIT
@@ -107,6 +107,17 @@ def test_a_start_writes_the_counter_pointer_session_and_play(table_name: str) ->
     assert stored["settings"] == SETTINGS and stored["startedAt"] == int(NOW.timestamp())
     assert timeline_to_json(stored["timeline"]) == timeline_to_json(make_song().timeline)  # type: ignore[arg-type]
     assert sessions.finish_state(stored, NOW) is sessions.FinishState.OPEN
+
+
+def test_a_session_stored_without_a_speed_is_read_as_1x(table_name: str, moto_client: Any) -> None:
+    begin("s-1")
+    moto_client.update_item(
+        TableName=table_name,
+        Key=db.session_key(SUB, "s-1").as_item(),
+        UpdateExpression="REMOVE settings.speed_pct",
+    )
+    stored = db.get_session(SUB, "s-1")
+    assert stored is not None and stored["settings"] == PlaySettings(True, False, 100)
 
 
 def test_an_unknown_session_is_none(table_name: str) -> None:
@@ -327,6 +338,7 @@ def test_an_accepted_finish_stores_the_summary_and_adds_to_the_total(table_name:
     assert play["maxCombo"] == {"N": "12"} and play["seeked"] == {"BOOL": True}
     assert play["date"] == {"N": str(int(at.timestamp()))}
     assert play["settings"]["M"]["accent_insensitive"] == {"BOOL": True}
+    assert play["settings"]["M"]["speed_pct"] == {"N": "75"}
     assert (play["title"]["S"], play["artist"]["S"]) == ("Fake Title", "Fake Artist")
     assert "expiresAt" not in play
     stored = db.get_session(SUB, "s-1")

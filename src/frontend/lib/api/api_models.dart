@@ -210,7 +210,7 @@ class PlayHistoryEntry {
       title: _string(map, 'title'),
       artist: _string(map, 'artist'),
       status: status,
-      settings: _settings(map['settings']),
+      settings: _storedSettings(map['settings']),
       rejectionReason: reason is String ? reason : null,
       score: map.containsKey('score') ? _int(map, 'score') : null,
       rank: rank,
@@ -403,6 +403,11 @@ T _byWire<T extends Enum>(
 
 Plan _plan(Object? raw) =>
     _byWire(Plan.values, raw, 'plan', (plan) => plan.wire);
+
+/// The settings of a stored play. A play saved before the speed could be chosen
+/// has no `speed_pct` and was played at normal speed.
+PlaySettings _storedSettings(Object? raw) =>
+    _settings(raw is Map<String, Object?> ? {'speed_pct': 100, ...raw} : raw);
 
 PlaySettings _settings(Object? raw) {
   final outcome = parsePlaySettings(raw);

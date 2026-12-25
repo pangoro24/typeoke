@@ -94,6 +94,13 @@ def put_play(
     put(moto_client, db.play_key(sub, started_at, session_id), **attributes)
 
 
+SETTINGS_AT_075: dict[str, Any] = {
+    "M": {
+        "accent_insensitive": {"BOOL": True},
+        "case_insensitive": {"BOOL": False},
+        "speed_pct": {"N": "75"},
+    }
+}
 ACCEPTED: dict[str, dict[str, Any]] = {
     "score": number(1234),
     "rank": text("A"),
@@ -225,7 +232,7 @@ def test_9_1_forty_five_plays_come_in_pages_of_20_20_5_newest_first(moto_client:
 
 def test_9_1_the_statuses_and_fields_of_each_kind_of_play(moto_client: Any) -> None:
     base = T0 - timedelta(hours=3)
-    put_play(moto_client, base, "accepted", extra=ACCEPTED)
+    put_play(moto_client, base, "accepted", extra={**ACCEPTED, "settings": SETTINGS_AT_075})
     rejection = {"reason": text("NON_MONOTONIC_TIME")}
     put_play(moto_client, base + timedelta(minutes=1), "rejected", extra=rejection)
     put_play(moto_client, base + timedelta(minutes=2), "abandoned")
@@ -241,7 +248,10 @@ def test_9_1_the_statuses_and_fields_of_each_kind_of_play(moto_client: Any) -> N
     assert set(accepted) == ACCEPTED_KEYS and accepted["status"] == "accepted"
     assert accepted["score"] == 1234 and accepted["seeked"] is False
     assert accepted["startedAt"] == "2026-12-06T09:00:00Z" and accepted["videoId"] == VIDEO_ID
-    assert accepted["settings"] == {"accent_insensitive": True, "case_insensitive": False}
+    # The items without a stored speed were played at 1x.
+    old = {"accent_insensitive": True, "case_insensitive": False, "speed_pct": 100}
+    assert rejected["settings"] == old == abandoned["settings"]
+    assert accepted["settings"] == {**old, "speed_pct": 75}
 
 
 def test_a_play_still_open_is_left_out_of_the_page(moto_client: Any) -> None:

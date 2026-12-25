@@ -1,0 +1,141 @@
+{
+  "name": "bonus-only-on-time-and-exact",
+  "description": "Exact and ON_TIME: 50 + 50. Exact but LATE (30001 > 30000): 40, no bonus. ON_TIME with 4/5 at combo 2: 40, no bonus (criterion 2.6). Score 180; accuracy 2.8/3 = 9333 bp; base 150.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 10000
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 25000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 20000
+          }
+        ]
+      },
+      {
+        "start_ms": 30000,
+        "end_ms": 35000,
+        "text": "abcde",
+        "words": [
+          {
+            "text": "abcde",
+            "expected_ms": 30000
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 30001,
+      "line": 1,
+      "text": "abcde"
+    },
+    {
+      "type": "line",
+      "t": 30001,
+      "line": 2,
+      "text": "abcdx"
+    }
+  ],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 180,
+      "accuracy_bp": 9333,
+      "hit_rate_bp": 10000,
+      "max_combo": 3,
+      "rank": "S",
+      "seeked": false,
+      "scorable_lines": 3,
+      "hit_lines": 3,
+      "max_base_score": 150,
+      "lines": [
+        {
+          "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 50,
+          "bonus": 50
+        },
+        {
+          "line": 1,
+          "timing": "LATE",
+          "accuracy": {
+            "num": 5,
+            "den": 5
+          },
+          "points": 40,
+          "bonus": 0
+        },
+        {
+          "line": 2,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 4,
+            "den": 5
+          },
+          "points": 40,
+          "bonus": 0
+        }
+      ]
+    }
+  }
+}

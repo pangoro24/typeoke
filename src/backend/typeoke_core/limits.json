@@ -15,7 +15,7 @@
   "plausibility_max_chars_per_second": 20,
   "plausibility_window_ms": 10000,
   "max_events": 5000,
-  "max_commit_text_length": 64,
+  "max_commit_text_length": 300,
   "max_body_bytes": 4096,
   "max_finish_body_bytes": 524288
 }

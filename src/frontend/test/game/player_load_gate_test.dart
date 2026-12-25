@@ -15,6 +15,8 @@ class _Rig {
     pauseCall: () => calls.add('pause'),
     cueCall: () => calls.add('cue'),
     destroyCall: () => calls.add('destroy'),
+    readRate: () => 90,
+    rateCall: (pct) => calls.add('rate $pct'),
   );
 
   _Rig() {
@@ -46,7 +48,9 @@ void main() {
     rig.gate.play();
     rig.gate.pause();
     rig.gate.cue();
+    rig.gate.setPlaybackRate(75);
     expect(rig.calls, isEmpty);
+    expect(rig.gate.playbackRatePct, 100);
     rig.gate.reportReady();
     await tester.pump(const Duration(seconds: 20));
     expect(rig.errors, isEmpty);
@@ -55,7 +59,9 @@ void main() {
     expect(rig.gate.currentTimeMs, 4200);
     rig.gate.play();
     rig.gate.pause();
-    expect(rig.calls, ['play', 'pause']);
+    rig.gate.setPlaybackRate(75);
+    expect(rig.gate.playbackRatePct, 90);
+    expect(rig.calls, ['play', 'pause', 'rate 75']);
   });
 
   testWidgets('maps raw state and error codes', (tester) async {

@@ -34,6 +34,7 @@ const String _renewal = 'sim-renewal';
 const String _challengeId = 'sim-challenge';
 const int _historyPageSize = 20;
 const int _historyEntries = 25;
+const int _playsWithSpeed = 18;
 
 const Map<String, int> _refusalStatus = {
   'INVALID_URL': 400,
@@ -460,7 +461,12 @@ class SimulatedServer extends http.BaseClient {
         _ => 'expired',
       },
       if (kind == 3) 'reason': 'NON_MONOTONIC_TIME',
-      'settings': {'accent_insensitive': i.isEven, 'case_insensitive': true},
+      'settings': {
+        'accent_insensitive': i.isEven,
+        'case_insensitive': true,
+        // The oldest plays were stored before the speed could be chosen.
+        if (i < _playsWithSpeed) 'speed_pct': speedPcts[i % speedPcts.length],
+      },
       if (kind < 3) ...{
         'score': 3000 - i * 40,
         'rank': const ['S', 'A', 'B'][kind],

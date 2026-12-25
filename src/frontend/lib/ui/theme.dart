@@ -1,4 +1,4 @@
-/// Theme tokens of the application (ui-brief: palette, tier colors, font,
+/// Theme tokens of the application (ui-brief: palette, result colors, font,
 /// spacing, focus ring, reduced motion).
 library;
 
@@ -52,11 +52,10 @@ final WidgetStateProperty<Color?> noPressRipple =
           states.contains(WidgetState.pressed) ? const Color(0x00000000) : null,
     );
 
-/// Colors and shape of one tier: fixed values, the same in light and dark, each
-/// chip carrying its own text color. The tier is always told by the icon and the
-/// name as well (requirement 16.2).
-class TierStyle {
-  const TierStyle({
+/// The look of one line result: the fill of its chip, the text and icon color
+/// on it and the icon. The result is always told by the icon and the name too.
+class ResultStyle {
+  const ResultStyle({
     required this.fill,
     required this.onFill,
     required this.icon,
@@ -67,63 +66,32 @@ class TierStyle {
   final IconData icon;
 }
 
-/// The tier palette (ui-brief "Tier palette"), a theme extension so it never
-/// follows the seed. Fills run over the whole lightness range, so tiers stay
-/// apart under protanopia, deuteranopia and tritanopia.
-@immutable
-class TierPalette extends ThemeExtension<TierPalette> {
-  const TierPalette();
+/// The fill of a wrong or forgotten letter, and of a MISS. Fixed: these colors
+/// never follow the seed.
+const Color wrongLetterFill = Color(0xFFA3290A);
 
-  static const Color _darkText = Color(0xFF1D1B20);
-  static const Color _lightText = Color(0xFFFFFFFF);
+/// The text on [wrongLetterFill].
+const Color wrongLetterText = Color(0xFFFFFFFF);
 
-  /// Every tier, in the order of the brief.
-  static const Map<Tier, TierStyle> styles = {
-    Tier.perfect: TierStyle(
-      fill: Color(0xFFE8B923),
-      onFill: _darkText,
-      icon: Icons.star,
-    ),
-    Tier.great: TierStyle(
-      fill: Color(0xFF5FD4A0),
-      onFill: _darkText,
-      icon: Icons.done_all,
-    ),
-    Tier.good: TierStyle(
-      fill: Color(0xFFA9C4EE),
-      onFill: _darkText,
-      icon: Icons.check,
-    ),
-    Tier.ok: TierStyle(
-      fill: Color(0xFF4A4F57),
-      onFill: _lightText,
-      icon: Icons.remove,
-    ),
-    Tier.early: TierStyle(
-      fill: Color(0xFF8E3AA8),
-      onFill: _lightText,
-      icon: Icons.schedule,
-    ),
-    Tier.miss: TierStyle(
-      fill: Color(0xFFA3290A),
-      onFill: _lightText,
-      icon: Icons.close,
-    ),
-  };
-
-  /// The style of [tier].
-  TierStyle styleOf(Tier tier) => styles[tier]!;
-
-  /// The palette of the theme in [context].
-  static TierPalette of(BuildContext context) =>
-      Theme.of(context).extension<TierPalette>() ?? const TierPalette();
-
-  @override
-  TierPalette copyWith() => this;
-
-  @override
-  TierPalette lerp(ThemeExtension<TierPalette>? other, double t) => this;
-}
+/// The three results. Fills far apart in lightness, so they stay apart under
+/// the three forms of color blindness.
+const Map<Timing, ResultStyle> resultStyles = {
+  Timing.onTime: ResultStyle(
+    fill: Color(0xFF5FD4A0),
+    onFill: Color(0xFF1D1B20),
+    icon: Icons.check,
+  ),
+  Timing.late: ResultStyle(
+    fill: Color(0xFFA9C4EE),
+    onFill: Color(0xFF1D1B20),
+    icon: Icons.schedule,
+  ),
+  Timing.miss: ResultStyle(
+    fill: wrongLetterFill,
+    onFill: wrongLetterText,
+    icon: Icons.close,
+  ),
+};
 
 /// Light and dark themes, both from the one seed.
 abstract final class AppTheme {
@@ -140,7 +108,6 @@ abstract final class AppTheme {
       colorScheme: scheme,
       fontFamily: kFontFamily,
       materialTapTargetSize: MaterialTapTargetSize.padded,
-      extensions: const [TierPalette()],
     ).copyWith(
       appBarTheme: AppBarTheme(
         centerTitle: false,

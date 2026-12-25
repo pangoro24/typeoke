@@ -8,9 +8,10 @@
       "type": "object",
       "properties": {
         "accent_insensitive": {"type": "boolean"},
-        "case_insensitive": {"type": "boolean"}
+        "case_insensitive": {"type": "boolean"},
+        "speed_pct": {"type": "integer", "enum": [75, 80, 90, 100]}
       },
-      "required": ["accent_insensitive", "case_insensitive"],
+      "required": ["accent_insensitive", "case_insensitive", "speed_pct"],
       "additionalProperties": false
     }
   },

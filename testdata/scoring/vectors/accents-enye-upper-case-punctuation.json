@@ -1,22 +1,15 @@
 {
   "name": "accents-enye-upper-case-punctuation",
-  "description": "Both options on (default). Canción, typed cancion (accent ignored); ¡Ñandú! typed ñandú (the ñ decomposes to n + a mark, the mark is removed; the leading inverted mark and the exclamation are punctuation); DON’T typed DON'T (U+2019 and the ASCII apostrophe are both removed); SÍ? typed si. Song-normalized lengths 7, 5, 4, 2 (total 18); every word accuracy 1.",
+  "description": "Default options: accents, ñ, capitals, inverted marks and both apostrophes do not matter: 7 + 5 + 4 + 2 = 18/18, 180 + 50.",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,7 +23,7 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
@@ -38,23 +31,23 @@
       {
         "start_ms": 30000,
         "end_ms": 35000,
-        "text": "Canción, ¡Ñandú! DON’T SÍ?",
+        "text": "Canción, ¡ñandú! DON’T Sí?",
         "words": [
           {
             "text": "Canción,",
-            "expected_ms": 31750
+            "expected_ms": 30000
           },
           {
-            "text": "¡Ñandú!",
-            "expected_ms": 33000
+            "text": "¡ñandú!",
+            "expected_ms": 30000
           },
           {
             "text": "DON’T",
-            "expected_ms": 34000
+            "expected_ms": 30000
           },
           {
-            "text": "SÍ?",
-            "expected_ms": 34500
+            "text": "Sí?",
+            "expected_ms": 30000
           }
         ]
       }
@@ -62,92 +55,43 @@
   },
   "settings": {
     "accent_insensitive": true,
-    "case_insensitive": true
+    "case_insensitive": true,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
-      "t": 31750,
-      "word": 0,
-      "text": "cancion"
-    },
-    {
-      "type": "commit",
-      "t": 33000,
-      "word": 1,
-      "text": "ñandú"
-    },
-    {
-      "type": "commit",
-      "t": 34000,
-      "word": 2,
-      "text": "DON'T"
-    },
-    {
-      "type": "commit",
-      "t": 34500,
-      "word": 3,
-      "text": "si"
+      "type": "line",
+      "t": 30000,
+      "line": 0,
+      "text": "cancion ñandú DON'T si"
     }
   ],
   "expected": {
     "result": {
       "settings": {
         "accent_insensitive": true,
-        "case_insensitive": true
+        "case_insensitive": true,
+        "speed_pct": 100
       },
       "score": 230,
       "accuracy_bp": 10000,
       "hit_rate_bp": 10000,
-      "max_combo": 4,
+      "max_combo": 1,
       "rank": "S",
       "seeked": false,
-      "scorable_words": 4,
-      "hit_words": 4,
+      "scorable_lines": 1,
+      "hit_lines": 1,
       "max_base_score": 180,
       "lines": [
         {
           "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 18,
+            "den": 18
+          },
           "points": 180,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 0,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 7,
-                "den": 7
-              },
-              "points": 70
-            },
-            {
-              "word": 1,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 5,
-                "den": 5
-              },
-              "points": 50
-            },
-            {
-              "word": 2,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 4,
-                "den": 4
-              },
-              "points": 40
-            },
-            {
-              "word": 3,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            }
-          ]
+          "bonus": 50
         }
       ]
     }

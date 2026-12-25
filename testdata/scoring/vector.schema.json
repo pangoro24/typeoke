@@ -18,37 +18,16 @@
         "lead_in_ms": {
           "$ref": "#/$defs/uint"
         },
-        "miss_window_ms": {
+        "late_margin_ms": {
           "$ref": "#/$defs/uint"
         },
         "min_accuracy_pct": {
           "$ref": "#/$defs/uint"
         },
-        "tier_perfect_limit_ms": {
+        "timing_on_time_pct": {
           "$ref": "#/$defs/uint"
         },
-        "tier_great_limit_ms": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_good_limit_ms": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_ok_limit_ms": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_perfect_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_great_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_good_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_ok_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_early_pct": {
+        "timing_late_pct": {
           "$ref": "#/$defs/uint"
         },
         "base_points_per_char": {
@@ -57,7 +36,7 @@
         "combo_base_pct": {
           "$ref": "#/$defs/uint"
         },
-        "combo_step_words": {
+        "combo_step_lines": {
           "$ref": "#/$defs/uint"
         },
         "combo_step_pct": {
@@ -105,20 +84,13 @@
       },
       "required": [
         "lead_in_ms",
-        "miss_window_ms",
+        "late_margin_ms",
         "min_accuracy_pct",
-        "tier_perfect_limit_ms",
-        "tier_great_limit_ms",
-        "tier_good_limit_ms",
-        "tier_ok_limit_ms",
-        "tier_perfect_pct",
-        "tier_great_pct",
-        "tier_good_pct",
-        "tier_ok_pct",
-        "tier_early_pct",
+        "timing_on_time_pct",
+        "timing_late_pct",
         "base_points_per_char",
         "combo_base_pct",
-        "combo_step_words",
+        "combo_step_lines",
         "combo_step_pct",
         "combo_cap_pct",
         "combo_accuracy_pct",
@@ -142,37 +114,16 @@
         "lead_in_ms": {
           "$ref": "#/$defs/uint"
         },
-        "miss_window_ms": {
+        "late_margin_ms": {
           "$ref": "#/$defs/uint"
         },
         "min_accuracy_pct": {
           "$ref": "#/$defs/uint"
         },
-        "tier_perfect_limit_ms": {
+        "timing_on_time_pct": {
           "$ref": "#/$defs/uint"
         },
-        "tier_great_limit_ms": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_good_limit_ms": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_ok_limit_ms": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_perfect_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_great_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_good_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_ok_pct": {
-          "$ref": "#/$defs/uint"
-        },
-        "tier_early_pct": {
+        "timing_late_pct": {
           "$ref": "#/$defs/uint"
         },
         "base_points_per_char": {
@@ -181,7 +132,7 @@
         "combo_base_pct": {
           "$ref": "#/$defs/uint"
         },
-        "combo_step_words": {
+        "combo_step_lines": {
           "$ref": "#/$defs/uint"
         },
         "combo_step_pct": {
@@ -308,11 +259,21 @@
         },
         "case_insensitive": {
           "type": "boolean"
+        },
+        "speed_pct": {
+          "type": "integer",
+          "enum": [
+            100,
+            90,
+            80,
+            75
+          ]
         }
       },
       "required": [
         "accent_insensitive",
-        "case_insensitive"
+        "case_insensitive",
+        "speed_pct"
       ],
       "additionalProperties": false
     },
@@ -463,10 +424,10 @@
         "seeked": {
           "type": "boolean"
         },
-        "scorable_words": {
+        "scorable_lines": {
           "$ref": "#/$defs/uint"
         },
-        "hit_words": {
+        "hit_lines": {
           "$ref": "#/$defs/uint"
         },
         "max_base_score": {
@@ -480,67 +441,44 @@
               "line": {
                 "$ref": "#/$defs/uint"
               },
+              "timing": {
+                "enum": [
+                  "ON_TIME",
+                  "LATE",
+                  "MISS"
+                ]
+              },
+              "accuracy": {
+                "type": "object",
+                "properties": {
+                  "num": {
+                    "$ref": "#/$defs/uint"
+                  },
+                  "den": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "num",
+                  "den"
+                ],
+                "additionalProperties": false
+              },
               "points": {
                 "$ref": "#/$defs/uint"
               },
               "bonus": {
                 "$ref": "#/$defs/uint"
-              },
-              "words": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "word": {
-                      "$ref": "#/$defs/uint"
-                    },
-                    "tier": {
-                      "enum": [
-                        "PERFECT",
-                        "GREAT",
-                        "GOOD",
-                        "OK",
-                        "EARLY",
-                        "MISS"
-                      ]
-                    },
-                    "accuracy": {
-                      "type": "object",
-                      "properties": {
-                        "num": {
-                          "$ref": "#/$defs/uint"
-                        },
-                        "den": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 9007199254740991
-                        }
-                      },
-                      "required": [
-                        "num",
-                        "den"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "points": {
-                      "$ref": "#/$defs/uint"
-                    }
-                  },
-                  "required": [
-                    "word",
-                    "tier",
-                    "accuracy",
-                    "points"
-                  ],
-                  "additionalProperties": false
-                }
               }
             },
             "required": [
               "line",
+              "timing",
+              "accuracy",
               "points",
-              "bonus",
-              "words"
+              "bonus"
             ],
             "additionalProperties": false
           }
@@ -554,8 +492,8 @@
         "max_combo",
         "rank",
         "seeked",
-        "scorable_words",
-        "hit_words",
+        "scorable_lines",
+        "hit_lines",
         "max_base_score",
         "lines"
       ],

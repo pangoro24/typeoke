@@ -12,6 +12,7 @@ void main() {
       expect(settings.reduceMotion, isFalse);
       expect(settings.playerOptions.accentInsensitive, isTrue);
       expect(settings.playerOptions.caseInsensitive, isTrue);
+      expect(settings.playerOptions.speedPct, 100);
     },
   );
 
@@ -30,12 +31,14 @@ void main() {
       'change of song, and a new page starts from the defaults again', () {
     final settings = AppSettings();
     settings.rememberPlayerOptions(
-      const PlaySettings(accentInsensitive: false, caseInsensitive: true),
+      const PlaySettings(
+        accentInsensitive: false,
+        caseInsensitive: true,
+        speedPct: 75,
+      ),
     );
-    expect(
-      settings.playerOptions,
-      const PlaySettings(accentInsensitive: false, caseInsensitive: true),
-    );
+    expect(settings.playerOptions.speedPct, 75);
+    expect(settings.playerOptions.accentInsensitive, isFalse);
     expect(AppSettings().playerOptions.accentInsensitive, isTrue);
   });
 

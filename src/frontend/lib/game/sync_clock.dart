@@ -15,6 +15,11 @@
 /// [SyncSeek] with the old and the new position (14.5). The first playback is
 /// reported as a [SyncResumed] too and is never a seek: the clock has no
 /// earlier position to compare with.
+///
+/// The playhead is song time: the wall-clock progress is multiplied by the
+/// speed the player reports. While playing, a speed other than
+/// [SyncClock.targetSpeedPct] is set back; when the player has not taken it
+/// after [speedGraceMs], [SyncSpeedRefused] is reported once.
 library;
 
 import 'dart:async';
@@ -29,8 +34,11 @@ const Duration syncPollInterval = Duration(milliseconds: 100);
 /// wall-clock progress, is a seek (requirement 14.5).
 const int seekThresholdMs = 1500;
 
-/// Longest wall-clock interpolation after a reading, in milliseconds.
+/// Longest wall-clock interpolation after a reading, in real milliseconds.
 const int maxInterpolationMs = 300;
+
+/// Real time the player has to take the wanted speed (requirement 3.4).
+const int speedGraceMs = 2000;
 
 /// Something the clock detected about the playhead.
 sealed class SyncEvent {
@@ -62,6 +70,11 @@ final class SyncSeek extends SyncEvent {
   int get toMs => positionMs;
 }
 
+/// The player did not take the wanted speed in time.
+final class SyncSpeedRefused extends SyncEvent {
+  const SyncSpeedRefused(super.positionMs);
+}
+
 /// Reads a [PlayerClock] and keeps the game playhead.
 class SyncClock {
   /// Watches [player]; [nowMs] is a monotonic wall clock in milliseconds
@@ -85,6 +98,20 @@ class SyncClock {
   int _anchorWallMs = 0;
   int _floorMs = 0;
   int? _lastPollWallMs;
+  int _ratePct = 100;
+  int? _targetSpeedPct;
+  int? _wrongSinceWallMs;
+  bool _refusalReported = false;
+
+  /// The speed the play must run at; null leaves the player alone.
+  set targetSpeedPct(int? pct) {
+    _targetSpeedPct = pct;
+    _wrongSinceWallMs = null;
+    _refusalReported = false;
+    if (pct != null && _player.playbackRatePct != pct) {
+      _player.setPlaybackRate(pct);
+    }
+  }
 
   /// Every pause, resume and seek, in order.
   Stream<SyncEvent> get events => _events.stream;
@@ -93,11 +120,12 @@ class SyncClock {
   bool get running => _running;
 
   /// The playhead in milliseconds: the last reading plus the wall-clock time
-  /// since it (at most [maxInterpolationMs]), never below an earlier value.
+  /// since it (at most [maxInterpolationMs]) at the player's speed, never below
+  /// an earlier value.
   int get positionMs {
     if (!_running) return _floorMs;
     final elapsed = math.min(_nowMs() - _anchorWallMs, maxInterpolationMs);
-    return math.max(_floorMs, _anchorMs + elapsed);
+    return math.max(_floorMs, _anchorMs + elapsed * _ratePct ~/ 100);
   }
 
   /// Reads the player when [syncPollInterval] has passed since the last
@@ -116,15 +144,19 @@ class SyncClock {
     _lastPollWallMs = now;
     final reading = _player.currentTimeMs;
     final playing = _player.state == PlayerState.playing;
+    final rate = _player.playbackRatePct;
     if (!_started) {
       if (playing) {
         _started = true;
+        _ratePct = rate;
         _begin(reading, now);
         _events.add(SyncResumed(reading));
+        _holdSpeed(now);
       }
       return;
     }
     _floorMs = positionMs;
+    _ratePct = rate;
     _checkSeek(reading, now);
     if (_running && playing) {
       _anchorMs = reading;
@@ -138,12 +170,30 @@ class SyncClock {
         _events.add(SyncResumed(_floorMs));
       }
     }
+    _holdSpeed(now);
   }
 
   /// Stops listening and closes [events].
   void dispose() {
     unawaited(_subscription.cancel());
     unawaited(_events.close());
+  }
+
+  void _holdSpeed(int now) {
+    final target = _targetSpeedPct;
+    if (target == null ||
+        _player.state != PlayerState.playing ||
+        _player.playbackRatePct == target) {
+      _wrongSinceWallMs = null;
+      return;
+    }
+    final since = _wrongSinceWallMs ??= now;
+    _player.setPlaybackRate(target);
+    _ratePct = _player.playbackRatePct;
+    if (!_refusalReported && now - since >= speedGraceMs) {
+      _refusalReported = true;
+      _events.add(SyncSpeedRefused(positionMs));
+    }
   }
 
   void _begin(int positionMs, int now) {
@@ -167,11 +217,14 @@ class SyncClock {
   /// playhead should be. The expected position uses the whole wall-clock time
   /// since the last reading, not the [maxInterpolationMs] cap of the displayed
   /// playhead: when frames are throttled (a background tab) and the reading is
-  /// late, a normal player that moved as much as the wall clock is no seek.
+  /// late, a normal player that moved as much as the wall clock is no seek. The
+  /// wall-clock time counts at the player's speed; the threshold is song time.
   /// A player that reports `playing` but does not move is no seek either until
   /// the lag exceeds [seekThresholdMs], because every reading re-anchors.
   void _checkSeek(int reading, int now) {
-    final expected = _running ? _anchorMs + (now - _anchorWallMs) : _floorMs;
+    final expected = _running
+        ? _anchorMs + (now - _anchorWallMs) * _ratePct ~/ 100
+        : _floorMs;
     if ((reading - expected).abs() <= seekThresholdMs) return;
     final from = math.max(_floorMs, expected);
     _anchorMs = reading;

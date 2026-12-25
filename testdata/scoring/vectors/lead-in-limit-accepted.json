@@ -1,22 +1,15 @@
 {
   "name": "lead-in-limit-accepted",
-  "description": "The lead-in limit is inclusive: a commit at exactly 8500 (line start 10000 - 1500) is accepted. Expected 11800, delta -3300: OK (30 %), accuracy 5/5. Arithmetic: word 0 typed 'Hello' delta -3300 OK(30) accuracy 5/5 combo 0(100): N = 10 x 5 x 5 x 30 x 100 = 750000, D = 5 x 10000 = 50000, 750000/50000 = 15.0000 -> 15.",
+  "description": "Running timeline (lines at 10000, 20000, 24025; Lexp 15, 5, 6; max base 260). Line 0 opens at 10000 - 1500 = 8500: an event there is accepted (criterion 1.7). 150 + 50 = 200; accuracy 1/3; rank A: 20000 >= 19500.",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,7 +23,7 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
@@ -92,124 +85,63 @@
   },
   "settings": {
     "accent_insensitive": true,
-    "case_insensitive": true
+    "case_insensitive": true,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
+      "type": "line",
       "t": 8500,
-      "word": 0,
-      "text": "Hello"
+      "line": 0,
+      "text": "Hello, bright moon"
     }
   ],
   "expected": {
     "result": {
       "settings": {
         "accent_insensitive": true,
-        "case_insensitive": true
+        "case_insensitive": true,
+        "speed_pct": 100
       },
-      "score": 15,
-      "accuracy_bp": 1250,
-      "hit_rate_bp": 1250,
-      "max_combo": 0,
-      "rank": "D",
+      "score": 200,
+      "accuracy_bp": 3333,
+      "hit_rate_bp": 3333,
+      "max_combo": 1,
+      "rank": "A",
       "seeked": false,
-      "scorable_words": 8,
-      "hit_words": 1,
+      "scorable_lines": 3,
+      "hit_lines": 1,
       "max_base_score": 260,
       "lines": [
         {
           "line": 0,
-          "points": 15,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 0,
-              "tier": "OK",
-              "accuracy": {
-                "num": 5,
-                "den": 5
-              },
-              "points": 15
-            },
-            {
-              "word": 1,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            },
-            {
-              "word": 2,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            }
-          ]
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 15,
+            "den": 15
+          },
+          "points": 150,
+          "bonus": 50
         },
         {
           "line": 1,
+          "timing": "MISS",
+          "accuracy": {
+            "num": 0,
+            "den": 1
+          },
           "points": 0,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 3,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            },
-            {
-              "word": 4,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            }
-          ]
+          "bonus": 0
         },
         {
           "line": 2,
+          "timing": "MISS",
+          "accuracy": {
+            "num": 0,
+            "den": 1
+          },
           "points": 0,
-          "bonus": 0,
-          "words": [
-            {
-              "word": 5,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            },
-            {
-              "word": 6,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            },
-            {
-              "word": 7,
-              "tier": "MISS",
-              "accuracy": {
-                "num": 0,
-                "den": 1
-              },
-              "points": 0
-            }
-          ]
+          "bonus": 0
         }
       ]
     }

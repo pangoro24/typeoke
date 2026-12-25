@@ -1,22 +1,15 @@
 {
   "name": "repeated-lines",
-  "description": "The same line text three times (a chorus) at 10000, 16000 and 22000; global word indexes 0 to 8 identify the words, so each repetition is judged on its own. All words are typed exactly at their expected time; every line gets its bonus.",
+  "description": "The same text three times (a chorus): the line index tells them apart. Lexp 9, 90 points each (combo 0, 1, 2) and a bonus each: 420; base 270; rank S.",
   "config": {
     "lead_in_ms": 1500,
-    "miss_window_ms": 3500,
+    "late_margin_ms": 3000,
     "min_accuracy_pct": 60,
-    "tier_perfect_limit_ms": 600,
-    "tier_great_limit_ms": 1200,
-    "tier_good_limit_ms": 2200,
-    "tier_ok_limit_ms": 3500,
-    "tier_perfect_pct": 100,
-    "tier_great_pct": 80,
-    "tier_good_pct": 55,
-    "tier_ok_pct": 30,
-    "tier_early_pct": 10,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
     "base_points_per_char": 10,
     "combo_base_pct": 100,
-    "combo_step_words": 10,
+    "combo_step_lines": 4,
     "combo_step_pct": 25,
     "combo_cap_pct": 200,
     "combo_accuracy_pct": 80,
@@ -30,46 +23,46 @@
     "expected_time_pct": 90,
     "max_line_window_ms": 6000,
     "last_line_window_ms": 5000,
-    "max_typed_chars": 64
+    "max_typed_chars": 300
   },
   "overrides": {},
   "timeline": {
     "lines": [
       {
         "start_ms": 10000,
-        "end_ms": 16000,
+        "end_ms": 15000,
         "text": "la luna sol",
         "words": [
           {
             "text": "la",
-            "expected_ms": 11200
+            "expected_ms": 10000
           },
           {
             "text": "luna",
-            "expected_ms": 13600
+            "expected_ms": 10000
           },
           {
             "text": "sol",
-            "expected_ms": 15400
+            "expected_ms": 10000
           }
         ]
       },
       {
         "start_ms": 16000,
-        "end_ms": 22000,
+        "end_ms": 21000,
         "text": "la luna sol",
         "words": [
           {
             "text": "la",
-            "expected_ms": 17200
+            "expected_ms": 16000
           },
           {
             "text": "luna",
-            "expected_ms": 19600
+            "expected_ms": 16000
           },
           {
             "text": "sol",
-            "expected_ms": 21400
+            "expected_ms": 16000
           }
         ]
       },
@@ -80,15 +73,15 @@
         "words": [
           {
             "text": "la",
-            "expected_ms": 23000
+            "expected_ms": 22000
           },
           {
             "text": "luna",
-            "expected_ms": 25000
+            "expected_ms": 22000
           },
           {
             "text": "sol",
-            "expected_ms": 26500
+            "expected_ms": 22000
           }
         ]
       }
@@ -96,181 +89,75 @@
   },
   "settings": {
     "accent_insensitive": true,
-    "case_insensitive": true
+    "case_insensitive": true,
+    "speed_pct": 100
   },
   "events": [
     {
-      "type": "commit",
-      "t": 11200,
-      "word": 0,
-      "text": "la"
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "la luna sol"
     },
     {
-      "type": "commit",
-      "t": 13600,
-      "word": 1,
-      "text": "luna"
+      "type": "line",
+      "t": 16000,
+      "line": 1,
+      "text": "la luna sol"
     },
     {
-      "type": "commit",
-      "t": 15400,
-      "word": 2,
-      "text": "sol"
-    },
-    {
-      "type": "commit",
-      "t": 17200,
-      "word": 3,
-      "text": "la"
-    },
-    {
-      "type": "commit",
-      "t": 19600,
-      "word": 4,
-      "text": "luna"
-    },
-    {
-      "type": "commit",
-      "t": 21400,
-      "word": 5,
-      "text": "sol"
-    },
-    {
-      "type": "commit",
-      "t": 23000,
-      "word": 6,
-      "text": "la"
-    },
-    {
-      "type": "commit",
-      "t": 25000,
-      "word": 7,
-      "text": "luna"
-    },
-    {
-      "type": "commit",
-      "t": 26500,
-      "word": 8,
-      "text": "sol"
+      "type": "line",
+      "t": 22000,
+      "line": 2,
+      "text": "la luna sol"
     }
   ],
   "expected": {
     "result": {
       "settings": {
         "accent_insensitive": true,
-        "case_insensitive": true
+        "case_insensitive": true,
+        "speed_pct": 100
       },
       "score": 420,
       "accuracy_bp": 10000,
       "hit_rate_bp": 10000,
-      "max_combo": 9,
+      "max_combo": 3,
       "rank": "S",
       "seeked": false,
-      "scorable_words": 9,
-      "hit_words": 9,
+      "scorable_lines": 3,
+      "hit_lines": 3,
       "max_base_score": 270,
       "lines": [
         {
           "line": 0,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 9,
+            "den": 9
+          },
           "points": 90,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 0,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            },
-            {
-              "word": 1,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 4,
-                "den": 4
-              },
-              "points": 40
-            },
-            {
-              "word": 2,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 3,
-                "den": 3
-              },
-              "points": 30
-            }
-          ]
+          "bonus": 50
         },
         {
           "line": 1,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 9,
+            "den": 9
+          },
           "points": 90,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 3,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            },
-            {
-              "word": 4,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 4,
-                "den": 4
-              },
-              "points": 40
-            },
-            {
-              "word": 5,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 3,
-                "den": 3
-              },
-              "points": 30
-            }
-          ]
+          "bonus": 50
         },
         {
           "line": 2,
+          "timing": "ON_TIME",
+          "accuracy": {
+            "num": 9,
+            "den": 9
+          },
           "points": 90,
-          "bonus": 50,
-          "words": [
-            {
-              "word": 6,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 2,
-                "den": 2
-              },
-              "points": 20
-            },
-            {
-              "word": 7,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 4,
-                "den": 4
-              },
-              "points": 40
-            },
-            {
-              "word": 8,
-              "tier": "PERFECT",
-              "accuracy": {
-                "num": 3,
-                "den": 3
-              },
-              "points": 30
-            }
-          ]
+          "bonus": 50
         }
       ]
     }

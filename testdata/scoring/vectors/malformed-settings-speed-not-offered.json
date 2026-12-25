@@ -1,0 +1,105 @@
+{
+  "name": "malformed-settings-speed-not-offered",
+  "description": "Running timeline (lines at 10000, 20000, 24025; Lexp 15, 5, 6; max base 260). Play settings that are malformed (speed not offered): no event index.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 16000,
+        "text": "Hello, bright moon",
+        "words": [
+          {
+            "text": "Hello,",
+            "expected_ms": 11800
+          },
+          {
+            "text": "bright",
+            "expected_ms": 13960
+          },
+          {
+            "text": "moon",
+            "expected_ms": 15400
+          }
+        ]
+      },
+      {
+        "start_ms": 20000,
+        "end_ms": 24025,
+        "text": "Sky up",
+        "words": [
+          {
+            "text": "Sky",
+            "expected_ms": 22174
+          },
+          {
+            "text": "up",
+            "expected_ms": 23623
+          }
+        ]
+      },
+      {
+        "start_ms": 24025,
+        "end_ms": 29025,
+        "text": "La la la",
+        "words": [
+          {
+            "text": "La",
+            "expected_ms": 25525
+          },
+          {
+            "text": "la",
+            "expected_ms": 27025
+          },
+          {
+            "text": "la",
+            "expected_ms": 28525
+          }
+        ]
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 85
+  },
+  "events": [
+    {
+      "type": "line",
+      "t": 10000,
+      "line": 0,
+      "text": "Hello"
+    }
+  ],
+  "expected": {
+    "rejection": {
+      "reason": "MALFORMED_PLAY_SETTINGS",
+      "event_index": null
+    }
+  }
+}

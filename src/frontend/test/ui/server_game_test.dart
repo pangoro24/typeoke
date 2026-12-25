@@ -237,6 +237,40 @@ void main() {
     });
   }
 
+  testWidgets('a refused speed says what a new play counts; Tab reaches "Play '
+      'at 1x", which starts it', (tester) async {
+    final rig = await ServerGameRig.create();
+    rig.player.refusesRate = true;
+    // As the server does, the session echoes the settings asked for.
+    rig.account.startSession = (call) =>
+        jsonReply({...startedBody(), 'settings': call.body['settings']});
+    await rig.open(tester);
+    await tester.tap(find.text('0.80x'));
+    await rig.pressStart(tester);
+    await rig.run(tester, 3000);
+    await rig.settle(tester);
+
+    expect(find.textContaining('does not accept'), findsOneWidget);
+    expect(find.textContaining('Starting counts one play'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await rig.settle(tester);
+    expect(rig.startCalls, 1);
+
+    rig.player.refusesRate = false;
+    final button = find.widgetWithText(FilledButton, 'Play at 1x');
+    for (var i = 0; i < 6; i++) {
+      if (Focus.of(tester.element(find.text('Play at 1x'))).hasFocus) break;
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(button, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await rig.settle(tester);
+    expect(rig.startCalls, 2);
+    expect(rig.player.playbackRatePct, 100);
+    expect(find.textContaining('does not accept'), findsNothing);
+  });
+
   testWidgets('opening the song starts no session and shows what it counts', (
     tester,
   ) async {
@@ -282,7 +316,7 @@ void main() {
     await rig.run(tester, 500);
 
     expect(rig.player.state, PlayerState.playing);
-    expect(find.text('Hello'), findsOneWidget);
+    expect(find.text('Hello bright moon'), findsOneWidget);
     expect(find.text(_counts), findsNothing);
     expect(
       tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,

@@ -36,7 +36,7 @@
   "fixtureTimeBeyondDuration": "Un tiempo está después del final de la canción: {detail}.",
   "fixtureWordWithoutTime": "Una palabra no tiene tiempo: {detail}.",
   "fixtureTimeOnUnscorableWord": "Una palabra sin letras tiene tiempo: {detail}.",
-  "optionsTitle": "Comparación de palabras",
+  "optionsTitle": "Opciones",
   "optionIgnoreAccents": "Ignorar acentos",
   "optionIgnoreCase": "Ignorar mayúsculas y minúsculas",
   "optionOn": "Activado",
@@ -93,18 +93,9 @@
   "errorGameFailed": "El juego se detuvo por un problema interno.",
   "errorNoPlay": "No se registró ninguna partida.",
   "typingAreaLabel": "Área de escritura",
-  "typingHint": "Escribe la palabra resaltada y pulsa Espacio o Intro.",
+  "typingHint": "La línea se envía sola cuando está bien. Pulsa Enter para enviarla con errores.",
   "typingHintReady": "Pulsa Empezar y escribe aquí.",
   "noticeKeyboardLost": "El área de escritura perdió el teclado. Haz clic aquí, o pulsa Tab hasta seleccionarla, para seguir escribiendo.",
-  "lineNotYet": "Todavía no",
-  "wordLockedLabel": "Palabra actual, espera a que empiece la línea",
-  "wordCurrentLabel": "Palabra actual",
-  "tierPerfect": "PERFECT",
-  "tierGreat": "GREAT",
-  "tierGood": "GOOD",
-  "tierOk": "OK",
-  "tierEarly": "EARLY",
-  "tierMiss": "MISS",
   "resume": "Reanudar",
   "noticePaused": "En pausa. Pulsa Reanudar o reproduce el video para seguir.",
   "noticePausedHidden": "En pausa porque saliste de la pestaña. Pulsa Reanudar para seguir.",
@@ -130,14 +121,6 @@
   "@resultsLinePoints": {
     "placeholders": {
       "points": {
-        "type": "String"
-      }
-    }
-  },
-  "resultsLineBonus": "+{bonus} de bonificación de línea",
-  "@resultsLineBonus": {
-    "placeholders": {
-      "bonus": {
         "type": "String"
       }
     }
@@ -516,5 +499,18 @@
   "statusNotCounted": "No contada: {reason}",
   "reasonDamaged": "la grabación de lo que escribiste estaba dañada.",
   "reasonTooFast": "se escribió más rápido de lo que una persona puede.",
-  "reasonTooShort": "la canción avanzó más rápido que el tiempo real."
+  "reasonTooShort": "la canción avanzó más rápido que el tiempo real.",
+  "optionSpeed": "Velocidad",
+  "currentLineLabel": "Línea actual",
+  "resultOnTime": "ON TIME",
+  "resultLate": "LATE",
+  "resultMiss": "MISS",
+  "timeBarExtra": "Tiempo extra",
+  "timeBarWait": "Espera",
+  "timeBarSeconds": "{n} s",
+  "resultsPerfectLine": "+{bonus} línea perfecta",
+  "speedRefused": "Este video no acepta esa velocidad. No se guardó ningún resultado. La partida sigue contando para hoy.",
+  "playAtNormalSpeed": "Jugar a 1x",
+  "historySpeed": "Velocidad {speed}",
+  "popupPoints": "+{points}"
 }

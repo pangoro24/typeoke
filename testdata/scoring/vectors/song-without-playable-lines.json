@@ -1,0 +1,79 @@
+{
+  "name": "song-without-playable-lines",
+  "description": "No line has a letter or digit: n = 0, everything is 0, the rank is D by the special rule.",
+  "config": {
+    "lead_in_ms": 1500,
+    "late_margin_ms": 3000,
+    "min_accuracy_pct": 60,
+    "timing_on_time_pct": 100,
+    "timing_late_pct": 80,
+    "base_points_per_char": 10,
+    "combo_base_pct": 100,
+    "combo_step_lines": 4,
+    "combo_step_pct": 25,
+    "combo_cap_pct": 200,
+    "combo_accuracy_pct": 80,
+    "line_bonus": 50,
+    "default_accent_insensitive": true,
+    "default_case_insensitive": true,
+    "rank_s_pct": 90,
+    "rank_a_pct": 75,
+    "rank_b_pct": 55,
+    "rank_c_pct": 35,
+    "expected_time_pct": 90,
+    "max_line_window_ms": 6000,
+    "last_line_window_ms": 5000,
+    "max_typed_chars": 300
+  },
+  "overrides": {},
+  "timeline": {
+    "lines": [
+      {
+        "start_ms": 10000,
+        "end_ms": 15000,
+        "text": "— !!!",
+        "words": [
+          {
+            "text": "—",
+            "expected_ms": null
+          },
+          {
+            "text": "!!!",
+            "expected_ms": null
+          }
+        ]
+      },
+      {
+        "start_ms": 14000,
+        "end_ms": 19000,
+        "text": "",
+        "words": []
+      }
+    ]
+  },
+  "settings": {
+    "accent_insensitive": true,
+    "case_insensitive": true,
+    "speed_pct": 100
+  },
+  "events": [],
+  "expected": {
+    "result": {
+      "settings": {
+        "accent_insensitive": true,
+        "case_insensitive": true,
+        "speed_pct": 100
+      },
+      "score": 0,
+      "accuracy_bp": 0,
+      "hit_rate_bp": 0,
+      "max_combo": 0,
+      "rank": "D",
+      "seeked": false,
+      "scorable_lines": 0,
+      "hit_lines": 0,
+      "max_base_score": 0,
+      "lines": []
+    }
+  }
+}
